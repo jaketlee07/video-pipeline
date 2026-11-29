@@ -383,6 +383,11 @@ async function main() {
     if (p.kind === "aerial" || !NEEDS_CREDIT(p.license) || credited.has(p.id)) continue;
     credited.set(p.id, `${p.kind === "video" ? "Video" : "Photo"}: ${(p.author ?? "unknown").slice(0, 60)}, ${p.license}, ${p.source}: ${p.pageURL}`);
   }
+  // Logos and seals in the flow diagrams.
+  for (const l of footage.logos ?? []) {
+    if (!l.file || !NEEDS_CREDIT(l.license) || credited.has(l.file)) continue;
+    credited.set(l.file, `${l.kind === "seal" ? "Seal" : "Logo"}: ${(l.author ?? "unknown").slice(0, 60)}, ${l.license}, ${l.source}: ${l.pageURL}`);
+  }
   const credits = [...credited.values()];
   if (footage.scenes.some((e) => e.pick?.kind === "aerial")) credits.push("Aerial imagery: USDA NAIP, via USGS The National Map (public domain)");
   if (footage.scenes.some((e) => e.pick?.kind === "change")) credits.push("Before-and-after aerial photos: USDA NAIP, via Microsoft Planetary Computer (public domain)");

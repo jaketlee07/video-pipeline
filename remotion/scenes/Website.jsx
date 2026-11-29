@@ -35,6 +35,54 @@ function Lock() {
   );
 }
 
+// When a copy of the page is from, on its picture.
+function DateTag({ iso, top }) {
+  return (
+    <div
+      style={{
+        position: "absolute",
+        left: 32,
+        top,
+        padding: "8px 22px 4px",
+        borderRadius: 8,
+        background: "rgba(14, 20, 32, 0.86)",
+        fontFamily: fonts.display,
+        fontWeight: 800,
+        fontSize: 64,
+        lineHeight: 1,
+        letterSpacing: 1,
+        textTransform: "uppercase",
+        color: colors.text,
+        boxShadow: "0 6px 18px rgba(0, 0, 0, 0.35)",
+      }}
+    >
+      {monthYear(iso)}
+    </div>
+  );
+}
+
+// A page over time: the copy from each date in turn, a line sweeping across the
+// window to reveal the next, each tagged with its month.
+// The pictures are taller than the window, so the tags sit at the bottom of what shows.
+function Versions({ versions, width, height, view, durationInFrames, fps, frame }) {
+  const n = versions.length;
+  return versions.map((v, i) => {
+    const start = Math.max(1.2 * fps, durationInFrames * 0.85 * (i / n));
+    const wipe = i === 0 ? 1 : interpolate(frame, [start, start + 1.2 * fps], [0, 1], { ...clamp, easing: ease });
+    if (wipe <= 0) return null;
+    const line = wipe * width;
+    return (
+      <div key={v.src}>
+        <div style={{ position: "absolute", inset: 0, clipPath: wipe < 1 ? `inset(0 ${width - line}px 0 0)` : "none" }}>
+          <Img src={staticFile(v.src)} style={{ display: "block", width, height }} />
+          <DateTag iso={v.archived} top={view - 110} />
+        </div>
+        {wipe < 1 && <div style={{ position: "absolute", top: 0, bottom: 0, left: line - 3, width: 6, background: colors.accent, boxShadow: `0 0 24px ${colors.accent}` }} />}
+      </div>
+    );
+  });
+}
+
 // The marks on the page, in its pixels: a highlighter over each line of a quote,
 // a pen underline under each line of a headline, or a pen circle around a few
 // words. The lines are marked one after another as `progress` goes from 0 to the
@@ -54,10 +102,11 @@ function Marks({ website: w, scale, progress, seed }) {
   });
 }
 
-// A real web page in a browser window on the desk. It scrolls down to the words
-// that matter, the camera pushes in on them so they can be read, and they get
-// marked. Without marks, it scrolls gently down the page. The caption says where
-// the page is from and, for an archived copy, when.
+// A real web page (or PDF, on a PDF viewer's gray) in a browser window on the
+// desk. It scrolls down to the words that matter, the camera pushes in on them so
+// they can be read, and they get marked. Without marks, it scrolls gently down the
+// page. A page over time stays at its top and wipes from one date's copy to the
+// next. The caption says where the page is from and, for an archived copy, when.
 export function Website({ website: w }) {
   const frame = useCurrentFrame();
   const { fps, durationInFrames } = useVideoConfig();
@@ -71,9 +120,10 @@ export function Website({ website: w }) {
   const maxScroll = Math.max(0, pageHeight - viewHeight);
   const focus = w.focus ?? null;
   const lines = w.marks ?? [];
+  const versions = w.versions?.length > 1 ? w.versions : null;
 
   // Down to the marked words, or a gentle way down the page.
-  const target = focus ? Math.min(maxScroll, Math.max(0, (focus.y + focus.height / 2) * scale - viewHeight * 0.45)) : Math.min(maxScroll, viewHeight * 0.5);
+  const target = versions ? 0 : focus ? Math.min(maxScroll, Math.max(0, (focus.y + focus.height / 2) * scale - viewHeight * 0.45)) : Math.min(maxScroll, viewHeight * 0.5);
   const scrollStart = 0.9 * fps;
   const scrollEnd = focus
     ? scrollStart + Math.min(durationInFrames * 0.4, Math.max(0.6 * fps, (target / 900) * fps))
@@ -92,7 +142,7 @@ export function Website({ website: w }) {
   const marked = interpolate(frame, [markStart, markStart + Math.min(1.6, 0.55 * Math.max(1, lines.length)) * fps], [0, w.mark === "circle" ? 1 : lines.length], clamp);
   const push = interpolate(frame, [0, durationInFrames], [1, 1.03]);
   const site = shortURL(w.url).split("/")[0];
-  const when = w.date ?? (w.archived ? monthYear(w.archived) : null);
+  const when = versions ? null : (w.date ?? (w.archived ? monthYear(w.archived) : null));
   const caption = [site, when, w.archived ? "via the Wayback Machine" : null].filter(Boolean).join(" · ");
 
   return (
@@ -107,7 +157,7 @@ export function Website({ website: w }) {
               height: windowHeight,
               borderRadius: 14,
               overflow: "hidden",
-              background: "#FFFFFF",
+              background: w.canvas ?? "#FFFFFF",
               boxShadow: "0 30px 80px rgba(0, 0, 0, 0.55)",
               opacity: Math.min(1, enter),
               transform: `translateY(${interpolate(enter, [0, 1], [80, 0])}px) scale(${push})`,
@@ -141,7 +191,11 @@ export function Website({ website: w }) {
             </div>
             <div style={{ position: "relative", height: viewHeight, overflow: "hidden" }}>
               <div style={{ position: "absolute", left: 0, top: -scroll, width: WINDOW.width, height: pageHeight }}>
-                <Img src={staticFile(w.src)} style={{ display: "block", width: WINDOW.width, height: pageHeight }} />
+                {versions ? (
+                  <Versions versions={versions} width={WINDOW.width} height={pageHeight} view={viewHeight} durationInFrames={durationInFrames} fps={fps} frame={frame} />
+                ) : (
+                  <Img src={staticFile(w.src)} style={{ display: "block", width: WINDOW.width, height: pageHeight }} />
+                )}
                 {focus && (
                   <svg width={WINDOW.width} height={pageHeight} style={{ position: "absolute", inset: 0, overflow: "visible", mixBlendMode: w.mark === "highlight" ? "multiply" : "normal" }}>
                     <Marks website={w} scale={scale} progress={marked} seed={seed} />

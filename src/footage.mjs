@@ -29,6 +29,7 @@ import { prepareAerials } from "./aerial.mjs";
 import { searchArchive } from "./archive.mjs";
 import { agentFor, photoURL, searchCommons, searchCommonsVideos } from "./commons.mjs";
 import { coverrPage, searchCoverr } from "./coverr.mjs";
+import { prepareLogos } from "./logos.mjs";
 import { captureWebsites, dateOf } from "./website.mjs";
 import { APPROVED, findVideo } from "./notion.mjs";
 import { videoDir } from "./paths.mjs";
@@ -367,7 +368,8 @@ async function main() {
   const footageDir = join(dir, "footage");
   mkdirSync(footageDir, { recursive: true });
   const footagePath = join(dir, "footage.json");
-  const previous = existsSync(footagePath) ? JSON.parse(readFileSync(footagePath, "utf8")).scenes : [];
+  const before = existsSync(footagePath) ? JSON.parse(readFileSync(footagePath, "utf8")) : {};
+  const previous = before.scenes ?? [];
 
   const scenes = plan.scenes
     .filter((s) => FOOTAGE_TYPES.includes(s.type))
@@ -482,10 +484,11 @@ async function main() {
   }
 
   // Website scenes show the real page: your own screenshot when there's one in
-  // screenshots/<scene>.png (or .jpg), otherwise a capture (src/website.mjs).
-  // Document scenes whose source is a web page show the real article, with the
-  // quoted words highlighted, whenever the quote is really on it; otherwise they
-  // keep the paper card.
+  // screenshots/<scene>.png (or .jpg), otherwise a capture (src/website.mjs), or
+  // with `dates`, the page on each date. Document scenes whose source is a web
+  // page or a PDF show the real article or pages, with the quoted words
+  // highlighted, whenever the quote is really on it; otherwise they keep the
+  // paper card.
   const webScenes = plan.scenes.filter((s) => (s.type === "website" && s.website) || (s.type === "document" && s.document?.url));
   const requestFor = (s) => {
     if (s.type === "website") return { id: s.id, ...s.website };
@@ -517,14 +520,26 @@ async function main() {
     console.log(
       `Capturing ${[pages && `${pages} web ${pages === 1 ? "page" : "pages"}`, articles && `${articles} ${articles === 1 ? "source" : "sources"} for document scenes`].filter(Boolean).join(" and ")} (Wayback Machine copies where there are any)...`,
     );
-    const shots = await captureWebsites(capturing.map(requestFor), dir);
+    // A document's heading is how a PDF's title is found on its first page.
+    const shots = await captureWebsites(capturing.map((s) => ({ ...requestFor(s), heading: s.document?.heading ?? null })), dir);
+    const marked = { highlight: "quote highlighted", underline: "headline underlined", circle: "words circled" };
+    const what = (pick) => {
+      if (pick.versions) return `the page on ${pick.versions.map((v) => v.archived).join(", then ")}`;
+      const from = pick.source === "Live page" ? "live page" : pick.source === "PDF" ? "PDF" : `archived ${pick.archived}`;
+      const pages = pick.pages ? `, ${pick.pages.length > 1 ? `pages ${pick.pages.join(" and ")}` : "first page"}` : "";
+      return `${from}${pages}${pick.marks?.length ? `, ${pick.pages && pick.mark === "underline" ? "title underlined" : marked[pick.mark]}` : ""}`;
+    };
     for (const s of capturing) {
-      const { pick = null, error } = shots.get(s.id) ?? {};
+      const { pick = null, error, note } = shots.get(s.id) ?? {};
       if (error) console.log(`  Scene ${s.id}: ${s.type === "website" ? "no picture of" : "keeps its paper card, no page for"} ${requestFor(s).url}: ${error}`);
-      else console.log(`  Scene ${s.id}: ${pick.source === "Live page" ? "live page" : `archived ${pick.archived}`}${pick.marks?.length ? `, ${{ highlight: "quote highlighted", underline: "headline underlined", circle: "words circled" }[pick.mark]}` : ""}`);
+      else console.log(`  Scene ${s.id}: ${what(pick)}${note ? ` (${note})` : ""}`);
       webEntries.set(s.id, { id: s.id, type: s.type, key: webKey(s), pick });
     }
   }
+
+  // Logos and seals for the named parties in flow diagrams (src/logos.mjs).
+  const flows = plan.scenes.filter((s) => s.type === "flow" && s.flow);
+  const logos = await prepareLogos(dir, flows, before.logos ?? []);
 
   // Download the picks, including any swapped in by hand.
   const entries = new Map(kept);
@@ -570,14 +585,13 @@ async function main() {
   // Public-domain and CC0 picks are listed too, which costs nothing and answers a
   // copyright claim on them.
   const creditKey = (p) => ({ aerial: "usgs", change: "naip" })[p.kind] ?? p.id;
-  const credits = [
-    ...new Map(picks.filter((p) => p.kind !== "website").map((p) => [creditKey(p), { source: p.source, title: p.title, author: p.author, license: p.license, pageURL: p.pageURL }])).values(),
-  ];
-  writeFileSync(footagePath, `${JSON.stringify({ title: video.title, slug: video.slug, fetchedAt: new Date().toISOString(), scenes: all, credits }, null, 2)}\n`);
+  const credit = (p) => ({ source: p.source, title: p.title, author: p.author, license: p.license, pageURL: p.pageURL });
+  const credits = [...new Map(picks.filter((p) => p.kind !== "website").map((p) => [creditKey(p), credit(p)])).values(), ...logos.filter((l) => l.file).map(credit)];
+  writeFileSync(footagePath, `${JSON.stringify({ title: video.title, slug: video.slug, fetchedAt: new Date().toISOString(), scenes: all, logos, credits }, null, 2)}\n`);
 
   // Files no scene uses any more, e.g. after a swap.
-  const filesOf = (p) => (p.kind === "aerial" ? p.levels.map((l) => l.file) : p.kind === "change" ? [p.before.file, p.after.file] : [p.file]);
-  const used = new Set(picks.flatMap(filesOf).filter((f) => f.startsWith("footage/")).map((f) => f.replace("footage/", "")));
+  const filesOf = (p) => (p.kind === "aerial" ? p.levels.map((l) => l.file) : p.kind === "change" ? [p.before.file, p.after.file] : p.versions ? p.versions.map((v) => v.file) : [p.file]);
+  const used = new Set([...picks.flatMap(filesOf), ...logos.map((l) => l.file)].filter((f) => f?.startsWith("footage/")).map((f) => f.replace("footage/", "")));
   const unused = readdirSync(footageDir).filter((f) => !used.has(f));
   for (const f of unused) rmSync(join(footageDir, f));
 
@@ -586,7 +600,9 @@ async function main() {
   const count = (fn) => picks.filter((p) => fn(p) && !docs.some((d) => d.pick === p)).length;
   console.log(`
 Done: ${picks.length - docs.filter((d) => d.pick).length} of ${all.length - docs.length} scenes have footage: ${count((p) => p.kind === "aerial")} aerial zooms, ${count((p) => p.kind === "change")} before-and-afters, ${count((p) => p.kind === "video" && p.source === "Wikimedia Commons")} Wikimedia Commons videos, ${count((p) => p.source === "Internet Archive")} Internet Archive films, ${count((p) => p.source === "Coverr")} Coverr videos, ${count((p) => p.kind === "video" && p.source === "Pixabay")} Pixabay videos, ${count((p) => p.kind === "photo" && p.source === "Wikimedia Commons")} Wikimedia Commons photos, ${count((p) => p.source === "Pixabay" && p.kind === "photo")} Pixabay photos${count((p) => p.kind === "website") ? `, ${count((p) => p.kind === "website")} web pages` : ""}.
-${docs.length ? `  Document scenes showing the real page: ${docs.filter((d) => d.pick).length} of ${docs.length} (the rest keep the paper card)\n` : ""}  Downloaded: ${downloads.length} files, ${(bytes / 1e6).toFixed(0)} MB, to media/${video.slug}/footage/${unused.length ? ` (removed ${unused.length} unused)` : ""}${
+${docs.length ? `  Document scenes showing the real page: ${docs.filter((d) => d.pick).length} of ${docs.length} (the rest keep the paper card)\n` : ""}${
+    logos.length ? `  Logos in flow diagrams: ${logos.filter((l) => l.file).length} of ${logos.length} named parties${logos.some((l) => !l.file) ? ` (none for ${logos.filter((l) => !l.file).map((l) => `${l.brand}: ${l.reason}`).join("; ")})` : ""}\n` : ""
+  }  Downloaded: ${downloads.length} files, ${(bytes / 1e6).toFixed(0)} MB, to media/${video.slug}/footage/${unused.length ? ` (removed ${unused.length} unused)` : ""}${
     missing.length ? `\n  Nothing fit, so these get a graphic instead: scenes ${missing.map((e) => e.id).join(", ")}` : ""
   }
   Credits needed in the description: ${credits.filter((c) => c.source !== "Pixabay" && c.license && !/^(CC0|Public domain)/i.test(c.license)).length} Wikimedia Commons, Internet Archive and Coverr videos and photos

@@ -13,11 +13,16 @@
 // for an article, whose copies don't show the quote) is loaded live, and a page
 // that blocks automated browsers or asks for a CAPTCHA is skipped, never worked
 // around. So is one where something covers the quote.
+//
+// A website scene with `dates` shows the page changing: the top of it as it looked
+// on each date, wiping from one to the next. A source that's a PDF is shown in a
+// PDF viewer instead (src/pdf.mjs).
 import { spawnSync } from "node:child_process";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { chromium } from "playwright";
+import { capturePDF } from "./pdf.mjs";
 
 const VIEW = { width: 1440, height: 900 };
 // How far down a page the scene can scroll, in screen heights.
@@ -91,11 +96,17 @@ async function load(page, url) {
   const height = await page.evaluate(() => document.documentElement.scrollHeight);
   await scrollThrough(page, 0, Math.min(height, MAX_SCREENS * VIEW.height));
   const { loaded, total } = await page.evaluate((limit) => {
+    // Big pictures, and broken ones (the archive missed them), which may show as
+    // just their alt text.
     const pictures = [...document.images].filter((img) => {
       const r = img.getBoundingClientRect();
-      return r.top < limit && r.width > 40 && r.height > 40;
+      const broken = img.complete && img.naturalWidth === 0 && img.getAttribute("src");
+      return r.top < limit && ((r.width > 40 && r.height > 40) || broken);
     });
-    return { total: pictures.length, loaded: pictures.filter((img) => img.complete && img.naturalWidth > 0).length };
+    const loaded = pictures.filter((img) => img.complete && img.naturalWidth > 0).length;
+    // A picture the archive missed shows as a broken-image box: left blank instead.
+    for (const img of document.images) if (img.complete && img.naturalWidth === 0 && img.getAttribute("src")) img.style.setProperty("visibility", "hidden", "important");
+    return { total: pictures.length, loaded };
   }, MAX_SCREENS * VIEW.height);
   return { height, quality: total ? loaded / total : 1 };
 }
@@ -278,9 +289,9 @@ function matchesLink(url, headline) {
 }
 
 // Captures each request to <dir>/footage/<id>-web.jpg. A request is
-// { id, url, date, highlight } for a website scene, or { id, url, date, quote,
-// highlight, article: true } for a document. Returns id → { pick } or { error }
-// explaining why there's no picture.
+// { id, url, date, dates, highlight } for a website scene, or { id, url, date,
+// quote, highlight, heading, article: true } for a document. Returns id →
+// { pick, note } or { error } explaining why there's no picture.
 export async function captureWebsites(requests, dir) {
   const results = new Map();
   if (!requests.length) return results;
@@ -299,89 +310,154 @@ export async function captureWebsites(requests, dir) {
   return results;
 }
 
-async function capture(browser, { id, url, date, highlight, quote, article = false }, dir) {
-  if (/\.pdf($|[?#])/i.test(url)) return { error: "it's a PDF" };
-  const copies = await archivedCopies(url, date, article).catch(() => []);
-  if (!copies.length && date && !article) return { error: `the Wayback Machine has no copy of ${url} within ${PAST_TOLERANCE_DAYS} days of ${date}` };
-  const wanted = { fragments: fragmentsOf(quote), highlight: highlight ?? null, headline: article };
+async function capture(browser, request, dir) {
+  const { url, quote, article = false } = request;
   const context = await browser.newContext({ viewport: VIEW, deviceScaleFactor: 2, locale: "en-US", timezoneId: "America/Los_Angeles" });
   try {
-    let chosen = null;
-    let lastError = "no copy loaded";
-    if (article) {
-      // The first copy, or failing those the live page, that shows the quote with
-      // nothing on top of it.
-      for (const copy of [...copies, null]) {
-        const page = await context.newPage();
-        const loaded = await load(page, copy?.url ?? url);
-        // All the way down first, so whatever loads or collapses on the way has.
-        if (!loaded.error) await scrollThrough(page, 0, Math.min(await page.evaluate(() => document.documentElement.scrollHeight), 25 * VIEW.height));
-        const found = loaded.error ? loaded : await page.evaluate(locateInPage, wanted);
-        const mismatch = !found.error && !quote && !matchesLink(url, `${found.headline ?? ""} ${await page.title()}`);
-        if (found.error || found.covered || mismatch) {
-          lastError = found.error ?? (mismatch ? "the page's headline doesn't match its link" : "something covers the quote on the page");
-          await page.close();
-          continue;
-        }
-        chosen = { page, copy, ...loaded, found };
-        break;
-      }
-    } else {
-      // The nearest archived copy whose pictures loaded and that's more than a
-      // screen tall; failing that, the best one tried. Live only when the archive
-      // has nothing.
-      for (const copy of copies) {
-        const page = await context.newPage();
-        const loaded = await load(page, copy.url);
-        if (loaded.error) {
-          lastError = loaded.error;
-          await page.close();
-          continue;
-        }
-        if (!chosen || loaded.quality > chosen.quality) {
-          await chosen?.page.close();
-          chosen = { page, copy, ...loaded };
-        } else await page.close();
-        if (loaded.quality >= 0.9 && loaded.height >= 1.3 * VIEW.height) break;
-      }
-      if (!chosen && !copies.length) {
-        const page = await context.newPage();
-        const loaded = await load(page, url);
-        if (loaded.error) return { error: loaded.error };
-        chosen = { page, copy: null, ...loaded };
-      }
-      if (chosen) {
-        const found = await chosen.page.evaluate(locateInPage, wanted);
-        // Words that aren't there just don't get circled.
-        chosen.found = found.error || found.covered ? { focus: null, marks: [] } : found;
-      }
+    const asPDF = () => capturePDF(context, request, fragmentsOf(quote), () => archivedCopies(url, request.date, true), dir);
+    if (/\.pdf($|[?#])/i.test(url)) return await asPDF();
+    let note = null;
+    let date = request.date;
+    if (!article && request.dates?.length > 1) {
+      const over = await captureVersions(context, request, dir);
+      if (!over.error) return over;
+      // Shown once instead, as it was on the last date.
+      note = `${over.error}, so it's shown once`;
+      date = request.dates.includes("today") ? null : request.dates.toSorted().at(-1);
     }
-    if (!chosen) return { error: lastError };
-    const { page, copy, found } = chosen;
-    const file = `footage/${id}-web.jpg`;
-    let shot = await shoot(page, `${dir}/${file}`, found, wanted);
-    if (shot.error && article) return { error: shot.error };
-    // A website's words that can't be placed just don't get circled.
-    if (shot.error) shot = await shoot(page, `${dir}/${file}`, { focus: null, marks: [] }, wanted);
-    return {
-      pick: {
-        id: `web-${id}`,
-        kind: "website",
-        source: copy ? "Wayback Machine" : "Live page",
-        file,
-        url,
-        pageURL: copy?.pageURL ?? url,
-        archived: copy?.date ?? null,
-        title: (await page.title()).trim(),
-        width: VIEW.width,
-        // circle: words on a website; highlight: a quote; underline: a headline.
-        mark: quote ? "highlight" : highlight ? "circle" : "underline",
-        ...shot,
-      },
-    };
+    const shot = await capturePage(context, { ...request, date }, dir);
+    // A link that turns out to serve a PDF.
+    if (shot.error && /didn't load|isn't a web page/.test(shot.error)) {
+      const pdf = await asPDF();
+      if (!pdf.error) return pdf;
+    }
+    return note && shot.pick ? { ...shot, note } : shot;
   } finally {
     await context.close();
   }
+}
+
+// For a page that changed: the top of it as it looked on each date, from the
+// Wayback Machine, to wipe from one to the next ("today": how it looks now). Needs
+// two different copies.
+async function captureVersions(context, { id, url, dates }, dir) {
+  const days = [...new Set(dates)].map((d) => (d === "today" ? null : d)).sort((a, b) => (a ?? "9999").localeCompare(b ?? "9999"));
+  const versions = [];
+  let title = null;
+  for (const day of days) {
+    const copies = (await archivedCopies(url, day, false).catch(() => [])).filter((c) => !versions.some((v) => v.archived === c.date));
+    let best = null;
+    for (const copy of copies) {
+      const page = await context.newPage();
+      const loaded = await load(page, copy.url);
+      if (loaded.error || (best && loaded.quality <= best.quality)) {
+        await page.close();
+        continue;
+      }
+      await best?.page.close();
+      best = { page, copy, ...loaded };
+      if (loaded.quality >= 0.9) break;
+    }
+    if (!best) continue;
+    const file = `footage/${id}-web-${versions.length + 1}.jpg`;
+    await best.page.evaluate(() => window.scrollTo(0, 0));
+    // Long enough for a slideshow at the top to finish fading in; then whatever
+    // floats over the lower half (a chat bubble, a banner) is hidden.
+    await best.page.waitForTimeout(2500);
+    await best.page.evaluate(() => {
+      for (const el of document.querySelectorAll("body *")) {
+        if (["fixed", "sticky"].includes(getComputedStyle(el).position) && el.getBoundingClientRect().top > innerHeight / 2) el.style.setProperty("visibility", "hidden", "important");
+      }
+    });
+    await best.page.screenshot({ path: join(dir, file), type: "jpeg", quality: 88 });
+    title ??= (await best.page.title()).trim();
+    versions.push({ file, archived: best.copy.date, pageURL: best.copy.pageURL });
+    await best.page.close();
+  }
+  if (versions.length < 2) return { error: `the Wayback Machine has ${versions.length ? "only one usable copy" : "no usable copies"} from those dates` };
+  const last = versions.at(-1);
+  return {
+    pick: { id: `web-${id}`, kind: "website", source: "Wayback Machine", file: last.file, url, pageURL: last.pageURL, archived: last.archived, title, width: VIEW.width, height: VIEW.height, mark: null, focus: null, marks: [], versions },
+  };
+}
+
+async function capturePage(context, { id, url, date, highlight, quote, article = false }, dir) {
+  const copies = await archivedCopies(url, date, article).catch(() => []);
+  if (!copies.length && date && !article) return { error: `the Wayback Machine has no copy of ${url} within ${PAST_TOLERANCE_DAYS} days of ${date}` };
+  const wanted = { fragments: fragmentsOf(quote), highlight: highlight ?? null, headline: article };
+  let chosen = null;
+  let lastError = "no copy loaded";
+  if (article) {
+    // The first copy, or failing those the live page, that shows the quote with
+    // nothing on top of it.
+    for (const copy of [...copies, null]) {
+      const page = await context.newPage();
+      const loaded = await load(page, copy?.url ?? url);
+      // All the way down first, so whatever loads or collapses on the way has.
+      if (!loaded.error) await scrollThrough(page, 0, Math.min(await page.evaluate(() => document.documentElement.scrollHeight), 25 * VIEW.height));
+      const found = loaded.error ? loaded : await page.evaluate(locateInPage, wanted);
+      const mismatch = !found.error && !quote && !matchesLink(url, `${found.headline ?? ""} ${await page.title()}`);
+      if (found.error || found.covered || mismatch) {
+        lastError = found.error ?? (mismatch ? "the page's headline doesn't match its link" : "something covers the quote on the page");
+        await page.close();
+        continue;
+      }
+      chosen = { page, copy, ...loaded, found };
+      break;
+    }
+  } else {
+    // The nearest archived copy whose pictures loaded and that's more than a
+    // screen tall; failing that, the best one tried. Live only when the archive
+    // has nothing.
+    for (const copy of copies) {
+      const page = await context.newPage();
+      const loaded = await load(page, copy.url);
+      if (loaded.error) {
+        lastError = loaded.error;
+        await page.close();
+        continue;
+      }
+      if (!chosen || loaded.quality > chosen.quality) {
+        await chosen?.page.close();
+        chosen = { page, copy, ...loaded };
+      } else await page.close();
+      if (loaded.quality >= 0.9 && loaded.height >= 1.3 * VIEW.height) break;
+    }
+    if (!chosen && !copies.length) {
+      const page = await context.newPage();
+      const loaded = await load(page, url);
+      if (loaded.error) return { error: loaded.error };
+      chosen = { page, copy: null, ...loaded };
+    }
+    if (chosen) {
+      const found = await chosen.page.evaluate(locateInPage, wanted);
+      // Words that aren't there just don't get circled.
+      chosen.found = found.error || found.covered ? { focus: null, marks: [] } : found;
+    }
+  }
+  if (!chosen) return { error: lastError };
+  const { page, copy, found } = chosen;
+  const file = `footage/${id}-web.jpg`;
+  let shot = await shoot(page, `${dir}/${file}`, found, wanted);
+  if (shot.error && article) return { error: shot.error };
+  // A website's words that can't be placed just don't get circled.
+  if (shot.error) shot = await shoot(page, `${dir}/${file}`, { focus: null, marks: [] }, wanted);
+  return {
+    pick: {
+      id: `web-${id}`,
+      kind: "website",
+      source: copy ? "Wayback Machine" : "Live page",
+      file,
+      url,
+      pageURL: copy?.pageURL ?? url,
+      archived: copy?.date ?? null,
+      title: (await page.title()).trim(),
+      width: VIEW.width,
+      // circle: words on a website; highlight: a quote; underline: a headline.
+      mark: quote ? "highlight" : highlight ? "circle" : "underline",
+      ...shot,
+    },
+  };
 }
 
 // How far the page below the first screen moves up once it's scrolled: some

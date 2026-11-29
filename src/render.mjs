@@ -60,13 +60,77 @@ function captionLines(words) {
 }
 
 // A flow diagram the template can draw: two to five parties with unique ids, and
-// up to six moves between them. Returns null when there's nothing to draw.
-function cleanFlow(flow) {
+// up to six moves between them, each named party with its logo when there's one
+// (brand → logo, from footage.json). Returns null when there's nothing to draw.
+function cleanFlow(flow, logos = new Map()) {
   if (!flow) return null;
-  const parties = flow.parties.filter((p, i, all) => all.findIndex((q) => q.id === p.id) === i).slice(0, 5);
+  const logoFor = (brand) => {
+    const l = brand && logos.get(brand.trim());
+    return l?.file ? { src: l.file, width: l.width, height: l.height, light: Boolean(l.light) } : null;
+  };
+  const parties = flow.parties
+    .filter((p, i, all) => all.findIndex((q) => q.id === p.id) === i)
+    .slice(0, 5)
+    .map((p) => ({ ...p, logo: logoFor(p.brand) }));
   const ids = new Set(parties.map((p) => p.id));
   const moves = flow.moves.filter((m) => ids.has(m.from) && ids.has(m.to) && m.from !== m.to).slice(0, 6);
   return parties.length >= 2 && moves.length ? { ...flow, parties, moves } : null;
+}
+
+// When the narration says a number: seconds from `start` to the first word in
+// the scene that is it, at any scale ("11.2" in "11.2 million" for 11.2 in $
+// millions, or for 11,200,000), within half a percent; null if it isn't said.
+function saidAt(words, start, end, value) {
+  for (const w of words) {
+    if (w.start < start - 0.05 || w.start >= end || !/\d/.test(w.text)) continue;
+    const n = Number(w.text.replace(/^[^\d]+|[^\d]+$/g, "").replace(/,/g, ""));
+    if (!Number.isFinite(n) || n === 0) continue;
+    if ([1, 1e3, 1e6, 1e9].some((k) => Math.abs(Math.abs(value) / k - n) <= 0.005 * n)) return Math.round((w.start - start) * 100) / 100;
+  }
+  return null;
+}
+
+// Seconds into a flow scene at which each move draws: as the narrator says its
+// cue (a few words the planner copied from the narration; plans from before cues
+// existed use the first word of its label that's said), in order. A move the
+// narration doesn't name is spread between its neighbours, and moves stay at
+// least MOVE_GAP apart.
+const MOVE_GAP = 0.9;
+const plainWord = (text) => text.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "");
+function moveTimes(moves, words, start, end) {
+  const said = words.filter((w) => w.start >= start - 0.05 && w.start < end).map((w) => ({ at: w.start - start, word: plainWord(w.text) }));
+  const [first, last] = [0.6, Math.max(0.6, end - start - 1.5)];
+  const times = [];
+  let from = 0;
+  for (const move of moves) {
+    let hit = -1;
+    if (move.cue) {
+      const cue = move.cue.split(/\s+/).map(plainWord).filter(Boolean);
+      hit = said.findIndex((_, i) => i >= from && cue.every((c, k) => said[i + k]?.word === c));
+    } else if (move.cue === undefined) {
+      const keys = new Set(move.label.split(/[\s-]+/).map(plainWord).filter((w) => w.length >= 4));
+      hit = said.findIndex((w, i) => i >= from && keys.has(w.word));
+    }
+    if (hit >= 0) from = hit;
+    times.push(hit >= 0 ? said[hit].at : null);
+  }
+  for (let i = 0; i < times.length; i++) {
+    if (times[i] !== null) continue;
+    let j = i;
+    while (j < times.length && times[j] === null) j++;
+    const [before, after, n] = [i > 0 ? times[i - 1] : null, j < times.length ? times[j] : null, j - i];
+    for (let k = 0; k < n; k++) {
+      if (before === null && after === null) times[i + k] = first + k * Math.min(3, Math.max(1.2, (last - first) / n));
+      else if (before === null) times[i + k] = first + k * Math.min(1.5 * MOVE_GAP, Math.max(0, after - MOVE_GAP - first) / n);
+      else if (after === null) times[i + k] = before + (k + 1) * Math.max(MOVE_GAP, Math.min(1.5, (last - before) / n));
+      else times[i + k] = before + ((after - before) * (k + 1)) / (n + 1);
+    }
+  }
+  for (let i = 0; i < times.length; i++) {
+    times[i] = Math.max(first, times[i], i ? times[i - 1] + MOVE_GAP : 0);
+    times[i] = Math.round(Math.min(times[i], Math.max(first, end - start - 0.8)) * 100) / 100;
+  }
+  return times;
 }
 
 // The shot a scene continues from where `source` left off, for scenes that hold
@@ -135,12 +199,14 @@ function mediaFor(pick, frames) {
   return { kind: "video", src: pick.file, duration: pick.duration, rate, trimBefore, credit };
 }
 
-// A captured web page for the browser-window scene. A document's page says the
-// date the brief gives the source, when it has one.
+// A captured web page (or PDF) for the browser-window scene. A document's page
+// says the date the brief gives the source, when it has one. A page over time
+// has a picture for each date.
 function websiteFor(pick, doc = null) {
-  const { file, url, archived, width, height, box, focus, marks, mark } = pick;
+  const { file, url, archived, width, height, box, focus, marks, mark, canvas = null } = pick;
   const date = doc && /\b(19|20)\d{2}\b/.test(doc.date) && !/^(about|around|current)/i.test(doc.date) ? doc.date : null;
-  return { src: file, url, archived, width, height, focus: focus ?? box ?? null, marks: marks ?? (box ? [box] : []), mark: mark ?? "circle", date };
+  const versions = pick.versions?.map((v) => ({ src: v.file, archived: v.archived })) ?? null;
+  return { src: file, url, archived, width, height, focus: focus ?? box ?? null, marks: marks ?? (box ? [box] : []), mark: mark ?? "circle", date, canvas, versions };
 }
 
 async function main() {
@@ -157,6 +223,7 @@ async function main() {
   const timing = read("timing.json", "npm run voice");
   const footage = read("footage.json", "npm run footage");
   const picks = new Map(footage.scenes.map((e) => [e.id, e.pick]));
+  const logos = new Map((footage.logos ?? []).map((l) => [l.brand, l]));
   const times = new Map(timing.scenes.map((s) => [s.id, s]));
 
   // A stock or image scene with nothing picked holds the shot right before it, the
@@ -188,14 +255,18 @@ async function main() {
     const base = { id: s.id, from: frameAt(start), frames: frameAt(end) - frameAt(start) };
     const g = graphics.get(s.id) ?? {};
     const fallbackTitle = { style: "statement", text: s.text ?? s.flow?.title ?? s.place ?? s.part, attribution: null };
-    const flow = s.type === "flow" ? cleanFlow(s.flow) : null;
-    if (flow) return { ...base, kind: "flow", flow };
+    const flow = s.type === "flow" ? cleanFlow(s.flow, logos) : null;
+    if (flow) {
+      const at = moveTimes(flow.moves, timing.words, start, end);
+      return { ...base, kind: "flow", flow: { ...flow, moves: flow.moves.map((m, i) => ({ ...m, at: at[i] })) } };
+    }
     // A document whose source page was captured, quote and all, shows that page.
     const page = picks.get(s.id)?.kind === "website" ? picks.get(s.id) : null;
     if (s.type === "document" && s.document && page) return { ...base, kind: "website", website: websiteFor(page, s.document) };
     if (s.type === "document" && s.document) return { ...base, kind: "document", document: s.document };
     if (s.type === "website" && page) return { ...base, kind: "website", website: websiteFor(page) };
-    if (s.type === "chart" && s.chart) return { ...base, kind: "chart", chart: s.chart };
+    // The top value is circled as the narrator says it.
+    if (s.type === "chart" && s.chart) return { ...base, kind: "chart", chart: { ...s.chart, circleAt: saidAt(timing.words, start, end, Math.max(...s.chart.points.map((p) => p.value))) } };
     if (s.type === "number") return { ...base, kind: "number", number: g.number ?? { headline: s.text ?? "", label: "", count: null } };
     if (g.map) return { ...base, kind: "map", map: g.map };
     if (FOOTAGE_TYPES.includes(s.type) && picks.get(s.id)) return { ...base, kind: "footage", media: mediaFor(picks.get(s.id), base.frames) };
@@ -249,7 +320,9 @@ Done: the music for "${video.title}" is in media/${video.slug}/music.wav (${musi
   if (music) linkSync(join(dir, "music.wav"), join(publicDir, "music.wav"));
   const filesOf = (media) => (media ? [media.src, ...(media.levels ?? []).map((l) => l.src), media.before?.src, media.after?.src] : []);
   mkdirSync(join(publicDir, "screenshots"), { recursive: true });
-  for (const file of new Set(scenes.flatMap((s) => [...filesOf(s.media), ...filesOf(s.backdrop), s.website?.src]).filter(Boolean))) {
+  const pageFiles = (w) => (w ? [w.src, ...(w.versions ?? []).map((v) => v.src)] : []);
+  const logoFiles = (flow) => (flow?.parties ?? []).map((p) => p.logo?.src);
+  for (const file of new Set(scenes.flatMap((s) => [...filesOf(s.media), ...filesOf(s.backdrop), ...pageFiles(s.website), ...logoFiles(s.flow)]).filter(Boolean))) {
     linkSync(join(dir, file), join(publicDir, file));
   }
   const propsPath = join(renderDir, "props.json");

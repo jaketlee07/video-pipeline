@@ -19,6 +19,22 @@ function format(value, unit = "", decimals = 1) {
   return unit ? `${n} ${unit}` : n;
 }
 
+// Widths of the display font's characters (Barlow Condensed ExtraBold), per 100
+// px of font size, so a hand-drawn circle fits the number it goes around.
+const CHAR_WIDTH = { 0: 46, 1: 29, 2: 45, 3: 45, 4: 51, 5: 45, 6: 45, 7: 42, 8: 45, 9: 45, $: 45, ".": 24, ",": 22, "%": 76, M: 56, K: 51, B: 48, T: 49, " ": 20, "-": 34 };
+const textWidth = (text, size) => ([...text].reduce((sum, c) => sum + (CHAR_WIDTH[c] ?? 46), 0) * size) / 100;
+// Room between a circled number and the circle, and the circle's wobble past that.
+const CIRCLE_PAD = 30;
+const clamp = { extrapolateLeft: "clamp", extrapolateRight: "clamp" };
+
+// The frames over which the top value gets circled: when the narration says it
+// (`circleAt`, seconds into the scene, from src/render.mjs), but never before
+// `ready`; without it, as soon as it's ready.
+const circling = (frame, fps, ready, circleAt) => {
+  const start = Math.max(ready, circleAt == null ? 0 : Math.round(circleAt * fps));
+  return interpolate(frame, [start, start + 18], [0, 1], clamp);
+};
+
 const LEFT = 180;
 const WIDTH = 1560;
 const TOP = 270;
@@ -58,18 +74,14 @@ function BarChart({ chart }) {
   const { fps } = useVideoConfig();
   const max = Math.max(...chart.points.map((p) => p.value));
   const row = Math.min(170, (BOTTOM - TOP) / chart.points.length);
-  // The biggest value gets circled by hand once its bar has grown. Its label sits
-  // after the bar, about half a character-height wide per character.
-  const top = chart.points.findIndex((p) => p.value === max);
-  const labelX = LEFT + Math.max(10, WIDTH - 380) + 20;
-  const labelW = format(max, chart.unit, decimalsOf(max)).length * 28;
-  const labelY = TOP + top * row + 84;
-  const circled = interpolate(frame, [8 + top * 8 + 40, 8 + top * 8 + 58], [0, 1], { extrapolateLeft: "clamp", extrapolateRight: "clamp" });
+  // The biggest value gets circled by hand when the narration says it, once its
+  // bar has grown. The circle is centred on the number itself and the number set
+  // a little further from its bar, so the two never touch.
+  const circledIndex = chart.points.findIndex((p) => p.value === max);
+  const labelW = textWidth(format(max, chart.unit, decimalsOf(max)), 56);
+  const circled = circling(frame, fps, 8 + circledIndex * 8 + 40, chart.circleAt);
   return (
     <Frame chart={chart}>
-      <svg width={1920} height={1080} style={{ position: "absolute", inset: 0 }}>
-        <Mark d={loopPath(labelX + labelW / 2, labelY, labelW / 2 + 34, 50, seedOf(chart.title))} progress={circled} color={colors.text} width={5} opacity={0.9} />
-      </svg>
       {chart.points.map((point, i) => {
         const grow = spring({ frame: frame - 8 - i * 8, fps, config: { damping: 200 }, durationInFrames: 40 });
         const width = Math.max(10, ((WIDTH - 380) * point.value) / max) * grow;
@@ -80,8 +92,13 @@ function BarChart({ chart }) {
             <div style={{ fontFamily: fonts.body, fontWeight: 600, fontSize: 32, color: colors.text, marginBottom: 12, opacity: grow }}>{point.label}</div>
             <div style={{ display: "flex", alignItems: "center", gap: 20 }}>
               <div style={{ width, height: Math.min(64, row * 0.4), borderRadius: 6, background: highlight ? colors.accent : colors.accent2 }} />
-              <div style={{ fontFamily: fonts.display, fontWeight: 800, fontSize: 56, whiteSpace: "nowrap", color: highlight ? colors.accent : colors.text, opacity: grow }}>
+              <div style={{ position: "relative", marginLeft: highlight ? CIRCLE_PAD : 0, fontFamily: fonts.display, fontWeight: 800, fontSize: 56, whiteSpace: "nowrap", color: highlight ? colors.accent : colors.text, opacity: grow }}>
                 {format(point.value * grow, chart.unit, decimalsOf(point.value))}
+                {i === circledIndex && (
+                  <svg width={labelW + 4 * CIRCLE_PAD} height={160} style={{ position: "absolute", left: "50%", top: "50%", transform: "translate(-50%, -50%)", overflow: "visible", pointerEvents: "none" }}>
+                    <Mark d={loopPath(labelW / 2 + 2 * CIRCLE_PAD, 80, labelW / 2 + CIRCLE_PAD - 6, 48, seedOf(chart.title))} progress={circled} color={colors.text} width={5} opacity={0.9} />
+                  </svg>
+                )}
               </div>
             </div>
           </div>
@@ -107,11 +124,11 @@ function LineChart({ chart }) {
   let reached = 0;
   const peak = values.indexOf(Math.max(...values));
   const peakLabel = format(values[peak], chart.unit, decimalsOf(values[peak]));
-  const circled = interpolate(frame, [12 + 1.6 * fps, 30 + 1.6 * fps], [0, 1], { extrapolateLeft: "clamp", extrapolateRight: "clamp" });
+  const circled = circling(frame, fps, 12 + 1.6 * fps, chart.circleAt);
   return (
     <Frame chart={chart}>
       <svg width={1920} height={1080} style={{ position: "absolute", inset: 0 }}>
-        <Mark d={loopPath(xy[peak][0], xy[peak][1] - 34, Math.max(80, peakLabel.length * 13 + 40), 62, seedOf(chart.title))} progress={circled} color={colors.text} width={5} opacity={0.9} />
+        <Mark d={loopPath(xy[peak][0], xy[peak][1] - 34, Math.max(80, textWidth(peakLabel, 44) / 2 + CIRCLE_PAD), 62, seedOf(chart.title))} progress={circled} color={colors.text} width={5} opacity={0.9} />
         <line x1={LEFT} x2={LEFT + WIDTH} y1={y(min)} y2={y(min)} stroke={colors.line} strokeWidth={3} />
         <polyline
           points={xy.map((p) => p.join(",")).join(" ")}

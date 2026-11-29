@@ -47,6 +47,10 @@ const Scene = z.object({
             label: z.string().describe("Its name on screen, at most about 22 characters, like 'Fairfield City Hall'"),
             icon: z.enum(["person", "household", "store", "government", "bank", "company", "investor", "factory", "building", "truck"]),
             note: z.string().nullable().describe("A short detail under the name, like 'pop. 11,000', or null"),
+            brand: z
+              .string()
+              .nullable()
+              .describe("For one real, named company, agency, school district or city (or a site of one, like 'Amazon's Manteca center'), its English Wikipedia article title, like 'Amazon (company)' or 'Eastvale, California', so its logo or seal can be shown; null for a group or a stand-in, like 'shoppers' or 'other cities'"),
           }),
         )
         .describe("Two to five parties, in the order they should sit left to right"),
@@ -58,6 +62,10 @@ const Scene = z.object({
             kind: z.enum(["money", "goods", "people", "blocked"]).describe("blocked: a flow that stops or is barred"),
             label: z.string().describe("What moves, in two to four words, like 'sales tax'"),
             amount: z.string().nullable().describe("Like '$105K a month', only when the brief gives it, otherwise null"),
+            cue: z
+              .string()
+              .nullable()
+              .describe("Two to four words copied exactly from this scene's narration, where it starts talking about this move, so the arrow draws as they're said; null if the narration doesn't mention it"),
           }),
         )
         .describe("One to six moves, in the order the narration mentions them"),
@@ -90,6 +98,10 @@ const Scene = z.object({
     .object({
       url: z.string().describe("The page: a company's homepage like 'https://www.amazon.com/', or a link from the brief's Sources"),
       date: z.string().nullable().describe("YYYY-MM-DD to show the page as it looked that day, for a story in the past; null for how it looks today"),
+      dates: z
+        .array(z.string())
+        .nullable()
+        .describe("For a page whose change is the point: two or three dates, YYYY-MM-DD, oldest first ('today' for how it looks now), to wipe from one to the next; otherwise null"),
       highlight: z.string().nullable().describe("A few words that appear on that page to circle, or null"),
     })
     .nullable()
@@ -261,7 +273,7 @@ async function main() {
   console.log(`
 Done: ${planned.length} scenes, about ${(totalSeconds / planned.length).toFixed(1)} seconds each.
   Screen time: flows, documents and web pages ${share(["flow", "document", "website"])}%, other graphics ${share(["chart", "number", "map", "title"])}%, stock ${share(["stock"])}%, aerial ${share(["aerial"])}%, real imagery ${share(["image"])}%
-  Flows: ${count("flow")}, documents: ${count("document")}, web pages: ${count("website")}, charts: ${count("chart")}, numbers: ${count("number")}, maps and aerials: ${count("map") + count("aerial")} (${planned.filter((s) => s.change).length} before and after)${
+  Flows: ${count("flow")}, documents: ${count("document")}, web pages: ${count("website")} (${planned.filter((s) => s.website?.dates?.length > 1).length} over time), charts: ${count("chart")}, numbers: ${count("number")}, maps and aerials: ${count("map") + count("aerial")} (${planned.filter((s) => s.change).length} before and after)${
     long.length ? `\n  Longer than 15 seconds: scenes ${long.map((s) => s.id).join(", ")}` : ""
   }${repaired ? `\n  Fixed ${repaired} scene boundaries so every sentence is covered once.` : ""}${
     unquoted.length ? `\n  Dropped quotes not found word for word in the brief: scenes ${unquoted.join(", ")}` : ""

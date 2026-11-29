@@ -1,4 +1,4 @@
-import { AbsoluteFill, Easing, interpolate, spring, useCurrentFrame, useVideoConfig } from "remotion";
+import { AbsoluteFill, Easing, Img, interpolate, spring, staticFile, useCurrentFrame, useVideoConfig } from "remotion";
 import { colors, fonts } from "../theme.js";
 import { Backdrop } from "./Backdrop.jsx";
 
@@ -78,6 +78,30 @@ const ICONS = {
   ),
 };
 
+// A named party's logo or seal, on a tile in place of its icon: white, or dark
+// for a logo that's mostly white. Smaller when the card has more text under it.
+function Logo({ logo, height }) {
+  const width = Math.min(250, Math.max(height, ((height - 24) * logo.width) / logo.height + 24));
+  return (
+    <div
+      style={{
+        width,
+        height,
+        boxSizing: "border-box",
+        padding: 12,
+        borderRadius: 14,
+        background: logo.light ? colors.background : "#FFFFFF",
+        display: "flex",
+        alignItems: "center",
+        justifyContent: "center",
+        boxShadow: "0 4px 12px rgba(0, 0, 0, 0.25)",
+      }}
+    >
+      <Img src={staticFile(logo.src)} style={{ maxWidth: "100%", maxHeight: "100%", objectFit: "contain" }} />
+    </div>
+  );
+}
+
 const ROW_Y = 540;
 const CARD_H = 220;
 // How far arcs may rise above the cards (clear of the title) or dip below them
@@ -153,8 +177,9 @@ function Arrowhead({ arc, color, opacity }) {
   return <path d={`M${ex} ${ey}L${l[0]} ${l[1]}L${r[0]} ${r[1]}Z`} fill={color} opacity={opacity} />;
 }
 
-// Who pays whom: the parties appear, then each move draws in turn, with coins
-// (or dots, for goods and people) travelling along it.
+// Who pays whom: the parties appear (a named one with its logo), then each move
+// draws as the narration gets to it, with coins (or dots, for goods and people)
+// travelling along it.
 export function Flow({ flow }) {
   const frame = useCurrentFrame();
   const { fps, durationInFrames } = useVideoConfig();
@@ -162,7 +187,9 @@ export function Flow({ flow }) {
   const moves = arcs(flow.moves, places, flow.title);
   const START = 18;
   const step = Math.max(1.2 * fps, Math.min(3 * fps, (durationInFrames - START - 1.5 * fps) / moves.length));
-  const appear = (i) => START + i * step;
+  // Each move starts drawing just before the narrator gets to it (`at`, from
+  // src/render.mjs), or, without timings, one after another from the start.
+  const appear = (i) => (moves[i].at == null ? START + i * step : Math.max(START, Math.round((moves[i].at - 0.2) * fps)));
   const shown = moves.filter((_, i) => frame >= appear(i));
   const latest = shown.at(-1);
   const titleIn = spring({ frame, fps, config: { damping: 200 } });
@@ -248,9 +275,13 @@ export function Flow({ flow }) {
               transform: `scale(${interpolate(pop, [0, 1], [0.8, 1])})`,
             }}
           >
-            <svg width={72} height={72} viewBox="0 0 64 64" fill="none" stroke={colors.text} strokeWidth={3.5} strokeLinecap="round" strokeLinejoin="round">
-              {(ICONS[party.icon] ?? ICONS.building)()}
-            </svg>
+            {party.logo ? (
+              <Logo logo={party.logo} height={party.note || party.label.length > 18 ? 80 : 92} />
+            ) : (
+              <svg width={72} height={72} viewBox="0 0 64 64" fill="none" stroke={colors.text} strokeWidth={3.5} strokeLinecap="round" strokeLinejoin="round">
+                {(ICONS[party.icon] ?? ICONS.building)()}
+              </svg>
+            )}
             <div style={{ marginTop: 10, fontFamily: fonts.body, fontWeight: 700, fontSize: party.label.length > 18 ? 29 : 33, lineHeight: 1.15, color: colors.text }}>
               {party.label}
             </div>
