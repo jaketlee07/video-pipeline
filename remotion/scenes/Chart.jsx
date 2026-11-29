@@ -68,28 +68,34 @@ function Frame({ chart, children }) {
   );
 }
 
-// Horizontal bars, which leave room for long labels.
+// Horizontal bars, which leave room for long labels. The rows are laid out from
+// the start; each bar grows as the narrator says its number (`at`, seconds into
+// the scene, from src/render.mjs), or, if it isn't said, one after another at the
+// start.
 function BarChart({ chart }) {
   const frame = useCurrentFrame();
   const { fps } = useVideoConfig();
   const max = Math.max(...chart.points.map((p) => p.value));
   const row = Math.min(170, (BOTTOM - TOP) / chart.points.length);
+  const enter = spring({ frame, fps, config: { damping: 200 } });
+  const growFrom = (i) => (chart.points[i].at == null ? 8 + i * 8 : Math.max(8, Math.round((chart.points[i].at - 0.25) * fps)));
+  const growFor = (i) => (chart.points[i].at == null ? 40 : 24);
   // The biggest value gets circled by hand when the narration says it, once its
   // bar has grown. The circle is centred on the number itself and the number set
   // a little further from its bar, so the two never touch.
   const circledIndex = chart.points.findIndex((p) => p.value === max);
   const labelW = textWidth(format(max, chart.unit, decimalsOf(max)), 56);
-  const circled = circling(frame, fps, 8 + circledIndex * 8 + 40, chart.circleAt);
+  const circled = circling(frame, fps, growFrom(circledIndex) + growFor(circledIndex), chart.circleAt);
   return (
     <Frame chart={chart}>
       {chart.points.map((point, i) => {
-        const grow = spring({ frame: frame - 8 - i * 8, fps, config: { damping: 200 }, durationInFrames: 40 });
+        const grow = spring({ frame: frame - growFrom(i), fps, config: { damping: 200 }, durationInFrames: growFor(i) });
         const width = Math.max(10, ((WIDTH - 380) * point.value) / max) * grow;
         const top = TOP + i * row;
         const highlight = point.value === max;
         return (
           <div key={i} style={{ position: "absolute", left: LEFT, top, width: WIDTH }}>
-            <div style={{ fontFamily: fonts.body, fontWeight: 600, fontSize: 32, color: colors.text, marginBottom: 12, opacity: grow }}>{point.label}</div>
+            <div style={{ fontFamily: fonts.body, fontWeight: 600, fontSize: 32, color: colors.text, marginBottom: 12, opacity: enter }}>{point.label}</div>
             <div style={{ display: "flex", alignItems: "center", gap: 20 }}>
               <div style={{ width, height: Math.min(64, row * 0.4), borderRadius: 6, background: highlight ? colors.accent : colors.accent2 }} />
               <div style={{ position: "relative", marginLeft: highlight ? CIRCLE_PAD : 0, fontFamily: fonts.display, fontWeight: 800, fontSize: 56, whiteSpace: "nowrap", color: highlight ? colors.accent : colors.text, opacity: grow }}>

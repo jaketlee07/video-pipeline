@@ -32,7 +32,7 @@ The economic mechanism in plain language: who pays, who gains, and why it plays 
 Four to eight short excerpts that could be shown on screen, from court records, filings, company statements, deeds, laws, studies or news reports. For each: the exact words as they appear in the source (under 40 words, copied from the search result, never reworded or recalled from memory), who said or wrote them, the type of document, the date and the link. If you can't see a source's exact wording, leave it out.
 
 ### Outline
-Three hook ideas of one sentence each, each dropping into one real moment (a named place on a date). Then the chapters in story order, each with the turn it covers, the named people or companies in it, and the fact, case or quote that backs its reveal. Note where the money flows get explained. Then the twist or takeaway, and a related video to tease at the end.
+Three hook ideas of one sentence each, each dropping into one real moment (a named place on a date). Then the chapters in story order, each with the turn it covers, the named people or companies in it, and the fact, case or quote that backs its reveal. Note where the money flows get explained. Then the twist or takeaway.
 
 ### Chart and map ideas
 Datasets from the facts above that would make good animated charts, with the actual values and the source. Also list the real places worth showing on a map or in an aerial shot.

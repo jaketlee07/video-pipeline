@@ -33,28 +33,38 @@ function smooth(points) {
   return d;
 }
 
-// A loose loop around (cx, cy): a bit more than one turn, never quite round,
-// with the ends overlapping like a pen circle.
+// A pen circle around (cx, cy): a smooth oval, slightly tilted and never quite
+// round, going a little past one turn so the end overlaps the start just outside
+// it. No wobble along the way: lumps read as sloppy, not hand-made.
 export function loopPath(cx, cy, rx, ry, seed) {
   const rand = random(seed);
-  const start = -2.2 + rand() * 0.6;
-  const turn = Math.PI * 2 * (1.12 + rand() * 0.08);
+  const start = -2.4 + rand() * 0.5;
+  const turn = Math.PI * 2 * (1.05 + rand() * 0.04);
+  const squash = 1 + (rand() - 0.5) * 0.06;
+  const tilt = (rand() - 0.5) * 0.12;
   const points = [];
-  for (let i = 0; i <= 28; i++) {
-    const a = start + (turn * i) / 28;
-    const wobble = 1 + (rand() - 0.5) * 0.08 + (i / 28) * 0.07;
-    points.push([cx + Math.cos(a) * rx * wobble, cy + Math.sin(a) * ry * wobble]);
+  for (let i = 0; i <= 36; i++) {
+    const t = i / 36;
+    const a = start + turn * t;
+    const drift = 1 + t * 0.035;
+    const [x, y] = [Math.cos(a) * rx * drift * squash, Math.sin(a) * ry * drift / squash];
+    points.push([cx + x * Math.cos(tilt) - y * Math.sin(tilt), cy + x * Math.sin(tilt) + y * Math.cos(tilt)]);
   }
   return smooth(points);
 }
 
-// A quick underline from (x1, y) to (x2, y) that sags and lifts a little.
+// A pen line from (x1, y) to (x2, y): nearly straight, with only the slight bow
+// and tilt of a quick stroke (a few pixels at most), so it never runs into the
+// words above or below.
 export function strokePath(x1, x2, y, seed) {
   const rand = random(seed);
+  const length = Math.abs(x2 - x1);
+  const bow = (0.4 + rand() * 0.6) * Math.min(2.5, length * 0.006);
+  const tilt = (rand() - 0.5) * Math.min(3, length * 0.006);
   const points = [];
-  for (let i = 0; i <= 8; i++) {
-    const x = x1 + ((x2 - x1) * i) / 8;
-    points.push([x, y + Math.sin((i / 8) * Math.PI) * (3 + rand() * 4) + (rand() - 0.5) * 3 - (i / 8) * 4]);
+  for (let i = 0; i <= 4; i++) {
+    const t = i / 4;
+    points.push([x1 + (x2 - x1) * t, y + Math.sin(t * Math.PI) * bow + (t - 0.5) * tilt]);
   }
   return smooth(points);
 }

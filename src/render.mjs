@@ -265,8 +265,13 @@ async function main() {
     if (s.type === "document" && s.document && page) return { ...base, kind: "website", website: websiteFor(page, s.document) };
     if (s.type === "document" && s.document) return { ...base, kind: "document", document: s.document };
     if (s.type === "website" && page) return { ...base, kind: "website", website: websiteFor(page) };
-    // The top value is circled as the narrator says it.
-    if (s.type === "chart" && s.chart) return { ...base, kind: "chart", chart: { ...s.chart, circleAt: saidAt(timing.words, start, end, Math.max(...s.chart.points.map((p) => p.value))) } };
+    // Each bar grows as the narrator says its number, and the top value is
+    // circled then.
+    if (s.type === "chart" && s.chart) {
+      const said = (value) => saidAt(timing.words, start, end, value);
+      const points = s.chart.points.map((p) => ({ ...p, at: said(p.value) }));
+      return { ...base, kind: "chart", chart: { ...s.chart, points, circleAt: said(Math.max(...s.chart.points.map((p) => p.value))) } };
+    }
     if (s.type === "number") return { ...base, kind: "number", number: g.number ?? { headline: s.text ?? "", label: "", count: null } };
     if (g.map) return { ...base, kind: "map", map: g.map };
     if (FOOTAGE_TYPES.includes(s.type) && picks.get(s.id)) return { ...base, kind: "footage", media: mediaFor(picks.get(s.id), base.frames) };

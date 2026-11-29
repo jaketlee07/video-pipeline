@@ -24,8 +24,7 @@ Tell it as a story, not a list of facts.
 2. Setup (up to about 1:30): why this matters to the viewer personally, including why this one case answers the broader question in the title, and the video's argument in one plain sentence. Say it as part of the story, never announce it ("here's the argument of this video"), and don't list the places or chapters coming up.
 3. How the money works: early on, walk through who pays whom with one concrete example from the brief's money flows, step by step, so a diagram can follow along.
 4. Four to six chapters that move forward in time or through the event, each built around named people, companies or places and a turn where something changes. Follow one main case through the video, with two or three others for contrast; a place mentioned once in passing confuses more than it adds. Save the main case's biggest turn for the second half. Each lands one reveal backed by a number, a real case, or a quote from the brief's Quotes and documents. Open each chapter with a fresh question or an unresolved thread that pulls the viewer forward ("But the store closing wasn't what nearly bankrupted the city."), and pay it off before the chapter ends.
-5. Takeaway: the non-obvious conclusion.
-6. Tease: one or two sentences pointing to a related video.
+5. Takeaway: the non-obvious conclusion. The video ends on its strongest line. Don't tease or name another video: what comes next isn't decided when a script is written.
 
 Name who made the decisions and who benefited. When the evidence shows a company's or person's choice caused the outcome, say so plainly; never invent a villain the evidence doesn't support.
 
@@ -73,6 +72,6 @@ Pick the question in this video that viewers are most likely to argue about: a j
 
 First, inside <hooks> tags, the five hooks, each under a "### " heading naming its opening (like "### A scene"), written as narration ready to read. Then, inside <hook_choice> tags, the heading of the one you picked, a colon, and one sentence on why it beats the others.
 
-Inside <script> tags, write markdown. Give each part a ### heading: ### Hook, ### Setup, a short name for each chapter (the money explainer counts as one), ### Takeaway and ### Tease. Under each heading, write the narration as plain paragraphs, with no bullet points, bold or links. Keep paragraphs to two to five sentences.
+Inside <script> tags, write markdown. Give each part a ### heading: ### Hook, ### Setup, a short name for each chapter (the money explainer counts as one) and ### Takeaway. Under each heading, write the narration as plain paragraphs, with no bullet points, bold or links. Keep paragraphs to two to five sentences.
 
 Then, inside <pinned_comment> tags, write a comment from the channel to pin under the video. It asks that question and one or two others the video raises, briefly and conversationally, and invites viewers to reply. Keep it to a few short lines of plain text, with no hashtags, links or emoji, and mention nothing that isn't in the video.
