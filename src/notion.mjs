@@ -63,6 +63,18 @@ function readVideo(page) {
   };
 }
 
+// Videos already on YouTube (Status Published or Scheduled), with the link from
+// their Notes, newest row first.
+export async function publishedVideos() {
+  const filter = { or: ["Published", "Scheduled"].map((name) => ({ property: "Status", select: { equals: name } })) };
+  const { results } = await notion("POST", `data_sources/${env.NOTION_DATA_SOURCE_ID}/query`, {
+    filter,
+    sorts: [{ timestamp: "created_time", direction: "descending" }],
+    page_size: 20,
+  });
+  return results.map(readVideo).map((v) => ({ ...v, link: v.notes.match(/https?:\/\/(?:youtu\.be|(?:www\.)?youtube\.com)\/\S+/)?.[0] ?? null }));
+}
+
 // Finds the row to work on: by page link or ID, by words in its title, or, with
 // no argument, the only row whose Status is `status`.
 export async function findVideo(arg, status) {

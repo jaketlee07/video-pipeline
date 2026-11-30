@@ -1,10 +1,11 @@
 // Packaging: what a viewer sees before clicking, and the description under the
-// video. Claude writes five title options, three thumbnail ideas (a headline naming
-// the subject over one or two bright, real photos or aerial views from the video,
+// video. Claude writes five title options, three thumbnail ideas (a hook headline
+// that names the subject over one or two bright, real photos or aerial views from the video,
 // which it sees, with a number tag or a receipt as the callout) and the story
 // paragraphs, chapter names and tags. The thumbnails are rendered in the videos'
 // look (remotion/stills/Thumbnail.jsx), and the description gets chapters from the
-// narration's timing, the sources from the brief and the credits from footage.json.
+// narration's timing and the credits from footage.json (the brief's sources go in
+// sources.txt, not the description).
 //
 //   npm run package -- walmart                 write it all, about $0.12 of Claude
 //   npm run package -- walmart --keep-words    after editing package.json by hand
@@ -26,7 +27,7 @@ import { bundle } from "@remotion/bundler";
 import { renderStill, selectComposition } from "@remotion/renderer";
 import { z } from "zod";
 import { ask, prompt, totalSpent } from "./claude.mjs";
-import { APPROVED, findVideo, getMarkdown, pageSection, unescapeMarkdown } from "./notion.mjs";
+import { APPROVED, findVideo, getMarkdown, pageSection, publishedVideos, unescapeMarkdown } from "./notion.mjs";
 import { clock, partsOf } from "./parts.mjs";
 import { keepEarlier, videoDir } from "./paths.mjs";
 import { USER_AGENT } from "./commons.mjs";
@@ -77,8 +78,8 @@ const Package = z.object({
   thumbnails: z.array(
     z.object({
       kicker: z.string().describe("A few small words above the headline, or empty"),
-      headline: z.string().describe("Two to four words naming what the video is about, at most 22 characters"),
-      accent: z.string().describe("The one headline word to color"),
+      headline: z.string().describe("Two to four words that hook (a twist, a conflict or a stake) and name the subject, at most 22 characters"),
+      accent: z.string().describe("The one headline word to color: the one carrying the twist"),
       pictures: z.array(Picture).describe("One picture filling the frame, or two side by side"),
       receipt: z
         .object({
@@ -92,6 +93,9 @@ const Package = z.object({
       why: z.string(),
     }),
   ),
+  tests: z
+    .array(z.object({ title: z.number().int().describe("Title number, from 1"), thumbnail: z.number().int().describe("Thumbnail number, from 1") }))
+    .describe("Three title-and-thumbnail pairs for YouTube's A/B test, best first, the first using title 1"),
   description: z.array(z.string()).describe("Two or three paragraphs"),
   chapters: z.array(z.object({ part: z.number().int(), title: z.string() })),
   tags: z.array(z.string()),
@@ -298,26 +302,16 @@ async function shortLink(url) {
   return url;
 }
 
-// The description: Claude's paragraphs, chapters, credits, then as many sources as
-// fit (those shown on screen first). Returns { text, sources, left out }.
-function describe(words, chapters, credits, sources, onScreen) {
-  const head = [
+// The description: Claude's paragraphs, the chapters and the credits the licenses
+// ask for. Sources stay out of it (they're all in sources.txt).
+function describe(words, chapters, credits) {
+  return [
     ...words.description,
     ["Chapters", ...chapters.map((c) => `${clock(c.start)} ${c.title}`)].join("\n"),
-  ];
-  const tail = credits.length ? [["Photo and footage credits (Wikimedia Commons unless noted)", ...credits].join("\n")] : [];
-  const ordered = [...sources.filter((s) => onScreen(s)), ...sources.filter((s) => !onScreen(s))];
-  const lines = [];
-  const build = (heading) => [...head, ...(lines.length ? [[heading, ...lines].join("\n")] : []), ...tail].map(clean).join("\n\n");
-  for (const s of ordered) {
-    lines.push(`${s.text}: ${s.url}`);
-    if (build("Sources").length > DESCRIPTION_LIMIT) {
-      lines.pop();
-      break;
-    }
-  }
-  const left = sources.length - lines.length;
-  return { text: build(left ? "Selected sources" : "Sources"), included: lines.length, left };
+    ...(credits.length ? [["Photo and footage credits (Wikimedia Commons unless noted)", ...credits].join("\n")] : []),
+  ]
+    .map(clean)
+    .join("\n\n");
 }
 
 async function main() {
@@ -438,12 +432,11 @@ async function main() {
   // whose license (ODbL) asks for this credit.
   if (footage.scenes.some((e) => ["aerial", "change"].includes(e.pick?.kind)) || plan.scenes.some((s) => s.type === "map")) credits.push("Map data: © OpenStreetMap contributors (ODbL)");
 
-  // Sources a document card shows on screen go first, so viewers can find them.
-  const headings = plan.scenes.filter((s) => s.document).map((s) => s.document.heading.toLowerCase());
-  const onScreen = (s) => headings.some((h) => s.text.toLowerCase().startsWith(h) || h.startsWith(s.text.split(" — ")[0].toLowerCase()));
+  // The description keeps to the story, chapters and credits; every source from
+  // the brief goes in sources.txt instead.
   const sources = sourcesOf(brief);
   const chapters = chapterList(parts, words.chapters);
-  const description = describe(words, chapters, credits, sources, onScreen);
+  const description = describe(words, chapters, credits);
   for (const name of ["upload.txt", "sources.txt", "description.txt", "pinned-comment.txt"]) keepEarlier(join(out, name));
   writeFileSync(join(out, "sources.txt"), `${sources.map((s) => `${s.text}: ${s.url}`).join("\n")}\n`);
 
@@ -471,7 +464,8 @@ async function main() {
   // The video's own length, end screen included.
   const probe = (file) => Number(execFileSync("ffprobe", ["-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", file], { encoding: "utf8" }));
   const length = linked.includes("video.mp4") ? clock(probe(join(out, "video.mp4"))) : null;
-  const sheet = uploadSheet({ video, words, thumbnails, description: description.text, pinned, length, captions: linked.includes("captions.srt") });
+  const others = (await publishedVideos()).filter((v) => v.id !== video.id && v.link);
+  const sheet = uploadSheet({ video, words, thumbnails, description, pinned, length, captions: linked.includes("captions.srt"), others });
   writeFileSync(join(out, "upload.txt"), sheet);
 
   const long = words.titles.filter((t) => t.title.length > 70);
@@ -481,29 +475,65 @@ Done. Everything for the upload is in media/${video.slug}/package/, listed in up
 ${words.titles.map((t, i) => `    ${i + 1}. ${t.title} (${t.title.length})`).join("\n")}${long.length ? "\n    Over 70 characters gets cut off in search results." : ""}
   Thumbnails:
 ${thumbnails.map((t) => `    ${t.file}: ${t.words} (${t.background})`).join("\n")}
-  Description: ${description.text.length.toLocaleString("en-US")} of 5,000 characters, ${chapters.length} chapters, ${credits.length} credits, ${description.included} of ${sources.length} sources${
-    description.left ? ` (all ${sources.length} are in sources.txt)` : ""
-  }${length ? "" : "\n  No render yet: run npm run render, then this again to add the video and captions."}${pinned ? "" : "\n  No pinned comment on the Notion page."}
+  A/B test pairs: ${testPairs(words, thumbnails).map((p, i) => `\n    ${i + 1}. ${p.thumbnail.file} + ${p.title}`).join("") || "none"}
+  Description: ${description.length.toLocaleString("en-US")} of 5,000 characters${description.length > DESCRIPTION_LIMIT ? " (too long: shorten a paragraph in package.json)" : ""}, ${chapters.length} chapters, ${credits.length} credits (the ${sources.length} sources are in sources.txt)${length ? "" : "\n  No render yet: run npm run render, then this again to add the video and captions."}${pinned ? "" : "\n  No pinned comment on the Notion page."}
   To change the words or a background, edit package.json and run with --keep-words.
   Claude cost: about $${totalSpent().toFixed(2)}
   Open: open media/${video.slug}/package/upload.txt`);
 }
 
+// The end screen points at a video already on the channel: the only one, or a
+// pick from the list, newest first.
+function endScreen(others) {
+  const clear = "The last 12 seconds are left clear for them.";
+  if (!others.length) return `Add a Subscribe element, and a video once the channel has another. ${clear}`;
+  const list = others.map((v) => `${v.title}: ${v.link}`).join("\n");
+  return others.length === 1
+    ? `Add a Subscribe element and a Video element. For the video, choose "Choose specific video" and pick this one (its title on YouTube may differ):\n${list}\n${clear}`
+    : `Add a Subscribe element and a Video element. For the video, choose "Choose specific video" and pick the one closest in topic (titles on YouTube may differ):\n${list}\n${clear}`;
+}
+
+// The A/B test's pairs, from package.json's "tests", each title and thumbnail used
+// at most once; empty when there are none to test.
+function testPairs(words, thumbnails) {
+  const pairs = [];
+  for (const t of words.tests ?? []) {
+    const title = words.titles[t.title - 1]?.title;
+    const thumbnail = thumbnails[t.thumbnail - 1];
+    if (!title || !thumbnail || pairs.some((p) => p.title === title || p.thumbnail === thumbnail)) continue;
+    pairs.push({ title, thumbnail });
+  }
+  return pairs.length >= 2 ? pairs.slice(0, 3) : [];
+}
+
+function abTest(pairs) {
+  const [first] = pairs;
+  return [
+    `Put up ${first.thumbnail.file}, with the title "${first.title}" in the Title box.`,
+    `Then click A/B Testing (under the thumbnail), choose "Title and thumbnail" and fill in the rows in this order. If no pair clearly wins, YouTube keeps row 1, so it matches the title and thumbnail above.`,
+    ...pairs.map((p, i) => `  Row ${i + 1}: ${p.thumbnail.file} (${p.thumbnail.words.toUpperCase()})\n         ${p.title}`),
+    "Each title goes with a thumbnail that says something different, so the two add up instead of repeating. If Studio offers only \"Thumbnail only\", test the three thumbnails with the row 1 title.",
+  ].join("\n");
+}
+
 // Every field YouTube Studio asks for, in its order, with the text to paste.
-function uploadSheet({ video, words, thumbnails, description, pinned, length, captions }) {
+function uploadSheet({ video, words, thumbnails, description, pinned, length, captions, others }) {
+  const pairs = testPairs(words, thumbnails);
   const rule = "-".repeat(60);
   const block = (text) => [rule, text, rule].join("\n");
   const steps = [
     ["VIDEO", length ? `Upload video.mp4 (${length}, in this folder). Leave it Private until step 11.` : "Not rendered yet: run npm run render, then npm run package again."],
-    ["TITLE (pick one; the first is Claude's choice)", words.titles.map((t) => t.title).join("\n")],
+    [pairs.length ? "TITLE (all five options; step 4 says which goes in the Title box)" : "TITLE (pick one; the first is Claude's choice)", words.titles.map((t) => t.title).join("\n")],
     ["DESCRIPTION (paste everything between the lines)", block(description)],
-    ["THUMBNAIL (pick one)", thumbnails.map((t) => `${t.file}: ${t.words.toUpperCase()}`).join("\n")],
+    pairs.length
+      ? ["THUMBNAIL AND A/B TEST", abTest(pairs)]
+      : ["THUMBNAIL (pick one)", thumbnails.map((t) => `${t.file}: ${t.words.toUpperCase()}`).join("\n")],
     ["AUDIENCE", "No, it's not made for kids."],
     ["ALTERED CONTENT", "Yes. The background music is composed by AI (ElevenLabs Music)."],
     ["TAGS (under Show more; paste as one line)", words.tags.join(", ")],
     ["LANGUAGE AND CATEGORY (under Show more)", "Video language: English\nCaption certification: This content has never aired on television in the U.S.\nCategory: Education"],
     ["SUBTITLES (Video elements)", captions ? "Add, English, Upload file, With timing: captions.srt" : "No captions yet: they come with the render."],
-    ["END SCREEN (Video elements)", "Add a Subscribe element, and a video once the channel has another. The last 12 seconds are left clear for them."],
+    ["END SCREEN (Video elements)", endScreen(others)],
     ["CHECKS, THEN PUBLISH", 'Wait until Copyright and Ad suitability both say "No issues found", then set visibility to Public (or schedule it).'],
     ["PINNED COMMENT (once the video is public: post it as the first comment, then pin it; a scheduled video takes no comments until then)", pinned ? block(pinned) : "None on the Notion page."],
     ["AFTERWARDS", "Set the video's Status in Notion to Scheduled (or Published), with the YouTube link in Notes."],
