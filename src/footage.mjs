@@ -43,6 +43,9 @@ const redo = new Set((args.find((a) => a.startsWith("--redo="))?.slice(7) ?? "")
 const query = args.filter((a) => !a.startsWith("--")).join(" ") || undefined;
 
 const FOOTAGE_TYPES = ["stock", "image", "aerial"];
+// Scenes that show a graphic over a shot of their own, found the way an image
+// scene's is: a number over the place or thing it's about.
+const BACKDROP_TYPES = ["number"];
 // Most candidates per scene from each source. Aerial scenes only use Commons: stock
 // drone shots can't show the actual place.
 const PER_SCENE = { company: 3, video: 4, coverr: 3, commonsVideo: 2, archive: 2, pixabayPhoto: 2, commons: 3, aerialCommons: 5 };
@@ -372,8 +375,12 @@ async function main() {
   const previous = before.scenes ?? [];
 
   const scenes = plan.scenes
-    .filter((s) => FOOTAGE_TYPES.includes(s.type))
-    .map((s) => ({ ...s, seconds: Math.round((timed.get(s.id) ?? s.estSeconds) * 10) / 10 }));
+    .filter((s) => FOOTAGE_TYPES.includes(s.type) || BACKDROP_TYPES.includes(s.type))
+    .map((s) => ({
+      ...s,
+      ...(BACKDROP_TYPES.includes(s.type) ? { type: "image", behind: s.type } : {}),
+      seconds: Math.round((timed.get(s.id) ?? s.estSeconds) * 10) / 10,
+    }));
   const kept = new Map();
   for (const entry of previous) {
     const scene = scenes.find((s) => s.id === entry.id);
@@ -547,7 +554,7 @@ async function main() {
     const pick = chosen.get(scene.id) ?? null;
     entries.set(scene.id, {
       id: scene.id,
-      type: scene.type,
+      type: scene.behind ?? scene.type,
       seconds: scene.seconds,
       key: sceneKey(scene),
       pick,
@@ -596,7 +603,8 @@ async function main() {
   for (const f of unused) rmSync(join(footageDir, f));
 
   const docs = all.filter((e) => e.type === "document");
-  const missing = all.filter((e) => !e.pick && e.type !== "document");
+  const missing = all.filter((e) => !e.pick && e.type !== "document" && !BACKDROP_TYPES.includes(e.type));
+  const bare = all.filter((e) => !e.pick && BACKDROP_TYPES.includes(e.type));
   const count = (fn) => picks.filter((p) => fn(p) && !docs.some((d) => d.pick === p)).length;
   console.log(`
 Done: ${picks.length - docs.filter((d) => d.pick).length} of ${all.length - docs.length} scenes have footage: ${count((p) => p.kind === "aerial")} aerial zooms, ${count((p) => p.kind === "change")} before-and-afters, ${count((p) => p.kind === "video" && p.source === "Wikimedia Commons")} Wikimedia Commons videos, ${count((p) => p.source === "Internet Archive")} Internet Archive films, ${count((p) => p.source === "Coverr")} Coverr videos, ${count((p) => p.kind === "video" && p.source === "Pixabay")} Pixabay videos, ${count((p) => p.kind === "photo" && p.source === "Wikimedia Commons")} Wikimedia Commons photos, ${count((p) => p.source === "Pixabay" && p.kind === "photo")} Pixabay photos${count((p) => p.kind === "website") ? `, ${count((p) => p.kind === "website")} web pages` : ""}.
@@ -604,7 +612,7 @@ ${docs.length ? `  Document scenes showing the real page: ${docs.filter((d) => d
     logos.length ? `  Logos in flow diagrams: ${logos.filter((l) => l.file).length} of ${logos.length} named parties${logos.some((l) => !l.file) ? ` (none for ${logos.filter((l) => !l.file).map((l) => `${l.brand}: ${l.reason}`).join("; ")})` : ""}\n` : ""
   }  Downloaded: ${downloads.length} files, ${(bytes / 1e6).toFixed(0)} MB, to media/${video.slug}/footage/${unused.length ? ` (removed ${unused.length} unused)` : ""}${
     missing.length ? `\n  Nothing fit, so these get a graphic instead: scenes ${missing.map((e) => e.id).join(", ")}` : ""
-  }
+  }${bare.length ? `\n  Numbers with no shot of their own (they go over the shot before, or the plain background): scenes ${bare.map((e) => e.id).join(", ")}` : ""}
   Credits needed in the description: ${credits.filter((c) => c.source !== "Pixabay" && c.license && !/^(CC0|Public domain)/i.test(c.license)).length} Wikimedia Commons, Internet Archive and Coverr videos and photos
   Claude cost: about $${totalSpent().toFixed(2)}
   Saved: media/${video.slug}/footage.json`);

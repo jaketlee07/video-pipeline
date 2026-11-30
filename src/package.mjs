@@ -29,6 +29,7 @@ import { ask, prompt, totalSpent } from "./claude.mjs";
 import { APPROVED, findVideo, getMarkdown, pageSection, unescapeMarkdown } from "./notion.mjs";
 import { clock, partsOf } from "./parts.mjs";
 import { keepEarlier, videoDir } from "./paths.mjs";
+import { USER_AGENT } from "./commons.mjs";
 
 const args = process.argv.slice(2);
 const force = args.includes("--force");
@@ -261,6 +262,42 @@ function chapterList(parts, names) {
 
 const clean = (text) => text.replace(/[<>]/g, "");
 
+// Wikimedia's own short link (w.wiki) for a Wikimedia page, so a credit costs about
+// 20 characters of the description instead of 100. Permanent, and kept in
+// media/.cache/short-links.json; the long link if the shortener can't be reached.
+const SHORT_LINKS = fileURLToPath(new URL("../media/.cache/short-links.json", import.meta.url));
+async function shortLink(url) {
+  if (!/^https:\/\/[a-z.]*wiki(media|pedia|data)\.org\//.test(url ?? "")) return url;
+  const cache = existsSync(SHORT_LINKS) ? JSON.parse(readFileSync(SHORT_LINKS, "utf8")) : {};
+  if (cache[url]) return cache[url];
+  // The shortener takes about ten links every two minutes, so it waits and tries again.
+  for (let attempt = 0; attempt < 12; attempt++) {
+    let reply;
+    try {
+      const res = await fetch("https://meta.wikimedia.org/w/api.php", {
+        method: "POST",
+        headers: { "User-Agent": USER_AGENT, "Content-Type": "application/x-www-form-urlencoded" },
+        body: new URLSearchParams({ action: "shortenurl", format: "json", url }),
+        signal: AbortSignal.timeout(20000),
+      });
+      reply = await res.json();
+    } catch {
+      return url;
+    }
+    const short = reply.shortenurl?.shorturl;
+    if (short) {
+      mkdirSync(join(SHORT_LINKS, ".."), { recursive: true });
+      writeFileSync(SHORT_LINKS, `${JSON.stringify({ ...cache, [url]: short }, null, 2)}\n`);
+      return short;
+    }
+    if (reply.error?.code !== "urlshortener-ratelimit") return url;
+    if (!shortLink.waited) console.log("Shortening the credit links (Wikimedia allows about ten every two minutes)...");
+    shortLink.waited = true;
+    await new Promise((r) => setTimeout(r, 30000));
+  }
+  return url;
+}
+
 // The description: Claude's paragraphs, chapters, credits, then as many sources as
 // fit (those shown on screen first). Returns { text, sources, left out }.
 function describe(words, chapters, credits, sources, onScreen) {
@@ -268,7 +305,7 @@ function describe(words, chapters, credits, sources, onScreen) {
     ...words.description,
     ["Chapters", ...chapters.map((c) => `${clock(c.start)} ${c.title}`)].join("\n"),
   ];
-  const tail = credits.length ? [["Photo and footage credits", ...credits].join("\n")] : [];
+  const tail = credits.length ? [["Photo and footage credits (Wikimedia Commons unless noted)", ...credits].join("\n")] : [];
   const ordered = [...sources.filter((s) => onScreen(s)), ...sources.filter((s) => !onScreen(s))];
   const lines = [];
   const build = (heading) => [...head, ...(lines.length ? [[heading, ...lines].join("\n")] : []), ...tail].map(clean).join("\n\n");
@@ -378,19 +415,28 @@ async function main() {
   rmSync(publicDir, { recursive: true, force: true });
 
   // Credits: every pick whose license asks for one, plus any thumbnail background.
+  // Wikimedia Commons is the default source, so only other sources are named.
+  const creditLine = async (what, c) =>
+    `${what}: ${(c.author ?? "unknown").slice(0, 60)}, ${c.license}${c.source === "Wikimedia Commons" ? "" : `, ${c.source}`}: ${await shortLink(c.pageURL)}`;
   const credited = new Map();
   for (const p of [...footage.scenes.map((e) => e.pick).filter(Boolean), ...used.map((b) => b.pick)]) {
     if (p.kind === "aerial" || !NEEDS_CREDIT(p.license) || credited.has(p.id)) continue;
-    credited.set(p.id, `${p.kind === "video" ? "Video" : "Photo"}: ${(p.author ?? "unknown").slice(0, 60)}, ${p.license}, ${p.source}: ${p.pageURL}`);
+    credited.set(p.id, await creditLine(p.kind === "video" ? "Video" : "Photo", p));
   }
   // Logos and seals in the flow diagrams.
   for (const l of footage.logos ?? []) {
     if (!l.file || !NEEDS_CREDIT(l.license) || credited.has(l.file)) continue;
-    credited.set(l.file, `${l.kind === "seal" ? "Seal" : "Logo"}: ${(l.author ?? "unknown").slice(0, 60)}, ${l.license}, ${l.source}: ${l.pageURL}`);
+    credited.set(l.file, await creditLine(l.kind === "seal" ? "Seal" : "Logo", l));
   }
   const credits = [...credited.values()];
   if (footage.scenes.some((e) => e.pick?.kind === "aerial")) credits.push("Aerial imagery: USDA NAIP, via USGS The National Map (public domain)");
   if (footage.scenes.some((e) => e.pick?.kind === "change")) credits.push("Before-and-after aerial photos: USDA NAIP, via Microsoft Planetary Computer (public domain)");
+  // Flyovers carry Google Earth's attribution on screen; the description names it too.
+  const earthPath = join(dir, "earth.json");
+  if (existsSync(earthPath) && Object.keys(JSON.parse(readFileSync(earthPath, "utf8")).clips ?? {}).length) credits.push("3D flyovers: Google Earth Studio (imagery attribution shown on screen)");
+  // Outlines of towns and buildings, and the places on maps, come from OpenStreetMap,
+  // whose license (ODbL) asks for this credit.
+  if (footage.scenes.some((e) => ["aerial", "change"].includes(e.pick?.kind)) || plan.scenes.some((s) => s.type === "map")) credits.push("Map data: © OpenStreetMap contributors (ODbL)");
 
   // Sources a document card shows on screen go first, so viewers can find them.
   const headings = plan.scenes.filter((s) => s.document).map((s) => s.document.heading.toLowerCase());

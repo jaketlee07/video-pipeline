@@ -21,10 +21,17 @@ const query = args.filter((a) => a !== "--force").join(" ") || undefined;
 const Scene = z.object({
   first: z.number().int().describe("Number of the first sentence in this scene"),
   last: z.number().int().describe("Number of the last sentence in this scene"),
-  type: z.enum(["stock", "flow", "document", "website", "chart", "number", "map", "aerial", "title", "image"]),
-  visual: z.string().describe("What's on screen, in one sentence"),
+  type: z.enum(["stock", "flow", "document", "website", "chart", "number", "map", "aerial", "title", "image", "compare"]),
+  visual: z.string().describe("What's on screen, in one sentence; for a number, the real shot it goes over"),
   search: z.array(z.string()).describe("Two or three Pixabay video queries for fallback b-roll"),
-  text: z.string().nullable().describe("On-screen words for number and title scenes, otherwise null"),
+  text: z
+    .string()
+    .nullable()
+    .describe("On-screen words for number and title scenes; for a stock, image, website or aerial scene, the key line shown over it, or null; otherwise null"),
+  textCue: z
+    .string()
+    .nullable()
+    .describe("For a key line on an aerial scene, two to four words copied exactly from the scene's narration where the line should come in; otherwise null"),
   place: z.string().nullable().describe("For map and aerial scenes, the real place (e.g. 'Kimball, West Virginia'), otherwise null"),
   chart: z
     .object({
@@ -32,7 +39,13 @@ const Scene = z.object({
       headline: z.string().describe("One or two words naming what the data shows, like 'BURNOUT'"),
       title: z.string().describe("What's plotted, plainly"),
       unit: z.string(),
-      points: z.array(z.object({ label: z.string(), value: z.number() })),
+      points: z.array(
+        z.object({
+          label: z.string(),
+          value: z.number(),
+          display: z.string().nullable().describe("How to show a value the brief gives as an estimate or bound, the way it says it, like '~30%' or 'No rise'; null for an exact value"),
+        }),
+      ),
       source: z.string(),
     })
     .nullable()
@@ -94,6 +107,19 @@ const Scene = z.object({
     })
     .nullable()
     .describe("For aerial scenes about what got built, torn down or emptied at the site, otherwise null"),
+  compare: z
+    .object({
+      panels: z
+        .array(
+          z.object({
+            place: z.string().describe("A town an earlier aerial scene showed, as that scene's place names it, like 'Eastvale, California'"),
+            label: z.string().describe("What the narration says about it, at most about 28 characters, like 'Collects tens of millions'"),
+          }),
+        )
+        .describe("Two or three, in the order the narration names them"),
+    })
+    .nullable()
+    .describe("For compare scenes only, otherwise null"),
   website: z
     .object({
       url: z.string().describe("The page: a company's homepage like 'https://www.amazon.com/', or a link from the brief's Sources"),
@@ -272,8 +298,8 @@ async function main() {
 
   console.log(`
 Done: ${planned.length} scenes, about ${(totalSeconds / planned.length).toFixed(1)} seconds each.
-  Screen time: flows, documents and web pages ${share(["flow", "document", "website"])}%, other graphics ${share(["chart", "number", "map", "title"])}%, stock ${share(["stock"])}%, aerial ${share(["aerial"])}%, real imagery ${share(["image"])}%
-  Flows: ${count("flow")}, documents: ${count("document")}, web pages: ${count("website")} (${planned.filter((s) => s.website?.dates?.length > 1).length} over time), charts: ${count("chart")}, numbers: ${count("number")}, maps and aerials: ${count("map") + count("aerial")} (${planned.filter((s) => s.change).length} before and after)${
+  Screen time: flows, documents and web pages ${share(["flow", "document", "website"])}%, other graphics ${share(["chart", "number", "map", "title", "compare"])}%, stock ${share(["stock"])}%, aerial ${share(["aerial"])}%, real imagery ${share(["image"])}%
+  Flows: ${count("flow")}, documents: ${count("document")}, web pages: ${count("website")} (${planned.filter((s) => s.website?.dates?.length > 1).length} over time), charts: ${count("chart")}, numbers: ${count("number")}, title cards: ${count("title")}, side by sides: ${count("compare")}, maps and aerials: ${count("map") + count("aerial")} (${planned.filter((s) => s.change).length} before and after)${
     long.length ? `\n  Longer than 15 seconds: scenes ${long.map((s) => s.id).join(", ")}` : ""
   }${repaired ? `\n  Fixed ${repaired} scene boundaries so every sentence is covered once.` : ""}${
     unquoted.length ? `\n  Dropped quotes not found word for word in the brief: scenes ${unquoted.join(", ")}` : ""

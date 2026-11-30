@@ -1,7 +1,7 @@
 import { Video } from "@remotion/media";
 import { AbsoluteFill, Img, interpolate, staticFile, useCurrentFrame, useVideoConfig } from "remotion";
 import { colors, fonts } from "../theme.js";
-import { Aerial } from "./Aerial.jsx";
+import { Aerial, PlaceLabel } from "./Aerial.jsx";
 import { Change } from "./Change.jsx";
 
 // Directions for the slow drift, picked by scene so consecutive photos move differently.
@@ -16,9 +16,24 @@ const DRIFTS = [
 // place, or a site from above before and after, filling the frame. `dim`
 // darkens it for big words or a number on top.
 export function Footage({ media, seed, dim = false }) {
+  if (media.earth) return <Flyover media={media} />;
   if (media.kind === "aerial") return <Aerial media={media} dim={dim} />;
   if (media.kind === "change") return <Change media={media} dim={dim} />;
   return <Shot media={media} seed={seed} dim={dim} />;
+}
+
+// A Google Earth Studio flyover (src/earth.mjs), played as rendered: never scaled,
+// cropped or darkened, since its attribution is watermarked onto every frame and
+// must stay readable. The place is named at the top left, as on the zooms.
+function Flyover({ media }) {
+  const frame = useCurrentFrame();
+  const { durationInFrames } = useVideoConfig();
+  return (
+    <AbsoluteFill style={{ backgroundColor: colors.background }}>
+      <Video src={staticFile(media.src)} muted objectFit="cover" playbackRate={media.rate} trimBefore={media.trimBefore} style={{ width: "100%", height: "100%" }} />
+      {media.trimBefore === 0 && <PlaceLabel label={media.label} sublabel={media.sublabel} t={frame / Math.max(1, durationInFrames - 1)} />}
+    </AbsoluteFill>
+  );
 }
 
 function Shot({ media, seed, dim }) {
@@ -28,7 +43,10 @@ function Shot({ media, seed, dim }) {
   const zoomIn = seed % 2 === 0;
   const isPhoto = media.kind === "photo";
   const [dx, dy] = DRIFTS[seed % DRIFTS.length];
-  const scale = isPhoto ? interpolate(progress, [0, 1], zoomIn ? [1.05, 1.17] : [1.17, 1.05]) : interpolate(progress, [0, 1], [1, 1.05]);
+  // Photos start at 1.08, not 1.05, so the drift never runs past the edge (at 1.05
+  // the 36 px drift left a dark strip along the bottom).
+  // A 3D photo (src/parallax.mjs) already has its camera move.
+  const scale = isPhoto ? interpolate(progress, [0, 1], zoomIn ? [1.08, 1.18] : [1.18, 1.08]) : media.parallax ? 1 : interpolate(progress, [0, 1], [1, 1.05]);
   const shift = interpolate(progress, [0, 1], [-1, 1]) * (isPhoto ? 36 : 0);
   return (
     <AbsoluteFill style={{ backgroundColor: colors.background }}>
@@ -47,7 +65,7 @@ function Shot({ media, seed, dim }) {
           />
         )}
       </AbsoluteFill>
-      {dim && <AbsoluteFill style={{ background: "radial-gradient(ellipse at 50% 45%, rgba(8, 12, 20, 0.62) 0%, rgba(8, 12, 20, 0.84) 75%)" }} />}
+      {dim && <AbsoluteFill style={{ background: dim === "light" ? "radial-gradient(ellipse at 50% 50%, rgba(8, 12, 20, 0.5) 0%, rgba(8, 12, 20, 0.28) 80%)" : "radial-gradient(ellipse at 50% 45%, rgba(8, 12, 20, 0.62) 0%, rgba(8, 12, 20, 0.84) 75%)" }} />}
       {/* Darkens the bottom edge so photo credits stay readable. */}
       <AbsoluteFill style={{ background: "linear-gradient(to top, rgba(8, 12, 20, 0.55) 0%, rgba(8, 12, 20, 0) 16%)" }} />
       {media.credit && (

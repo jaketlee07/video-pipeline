@@ -80,26 +80,29 @@ function BarChart({ chart }) {
   const enter = spring({ frame, fps, config: { damping: 200 } });
   const growFrom = (i) => (chart.points[i].at == null ? 8 + i * 8 : Math.max(8, Math.round((chart.points[i].at - 0.25) * fps)));
   const growFor = (i) => (chart.points[i].at == null ? 40 : 24);
-  // The biggest value gets circled by hand when the narration says it, once its
-  // bar has grown. The circle is centred on the number itself and the number set
-  // a little further from its bar, so the two never touch.
-  const circledIndex = chart.points.findIndex((p) => p.value === max);
-  const labelW = textWidth(format(max, chart.unit, decimalsOf(max)), 56);
+  // The value the narration lands on (`circled`, from src/render.mjs; otherwise
+  // the biggest) gets circled by hand when it's said, once its bar has grown. The
+  // circle is centred on the number itself and the number set a little further
+  // from its bar, so the two never touch.
+  const circledIndex = chart.circled ?? chart.points.findIndex((p) => p.value === max);
+  const shown = (point, grow = 1) => point.display ?? format(point.value * grow, chart.unit, decimalsOf(point.value));
+  const labelW = textWidth(shown(chart.points[circledIndex]), 56);
   const circled = circling(frame, fps, growFrom(circledIndex) + growFor(circledIndex), chart.circleAt);
   return (
     <Frame chart={chart}>
       {chart.points.map((point, i) => {
         const grow = spring({ frame: frame - growFrom(i), fps, config: { damping: 200 }, durationInFrames: growFor(i) });
-        const width = Math.max(10, ((WIDTH - 380) * point.value) / max) * grow;
+        // Zero gets no bar at all, just its value.
+        const width = point.value === 0 ? 0 : Math.max(10, ((WIDTH - 380) * point.value) / max) * grow;
         const top = TOP + i * row;
-        const highlight = point.value === max;
+        const highlight = i === circledIndex;
         return (
           <div key={i} style={{ position: "absolute", left: LEFT, top, width: WIDTH }}>
             <div style={{ fontFamily: fonts.body, fontWeight: 600, fontSize: 32, color: colors.text, marginBottom: 12, opacity: enter }}>{point.label}</div>
-            <div style={{ display: "flex", alignItems: "center", gap: 20 }}>
+            <div style={{ display: "flex", alignItems: "center", gap: width ? 20 : 0 }}>
               <div style={{ width, height: Math.min(64, row * 0.4), borderRadius: 6, background: highlight ? colors.accent : colors.accent2 }} />
               <div style={{ position: "relative", marginLeft: highlight ? CIRCLE_PAD : 0, fontFamily: fonts.display, fontWeight: 800, fontSize: 56, whiteSpace: "nowrap", color: highlight ? colors.accent : colors.text, opacity: grow }}>
-                {format(point.value * grow, chart.unit, decimalsOf(point.value))}
+                {shown(point, grow)}
                 {i === circledIndex && (
                   <svg width={labelW + 4 * CIRCLE_PAD} height={160} style={{ position: "absolute", left: "50%", top: "50%", transform: "translate(-50%, -50%)", overflow: "visible", pointerEvents: "none" }}>
                     <Mark d={loopPath(labelW / 2 + 2 * CIRCLE_PAD, 80, labelW / 2 + CIRCLE_PAD - 6, 48, seedOf(chart.title))} progress={circled} color={colors.text} width={5} opacity={0.9} />

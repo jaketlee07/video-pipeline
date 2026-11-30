@@ -3,6 +3,7 @@ import { feature, mesh } from "topojson-client";
 import us from "us-atlas/counties-albers-10m.json";
 import { AbsoluteFill, Easing, interpolate, spring, useCurrentFrame, useVideoConfig } from "remotion";
 import { BOTTOM_SPACE, colors, fonts } from "../theme.js";
+import { Aerial } from "./Aerial.jsx";
 import { Mark, loopPath, seedOf } from "./Scribble.jsx";
 
 // The US map, already projected to a 975×610 plane by us-atlas. Points from
@@ -23,8 +24,40 @@ function fit([x0, y0, x1, y1]) {
   return { scale: Math.min(VIEW_W / (x1 - x0), VIEW_H / (y1 - y0)), cx: (x0 + x1) / 2, cy: (y0 + y1) / 2 };
 }
 
+// The state in a corner, with the spot marked, for a satellite map.
+function Inset({ inset }) {
+  const frame = useCurrentFrame();
+  const [[x0, y0], [x1, y1]] = inset.box;
+  const size = 230;
+  const k = size / Math.max(x1 - x0, y1 - y0);
+  const [w, h] = [(x1 - x0) * k, (y1 - y0) * k];
+  const enter = interpolate(frame, [6, 20], [0, 1], { extrapolateLeft: "clamp", extrapolateRight: "clamp" });
+  return (
+    <div style={{ position: "absolute", [inset.side ?? "right"]: 56, top: 50, width: size + 40, padding: "20px 20px 14px", borderRadius: 14, background: "rgba(14, 20, 32, 0.78)", opacity: enter, textAlign: "center" }}>
+      <svg width={size} height={h} viewBox={`0 0 ${w} ${h}`} style={{ display: "block", margin: "0 auto" }}>
+        <g transform={`scale(${k}) translate(${-x0} ${-y0})`}>
+          <path d={SHAPES.get(inset.state)} fill={colors.landHighlight} stroke={colors.muted} strokeWidth={1.5 / k} />
+        </g>
+        <circle cx={(inset.x - x0) * k} cy={(inset.y - y0) * k} r={9} fill={colors.accent} stroke={colors.text} strokeWidth={3} />
+      </svg>
+      <div style={{ marginTop: 10, fontFamily: fonts.body, fontWeight: 700, fontSize: 22, letterSpacing: 3, textTransform: "uppercase", color: colors.muted }}>{inset.name}</div>
+    </div>
+  );
+}
+
+// A satellite view of the places' region, with the state in a corner.
+function SatelliteMap({ map }) {
+  return (
+    <AbsoluteFill>
+      <Aerial media={map.sat} />
+      {map.sat.inset && <Inset inset={map.sat.inset} />}
+    </AbsoluteFill>
+  );
+}
+
 // Starts on the whole country and zooms to the places, which then get pins and labels.
 export function MapScene({ map }) {
+  if (map.sat) return <SatelliteMap map={map} />;
   const frame = useCurrentFrame();
   const { fps } = useVideoConfig();
   const from = fit(US_BOX);

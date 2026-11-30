@@ -11,8 +11,9 @@ Title scenes show a short text card:
 - attribution: for a quote, who said it and, if given, their role, like "Mayor Kenneth Coachman". Otherwise null.
 - A title "standing in for footage" replaces a shot that couldn't be found. Make it a "statement" showing the one fact or phrase from its narration a viewer should remember, in at most eight words, like "102 Walmart Express stores, all closed". Never describe a picture.
 
-Map scenes show real places on a map of the United States:
+Map scenes show real places on a map: a satellite view of their region when they're near each other, otherwise a map of the United States:
 - style: "pins" to mark one or more places, "route" for a trip between two places (start first), or "region" to highlight a whole state or county.
 - places: for each place, a short label to show on the map (like "Fairfield"), a query a map search would find (like "Fairfield, Jefferson County, Alabama"), its state's full name, and its county (like "Jefferson County"), or null when the place is a whole state. Leave out places outside the United States.
+- context: one or two well-known cities within about 50 miles that help viewers place a pinned town, each with a label and a map-search query (like Los Angeles, "Los Angeles, California", for Eastvale; Cleveland for Euclid, Ohio). None when the places are well known themselves, or for "route" and "region" maps.
 
 {{scenes}}

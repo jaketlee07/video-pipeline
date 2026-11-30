@@ -10,13 +10,14 @@
 //                                           render/music-preview.m4a to listen to
 import { spawn } from "node:child_process";
 import { existsSync, linkSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { bundle } from "@remotion/bundler";
 import { renderMedia, selectComposition } from "@remotion/renderer";
 import { totalSpent } from "./claude.mjs";
 import { prepareGraphics } from "./graphics.mjs";
 import { prepareMusic, previewMix } from "./music.mjs";
+import { parallaxClips } from "./parallax.mjs";
 import { APPROVED, findVideo, updateVideo } from "./notion.mjs";
 import { videoDir } from "./paths.mjs";
 
@@ -96,6 +97,13 @@ function saidAt(words, start, end, value) {
 // narration doesn't name is spread between its neighbours, and moves stay at
 // least MOVE_GAP apart.
 const MOVE_GAP = 0.9;
+
+// When the narrator first names a place in a scene, in seconds from its start, or null.
+function namedAt(words, start, end, place) {
+  const name = plainWord(place.split(",")[0].split(/\s+/)[0]);
+  const w = words.find((x) => x.start >= start - 0.05 && x.start < end && plainWord(x.text).startsWith(name));
+  return w ? Math.round((w.start - start) * 100) / 100 : null;
+}
 const plainWord = (text) => text.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "");
 function moveTimes(moves, words, start, end) {
   const said = words.filter((w) => w.start >= start - 0.05 && w.start < end).map((w) => ({ at: w.start - start, word: plainWord(w.text) }));
@@ -183,9 +191,9 @@ function mediaFor(pick, frames) {
     return { kind: "change", label, sublabel, circle, site, before: { src: before.file, year: before.year }, after: { src: after.file, year: after.year } };
   }
   if (pick.kind === "aerial") {
-    const { label, sublabel, circle, box, move, startMpp, endMpp } = pick;
+    const { label, sublabel, circle, box, move, startMpp, endMpp, outline = null, limits = null } = pick;
     const levels = pick.levels.map((l) => ({ src: l.file, mpp: l.mpp, width: l.width, height: l.height }));
-    return { kind: "aerial", levels, label, sublabel, circle, box, move, startMpp, endMpp };
+    return { kind: "aerial", levels, label, sublabel, circle, box, move, startMpp, endMpp, outline, limits };
   }
   const credit =
     pick.source !== "Pixabay" && pick.license && !/^(CC0|public domain)/i.test(pick.license)
@@ -206,7 +214,9 @@ function websiteFor(pick, doc = null) {
   const { file, url, archived, width, height, box, focus, marks, mark, canvas = null } = pick;
   const date = doc && /\b(19|20)\d{2}\b/.test(doc.date) && !/^(about|around|current)/i.test(doc.date) ? doc.date : null;
   const versions = pick.versions?.map((v) => ({ src: v.file, archived: v.archived })) ?? null;
-  return { src: file, url, archived, width, height, focus: focus ?? box ?? null, marks: marks ?? (box ? [box] : []), mark: mark ?? "circle", date, canvas, versions };
+  // A source a document scene cites is shown printed on paper; a PDF keeps its viewer.
+  const paper = Boolean(doc) && !canvas && !versions;
+  return { src: file, url, archived, width, height, focus: focus ?? box ?? null, marks: marks ?? (box ? [box] : []), mark: mark ?? "circle", date, canvas, versions, paper };
 }
 
 async function main() {
@@ -223,7 +233,17 @@ async function main() {
   const timing = read("timing.json", "npm run voice");
   const footage = read("footage.json", "npm run footage");
   const picks = new Map(footage.scenes.map((e) => [e.id, e.pick]));
+  // The last shot before scene `before` of a place (or of a site in it), held where it stopped.
+  const plain = (place) => (place ?? "").toLowerCase().replace(/\s+/g, " ").trim();
+  const shotOf = (place, before, frames) => {
+    const source = plan.scenes.findLast((x) => x.id < before && plain(x.place).includes(plain(place)) && FOOTAGE_TYPES.includes(x.type) && picks.get(x.id));
+    return source ? continueShot({ media: mediaFor(picks.get(source.id), frames), frames: 0 }) : null;
+  };
   const logos = new Map((footage.logos ?? []).map((l) => [l.brand, l]));
+  // 3D flyovers from Google Earth Studio (src/earth.mjs), in place of some zooms.
+  const earthPath = join(dir, "earth.json");
+  const flyovers = new Map(Object.entries(existsSync(earthPath) ? (JSON.parse(readFileSync(earthPath, "utf8")).clips ?? {}) : {}).map(([id, c]) => [Number(id), c]));
+  const flyoverMedia = (c) => ({ kind: "video", src: c.file, duration: c.frames / FPS, rate: 1, trimBefore: 0, credit: null, earth: true, label: c.label, sublabel: c.sublabel });
   const times = new Map(timing.scenes.map((s) => [s.id, s]));
 
   // A stock or image scene with nothing picked holds the shot right before it, the
@@ -265,15 +285,32 @@ async function main() {
     if (s.type === "document" && s.document && page) return { ...base, kind: "website", website: websiteFor(page, s.document) };
     if (s.type === "document" && s.document) return { ...base, kind: "document", document: s.document };
     if (s.type === "website" && page) return { ...base, kind: "website", website: websiteFor(page) };
-    // Each bar grows as the narrator says its number, and the top value is
-    // circled then.
+    // Each bar grows as the narrator says its number. The last one said is the
+    // one the scene lands on, and it's circled then; with none said, the top value.
     if (s.type === "chart" && s.chart) {
       const said = (value) => saidAt(timing.words, start, end, value);
       const points = s.chart.points.map((p) => ({ ...p, at: said(p.value) }));
-      return { ...base, kind: "chart", chart: { ...s.chart, points, circleAt: said(Math.max(...s.chart.points.map((p) => p.value))) } };
+      // One that isn't said, after one that is, grows just after it.
+      for (const [i, p] of points.entries()) if (p.at == null && points[i - 1]?.at != null) p.at = Math.min(points[i - 1].at + 1.2, end - start - 1);
+      const top = points.findIndex((p) => p.value === Math.max(...points.map((q) => q.value)));
+      const last = points.reduce((best, p, i) => (p.at != null && (best < 0 || p.at > points[best].at) ? i : best), -1);
+      const circled = s.chart.kind === "bar" && last >= 0 ? last : top;
+      return { ...base, kind: "chart", chart: { ...s.chart, points, circled, circleAt: points[circled].at } };
+    }
+    // Places side by side, each in the last shot the video showed of it, coming in
+    // as the narrator names it.
+    if (s.type === "compare" && s.compare?.panels?.length) {
+      const panels = s.compare.panels.map((p) => ({ place: p.place, label: p.label, media: shotOf(p.place, s.id, base.frames), at: namedAt(timing.words, start, end, p.place) }));
+      return { ...base, kind: "compare", panels };
     }
     if (s.type === "number") return { ...base, kind: "number", number: g.number ?? { headline: s.text ?? "", label: "", count: null } };
     if (g.map) return { ...base, kind: "map", map: g.map };
+    // A key line goes over its own shot, darkened only a little.
+    if (["stock", "image"].includes(s.type) && s.text && picks.get(s.id)) {
+      const media = mediaFor(picks.get(s.id), base.frames);
+      return { ...base, kind: "title", title: { style: "statement", text: s.text, attribution: null }, media, backdrop: media, light: true };
+    }
+    if (s.type === "aerial" && flyovers.has(s.id) && existsSync(join(dir, flyovers.get(s.id).file))) return { ...base, kind: "footage", media: flyoverMedia(flyovers.get(s.id)) };
     if (FOOTAGE_TYPES.includes(s.type) && picks.get(s.id)) return { ...base, kind: "footage", media: mediaFor(picks.get(s.id), base.frames) };
     if (holds.has(s.id)) return { ...base, kind: "hold" };
     // Only the narrator's question for viewers gets the "tell us in the comments" tag.
@@ -284,13 +321,47 @@ async function main() {
   for (const [i, scene] of scenes.entries()) {
     if (scene.kind === "hold") Object.assign(scene, { kind: "footage", media: continueShot(scenes[i - 1]) });
   }
+  // A key line over a web page sits low, so the page stays readable; over an
+  // aerial it comes in as the narrator says its cue.
+  for (const [i, s] of plan.scenes.entries()) {
+    const scene = scenes[i];
+    if (!s.text || !["website", "aerial"].includes(s.type) || !["website", "footage"].includes(scene.kind)) continue;
+    const { start, end } = times.get(s.id);
+    const said = s.textCue ? moveTimes([{ cue: s.textCue }], timing.words, start, end)[0] : 0;
+    scene.line = { text: s.text, at: frameAt(said), low: scene.kind === "website" };
+  }
   // A number or a key line right after a shot goes over that shot, darkened, the
   // way an editor would put big words on the footage. Section openers and the
   // question for viewers keep the plain background.
   for (const [i, scene] of scenes.entries()) {
     const prev = scenes[i - 1];
+    // A key line already has its own shot.
+    if (scene.light) continue;
     const overShot = scene.kind === "number" || (scene.kind === "title" && ["statement", "quote"].includes(scene.title.style));
-    if (overShot && prev?.kind === "footage") scene.backdrop = continueShot(prev);
+    // One with footage of its own goes over that instead.
+    const own = overShot ? picks.get(scene.id) : null;
+    if (own) scene.backdrop = mediaFor(own, scene.frames);
+    // Under a number, a flyover would darken its attribution, which must stay
+    // readable, so the scene's overhead zoom carries on there instead.
+    else if (overShot && prev?.kind === "footage" && prev.media.earth && picks.get(prev.id)) scene.backdrop = continueShot({ media: mediaFor(picks.get(prev.id), prev.frames), frames: prev.frames });
+    else if (overShot && prev?.kind === "footage" && !prev.media.earth) scene.backdrop = continueShot(prev);
+  }
+
+  // Photos become 3D photos (src/parallax.mjs): the near things move a little
+  // more than the far ones as the camera pushes in. Each runs a few seconds past
+  // its scene, for a shot held under the next one.
+  const isPhoto = (m) => m?.kind === "photo";
+  const jobs = scenes.flatMap((s) => [s.media, s.backdrop].filter(isPhoto).map((m) => ({ photoFile: m.src, frames: s.frames + 3 * FPS, seed: s.id })));
+  if (jobs.length && !musicOnly) {
+    const clips = await parallaxClips(dir, jobs);
+    const toClip = (m, s) => {
+      const file = isPhoto(m) ? clips.get(`${m.src}|${s.frames + 3 * FPS}|${s.id}`) : null;
+      return file ? { kind: "video", src: file, duration: (s.frames + 3 * FPS) / FPS, rate: 1, trimBefore: 0, credit: m.credit, parallax: true } : m;
+    };
+    for (const s of scenes) {
+      if (s.media) s.media = toClip(s.media, s);
+      if (s.backdrop) s.backdrop = s.backdrop === s.media ? s.media : toClip(s.backdrop, s);
+    }
   }
 
   const last = scenes.at(-1);
@@ -327,7 +398,9 @@ Done: the music for "${video.title}" is in media/${video.slug}/music.wav (${musi
   mkdirSync(join(publicDir, "screenshots"), { recursive: true });
   const pageFiles = (w) => (w ? [w.src, ...(w.versions ?? []).map((v) => v.src)] : []);
   const logoFiles = (flow) => (flow?.parties ?? []).map((p) => p.logo?.src);
-  for (const file of new Set(scenes.flatMap((s) => [...filesOf(s.media), ...filesOf(s.backdrop), ...pageFiles(s.website), ...logoFiles(s.flow)]).filter(Boolean))) {
+  const panelFiles = (panels) => (panels ?? []).flatMap((p) => filesOf(p.media));
+  for (const file of new Set(scenes.flatMap((s) => [...filesOf(s.media), ...filesOf(s.backdrop), ...filesOf(s.map?.sat), ...pageFiles(s.website), ...logoFiles(s.flow), ...panelFiles(s.panels)]).filter(Boolean))) {
+    mkdirSync(dirname(join(publicDir, file)), { recursive: true });
     linkSync(join(dir, file), join(publicDir, file));
   }
   const propsPath = join(renderDir, "props.json");

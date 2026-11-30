@@ -12,6 +12,7 @@
     "scenes": "node src/scenes.mjs",
     "voice": "node src/voice.mjs",
     "footage": "node src/footage.mjs",
+    "earth": "node src/earth.mjs",
     "render": "node src/render.mjs",
     "n8n:up": "docker compose up -d",
     "n8n:down": "docker compose down",
@@ -25,6 +26,7 @@
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.136.0",
+    "@huggingface/transformers": "^4.3.2",
     "@remotion/bundler": "4.0.537",
     "@remotion/cli": "4.0.537",
     "@remotion/google-fonts": "4.0.537",

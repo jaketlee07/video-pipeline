@@ -1,6 +1,7 @@
 import { AbsoluteFill, interpolate, spring, useCurrentFrame, useVideoConfig } from "remotion";
 import { BOTTOM_SPACE, colors, fonts } from "../theme.js";
 import { Backdrop } from "./Backdrop.jsx";
+import { KeyLine } from "./KeyLine.jsx";
 import { Mark, seedOf, strokePath } from "./Scribble.jsx";
 
 const sizeFor = (text, sizes) => sizes.find(([max]) => text.length <= max)?.[1] ?? sizes.at(-1)[1];
@@ -24,14 +25,22 @@ function Words({ text, style, delay = 0 }) {
 }
 
 // Section openers, key lines, quotes, and the question for viewers. After a shot,
-// the words go over that shot, darkened.
-export function TitleCard({ title, backdrop, seed }) {
+// the words go over that shot, darkened; a key line over its own shot (`light`)
+// darkens it only a little, so the picture still reads.
+export function TitleCard({ title, backdrop, seed, light = false }) {
   const frame = useCurrentFrame();
   const { fps } = useVideoConfig();
   const bar = spring({ frame, fps, config: { damping: 200 } });
   const tagIn = spring({ frame: frame - 20, fps, config: { damping: 200 } });
   const { style, text, attribution } = title;
-  const block = { maxWidth: 1500, textAlign: "center", color: colors.text };
+  if (light) {
+    return (
+      <Backdrop media={backdrop} seed={seed} dim="light">
+        <KeyLine text={text} />
+      </Backdrop>
+    );
+  }
+  const block = { maxWidth: 1500, textAlign: "center", color: colors.text, textShadow: backdrop ? "0 2px 6px rgba(0, 0, 0, 0.85), 0 4px 30px rgba(0, 0, 0, 0.6)" : "none" };
 
   let content;
   if (style === "quote") {

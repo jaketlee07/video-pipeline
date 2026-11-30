@@ -3,13 +3,14 @@ import { colors } from "../theme.js";
 import { Footage } from "./Footage.jsx";
 
 // The background behind every graphic: a soft glow and a slowly drifting dot grid.
-// Given a shot (`media`), the graphic goes over that shot, darkened, instead.
-export function Backdrop({ children, media, seed = 0 }) {
+// Given a shot (`media`), the graphic goes over that shot, darkened, instead
+// (`dim` "light" darkens it less).
+export function Backdrop({ children, media, seed = 0, dim = true }) {
   const drift = useCurrentFrame() * 0.15;
   if (media) {
     return (
       <AbsoluteFill>
-        <Footage media={media} seed={seed} dim />
+        <Footage media={media} seed={seed} dim={dim} />
         {children}
       </AbsoluteFill>
     );

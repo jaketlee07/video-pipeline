@@ -36,8 +36,9 @@ const MIN_TRACK_SECONDS = 45;
 const RATE = 44100;
 
 // Levels. Each track is first set to TRACK_LUFS, then moved by these. The
-// narration plays at about -14 LUFS, so under it the music sits about 17 dB lower.
-const TRACK_LUFS = -20;
+// narration plays at about -14 LUFS, so under it the music sits about 20 dB lower
+// (17 dB was a little loud on the Amazon video).
+const TRACK_LUFS = -23;
 const UNDER_SPEECH_DB = -11;
 const IN_PAUSES_DB = -5;
 const END_SCREEN_DB = -1;

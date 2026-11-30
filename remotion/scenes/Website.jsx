@@ -11,6 +11,10 @@ const ease = Easing.inOut(Easing.cubic);
 const FOCUS_AT = [960, 470];
 // A highlighter on white paper: laid over the page with multiply, so the text stays black.
 const HIGHLIGHTER = "rgba(255, 190, 50, 0.75)";
+// A printed article: the page as a sheet on the desk, tilted, marked with a
+// yellow highlighter.
+const PAPER = { width: 1400, top: 70, tilt: 13, turn: 2.2 };
+const PAPER_HIGHLIGHTER = "rgba(255, 222, 40, 0.78)";
 
 // "amazon.com" or "sec.gov/cgi-bin/…", for the address bar.
 function shortURL(url) {
@@ -87,7 +91,7 @@ function Versions({ versions, width, height, view, durationInFrames, fps, frame 
 // a pen underline under each line of a headline, or a pen circle around a few
 // words. The lines are marked one after another as `progress` goes from 0 to the
 // number of lines.
-function Marks({ website: w, scale, progress, seed }) {
+function Marks({ website: w, scale, progress, seed, highlighter = HIGHLIGHTER }) {
   const lines = w.marks;
   if (w.mark === "circle") {
     const f = w.focus;
@@ -98,12 +102,29 @@ function Marks({ website: w, scale, progress, seed }) {
     const [x0, x1] = [r.x * scale - 4, (r.x + r.width) * scale + 4];
     const p = Math.min(1, Math.max(0, progress - i));
     if (w.mark === "underline") return <Mark key={i} d={strokePath(x0, x1, (r.y + r.height) * scale + 4, seed + i)} progress={p} color={colors.accent} width={6} />;
-    return <Mark key={i} d={strokePath(x0, x1, (r.y + r.height * 0.5) * scale, seed + i)} progress={p} color={HIGHLIGHTER} width={r.height * scale * 0.95} cap="butt" />;
+    return <Mark key={i} d={strokePath(x0, x1, (r.y + r.height * 0.5) * scale, seed + i)} progress={p} color={highlighter} width={r.height * scale * 0.95} cap="butt" />;
   });
 }
 
+// A sheet of paper's grain and the light falling across it.
+function PaperGrain() {
+  return (
+    <>
+      <svg width="100%" height="100%" style={{ position: "absolute", inset: 0, mixBlendMode: "multiply", opacity: 0.14 }}>
+        <filter id="paper-grain">
+          <feTurbulence type="fractalNoise" baseFrequency="0.75" numOctaves="3" seed="7" />
+          <feColorMatrix values="0 0 0 0 0.55  0 0 0 0 0.52  0 0 0 0 0.48  0 0 0 1 0" />
+        </filter>
+        <rect width="100%" height="100%" filter="url(#paper-grain)" />
+      </svg>
+      <div style={{ position: "absolute", inset: 0, mixBlendMode: "multiply", background: "linear-gradient(160deg, rgba(255, 252, 240, 0) 0%, rgba(236, 228, 210, 0.35) 55%, rgba(200, 190, 170, 0.45) 100%)" }} />
+    </>
+  );
+}
+
 // A real web page (or PDF, on a PDF viewer's gray) in a browser window on the
-// desk. It scrolls down to the words that matter, the camera pushes in on them so
+// desk, or, for a source a document scene cites (`paper`), the article printed
+// out and lying on the desk, tilted, with its words highlighted in yellow. It scrolls down to the words that matter, the camera pushes in on them so
 // they can be read, and they get marked. Without marks, it scrolls gently down the
 // page. A page over time stays at its top and wipes from one date's copy to the
 // next. The caption says where the page is from and, for an archived copy, when.
@@ -112,10 +133,14 @@ export function Website({ website: w }) {
   const { fps, durationInFrames } = useVideoConfig();
   const seed = seedOf(`${w.url}${w.archived ?? ""}`);
   const enter = spring({ frame, fps, config: { damping: 18, mass: 0.8 } });
+  const paper = Boolean(w.paper);
+  const top = paper ? PAPER.top : WINDOW.top;
+  const width = paper ? PAPER.width : WINDOW.width;
+  const bar = paper ? 0 : BAR;
   const bottom = 1080 - BOTTOM_SPACE - 56;
-  const windowHeight = bottom - WINDOW.top;
-  const viewHeight = windowHeight - BAR;
-  const scale = WINDOW.width / w.width;
+  const windowHeight = bottom - top;
+  const viewHeight = windowHeight - bar;
+  const scale = width / w.width;
   const pageHeight = w.height * scale;
   const maxScroll = Math.max(0, pageHeight - viewHeight);
   const focus = w.focus ?? null;
@@ -133,8 +158,8 @@ export function Website({ website: w }) {
   // The push in: enough to make body text readable, less for a headline.
   const zoomTo = focus ? Math.min(w.mark === "underline" ? 1.2 : 1.45, Math.max(1, 1150 / (focus.width * scale))) : 1;
   const zoom = interpolate(frame, [scrollEnd, scrollEnd + 1.1 * fps], [0, 1], { ...clamp, easing: ease });
-  const fx = (1920 - WINDOW.width) / 2 + (focus ? (focus.x + focus.width / 2) * scale : WINDOW.width / 2);
-  const fy = WINDOW.top + BAR + (focus ? (focus.y + focus.height / 2) * scale - target : viewHeight / 2);
+  const fx = (1920 - width) / 2 + (focus ? (focus.x + focus.width / 2) * scale : width / 2);
+  const fy = top + bar + (focus ? (focus.y + focus.height / 2) * scale - target : viewHeight / 2);
   const k = 1 + (zoomTo - 1) * zoom;
   const camera = `translate(${(FOCUS_AT[0] - fx) * (k > 1 ? zoom : 0)}px, ${(FOCUS_AT[1] - fy) * (k > 1 ? zoom : 0)}px) scale(${k})`;
 
@@ -144,10 +169,40 @@ export function Website({ website: w }) {
   const site = shortURL(w.url).split("/")[0];
   const when = versions ? null : (w.date ?? (w.archived ? monthYear(w.archived) : null));
   const caption = [site, when, w.archived ? "via the Wayback Machine" : null].filter(Boolean).join(" · ");
+  // On paper, a headline is highlighted too, not underlined.
+  const marks = paper && w.mark === "underline" ? { ...w, mark: "highlight" } : w;
+  // The sheet flattens a little as the camera pushes in, so the marked words read.
+  const side = seed % 2 ? 1 : -1;
+  const sheetTilt = `rotateX(${PAPER.tilt - 8 * zoom}deg) rotateZ(${side * (PAPER.turn - 1.2 * zoom)}deg)`;
 
   return (
     <Desk>
       <AbsoluteFill style={{ transform: camera, transformOrigin: `${fx}px ${fy}px` }}>
+        {paper ? (
+          <AbsoluteFill style={{ alignItems: "center", perspective: 2600, perspectiveOrigin: `50% ${fy}px` }}>
+            <div
+              style={{
+                position: "absolute",
+                top,
+                width,
+                height: pageHeight,
+                background: w.canvas ?? "#FFFFFF",
+                boxShadow: "0 40px 90px rgba(0, 0, 0, 0.6), 0 3px 8px rgba(0, 0, 0, 0.35)",
+                opacity: Math.min(1, enter),
+                transformOrigin: `50% ${target + viewHeight * 0.45}px`,
+                transform: `translateY(${interpolate(enter, [0, 1], [90, 0]) - scroll}px) ${sheetTilt} scale(${push})`,
+              }}
+            >
+              <Img src={staticFile(w.src)} style={{ display: "block", width, height: pageHeight }} />
+              <PaperGrain />
+              {focus && (
+                <svg width={width} height={pageHeight} style={{ position: "absolute", inset: 0, overflow: "visible", mixBlendMode: marks.mark === "highlight" ? "multiply" : "normal" }}>
+                  <Marks website={marks} scale={scale} progress={marked} seed={seed} highlighter={PAPER_HIGHLIGHTER} />
+                </svg>
+              )}
+            </div>
+          </AbsoluteFill>
+        ) : (
         <AbsoluteFill style={{ alignItems: "center" }}>
           <div
             style={{
@@ -205,6 +260,7 @@ export function Website({ website: w }) {
             </div>
           </div>
         </AbsoluteFill>
+        )}
       </AbsoluteFill>
       {/* Outside the camera move, so it stays put while the page is pushed in on. */}
       <AbsoluteFill style={{ alignItems: "center" }}>
@@ -214,7 +270,8 @@ export function Website({ website: w }) {
             top: bottom + 10,
             padding: "6px 18px",
             borderRadius: 8,
-            background: `rgba(14, 20, 32, ${0.94 * zoom})`,
+            // On paper the tag sits over the sheet, so it's solid from the start.
+            background: `rgba(14, 20, 32, ${paper ? 0.94 : 0.94 * zoom})`,
             fontFamily: fonts.mono,
             fontWeight: 500,
             fontSize: 24,
