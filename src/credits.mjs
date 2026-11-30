@@ -1,0 +1,91 @@
+// Credits for what's on screen: every photo, video, logo or seal whose license asks
+// for one, plus lines for the aerial imagery, flyovers and map data. For a whole
+// video's description (src/package.mjs) or the stretch a Short cuts from it
+// (src/shorts.mjs).
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { USER_AGENT } from "./commons.mjs";
+
+export const NEEDS_CREDIT = (license) => license && !/^(public domain|cc0|pixabay)/i.test(license);
+
+// Wikimedia's own short link (w.wiki) for a Wikimedia page, so a credit costs about
+// 20 characters of the description instead of 100. Permanent, and kept in
+// media/.cache/short-links.json; the long link if the shortener can't be reached.
+const SHORT_LINKS = fileURLToPath(new URL("../media/.cache/short-links.json", import.meta.url));
+export async function shortLink(url) {
+  if (!/^https:\/\/[a-z.]*wiki(media|pedia|data)\.org\//.test(url ?? "")) return url;
+  const cache = existsSync(SHORT_LINKS) ? JSON.parse(readFileSync(SHORT_LINKS, "utf8")) : {};
+  if (cache[url]) return cache[url];
+  // The shortener takes about ten links every two minutes, so it waits and tries again.
+  for (let attempt = 0; attempt < 12; attempt++) {
+    let reply;
+    try {
+      const res = await fetch("https://meta.wikimedia.org/w/api.php", {
+        method: "POST",
+        headers: { "User-Agent": USER_AGENT, "Content-Type": "application/x-www-form-urlencoded" },
+        body: new URLSearchParams({ action: "shortenurl", format: "json", url }),
+        signal: AbortSignal.timeout(20000),
+      });
+      reply = await res.json();
+    } catch {
+      return url;
+    }
+    const short = reply.shortenurl?.shorturl;
+    if (short) {
+      mkdirSync(join(SHORT_LINKS, ".."), { recursive: true });
+      writeFileSync(SHORT_LINKS, `${JSON.stringify({ ...cache, [url]: short }, null, 2)}\n`);
+      return short;
+    }
+    if (reply.error?.code !== "urlshortener-ratelimit") return url;
+    if (!shortLink.waited) console.log("Shortening the credit links (Wikimedia allows about ten every two minutes)...");
+    shortLink.waited = true;
+    await new Promise((r) => setTimeout(r, 30000));
+  }
+  return url;
+}
+
+// Wikimedia Commons is the default source, so only other sources are named.
+const creditLine = async (what, c) =>
+  `${what}: ${(c.author ?? "unknown").slice(0, 60)}, ${c.license}${c.source === "Wikimedia Commons" ? "" : `, ${c.source}`}: ${await shortLink(c.pageURL)}`;
+
+// The credit lines for the scenes in `sceneIds` (all of them when it's null), plus
+// any `extraPicks` (a thumbnail's backgrounds). A scene can hold the shot of the one
+// before it, so for a stretch that one counts too. Logos count when a flow diagram in
+// the stretch names their brand.
+export async function creditsFor({ dir, plan, footage, sceneIds = null, extraPicks = [] }) {
+  let shown = (id) => true;
+  if (sceneIds) {
+    const order = plan.scenes.map((s) => s.id);
+    const ids = new Set(sceneIds);
+    const first = order.findIndex((id) => ids.has(id));
+    if (first > 0) ids.add(order[first - 1]);
+    shown = (id) => ids.has(id);
+  }
+  const scenes = footage.scenes.filter((e) => shown(e.id));
+  const credited = new Map();
+  for (const p of [...scenes.map((e) => e.pick).filter(Boolean), ...extraPicks]) {
+    if (p.kind === "aerial" || !NEEDS_CREDIT(p.license) || credited.has(p.id)) continue;
+    credited.set(p.id, await creditLine(p.kind === "video" ? "Video" : "Photo", p));
+  }
+  // Logos and seals in the flow diagrams.
+  const brands = new Set(plan.scenes.filter((s) => shown(s.id)).flatMap((s) => s.flow?.parties ?? []).map((p) => p.brand).filter(Boolean));
+  for (const l of footage.logos ?? []) {
+    if (sceneIds && !brands.has(l.brand)) continue;
+    if (!l.file || !NEEDS_CREDIT(l.license) || credited.has(l.file)) continue;
+    credited.set(l.file, await creditLine(l.kind === "seal" ? "Seal" : "Logo", l));
+  }
+  const credits = [...credited.values()];
+  if (scenes.some((e) => e.pick?.kind === "aerial")) credits.push("Aerial imagery: USDA NAIP, via USGS The National Map (public domain)");
+  if (scenes.some((e) => e.pick?.kind === "change")) credits.push("Before-and-after aerial photos: USDA NAIP, via Microsoft Planetary Computer (public domain)");
+  // Flyovers carry Google Earth's attribution on screen; the description names it too.
+  const earthPath = join(dir, "earth.json");
+  const flown = existsSync(earthPath) ? Object.keys(JSON.parse(readFileSync(earthPath, "utf8")).clips ?? {}) : [];
+  if (flown.some((id) => shown(Number(id)))) credits.push("3D flyovers: Google Earth Studio (imagery attribution shown on screen)");
+  // Outlines of towns and buildings, and the places on maps, come from OpenStreetMap,
+  // whose license (ODbL) asks for this credit.
+  if (scenes.some((e) => ["aerial", "change"].includes(e.pick?.kind)) || plan.scenes.some((s) => shown(s.id) && s.type === "map")) {
+    credits.push("Map data: © OpenStreetMap contributors (ODbL)");
+  }
+  return credits;
+}

@@ -22,6 +22,7 @@
     "music:library": "node src/music-library.mjs",
     "channel-art": "node src/channel-art.mjs",
     "package": "node src/package.mjs",
+    "shorts": "node src/shorts.mjs",
     "ideas": "node src/ideas.mjs"
   },
   "dependencies": {
