@@ -133,7 +133,12 @@ const Scene = z.object({
     .nullable()
     .describe("For website scenes only, otherwise null"),
 });
-const Plan = z.object({ scenes: z.array(Scene) });
+// Planned in two calls, since one schema for everything compiles to more than the
+// API's structured output allows: the scenes first, then the diagrams, charts
+// and documents among them.
+const Plan = z.object({ scenes: z.array(Scene.omit({ flow: true, chart: true, document: true })) });
+const withScene = (field) => z.object({ scene: z.number().int().describe("The scene's number") }).extend(Scene.shape[field].unwrap().shape);
+const Details = z.object({ flows: z.array(withScene("flow")), charts: z.array(withScene("chart")), documents: z.array(withScene("document")) });
 
 const MAX_PLAN_CALLS = 4;
 
@@ -254,6 +259,25 @@ async function main() {
     from = Math.max(from - 1, ...plan.map((s) => s.last)) + 1;
   }
   const { scenes, repaired } = fitToSentences(plan, sentences.length);
+
+  // The diagrams, charts and documents, filled in from the narration and the brief.
+  const detailed = scenes.map((s, i) => ({ s, n: i + 1 })).filter(({ s }) => ["flow", "chart", "document"].includes(s.type));
+  for (const s of scenes) Object.assign(s, { flow: null, chart: null, document: null });
+  if (detailed.length) {
+    const list = detailed.map(({ s, n }) => `[${n}] ${s.type}: ${s.visual}\n${sentences.slice(s.first - 1, s.last).map((x) => x.text).join(" ")}`).join("\n\n");
+    const reply = await ask({
+      label: "scene details",
+      system: prompt("channel"),
+      user: prompt("scene-details", { title: video.title, brief, scenes: list }),
+      format: betaZodOutputFormat(Details),
+    });
+    const details = Details.parse(JSON.parse(reply));
+    for (const [list, key] of [[details.flows, "flow"], [details.charts, "chart"], [details.documents, "document"]]) {
+      for (const { scene, ...rest } of list) if (scenes[scene - 1]?.type === key) scenes[scene - 1][key] = rest;
+    }
+    const missing = detailed.filter(({ s }) => !s[s.type]).map(({ n }) => n);
+    if (missing.length) console.log(`  No details for scenes ${missing.join(", ")}, so they'll be shown another way.`);
+  }
   const unquoted = checkQuotes(scenes, brief);
   const retitled = useSourceTitles(scenes, brief);
 
