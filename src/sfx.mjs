@@ -1,0 +1,163 @@
+// Sound effects: a small kit made once with ElevenLabs (assets/sfx/), and where
+// they go in a video: a soft whoosh on each cut to a new picture, a pop as a
+// number, name or quote comes up, ticks while a number counts, a swish as a card
+// or an arrow slides in, and a pen as something gets circled. src/render.mjs
+// places them; they sit well under the narration.
+//
+//   npm run sfx               make the sounds that aren't in assets/sfx/ yet
+//                             (about 20 ElevenLabs credits a second of sound)
+//   npm run sfx -- --again=pop-2   make one again (the old one moves to earlier/)
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { soundEffect } from "./elevenlabs.mjs";
+import { keepEarlier } from "./paths.mjs";
+
+export const SFX_DIR = fileURLToPath(new URL("../assets/sfx/", import.meta.url));
+
+// Each sound, what it's made from, and how long it is. Sounds heard often come
+// in a few versions, taken in turn, so they don't repeat exactly.
+const WHOOSH = "a quick soft whoosh for a video cut, airy and clean, low swoosh, no reverb tail";
+const POP = "a soft subtle pop for text appearing on screen in a documentary motion graphic, clean, short, warm";
+export const KIT = {
+  "whoosh-1": { text: WHOOSH, seconds: 0.6 },
+  "whoosh-2": { text: WHOOSH, seconds: 0.6 },
+  "whoosh-3": { text: WHOOSH, seconds: 0.7 },
+  "pop-1": { text: POP, seconds: 0.5 },
+  "pop-2": { text: POP, seconds: 0.5 },
+  "pop-3": { text: POP, seconds: 0.5 },
+  tick: { text: "a short run of soft digital ticks, like a counter rolling up quickly, clean and quiet", seconds: 0.7 },
+  swish: { text: "a light swish of a paper card sliding quickly into place, short and clean", seconds: 0.5 },
+  rise: { text: "a short soft airy swell as a title appears, subtle, clean, no music", seconds: 0.9 },
+  pen: { text: "a felt-tip marker quickly drawing a circle on paper, close up, short", seconds: 0.8 },
+};
+// Every sound is levelled to this peak when it's made, so the volumes below
+// mean the same thing for each.
+const PEAK_DB = -3;
+
+// How loud each kind of moment is, as a share of full level. The narration
+// peaks near full level, so these sit well under it.
+const VOLUME = { whoosh: 0.16, pop: 0.22, tick: 0.12, swish: 0.18, rise: 0.16, pen: 0.2 };
+// Two sounds closer together than this would blur, so the later one is dropped.
+const MIN_GAP_SECONDS = 0.3;
+
+const versions = (name) => Object.keys(KIT).filter((k) => k === name || k.startsWith(`${name}-`));
+export const kitReady = () => Object.keys(KIT).every((name) => existsSync(join(SFX_DIR, `${name}.mp3`)));
+
+/**
+ * The sound effects for a render's scenes (render.mjs's list, with `from` and
+ * `frames`, `cut`, `beats`, `line`, `flow`, `chart` and so on), as
+ * [{ sound, from, frames, volume }] in frames.
+ */
+export function sfxEvents(scenes, fps) {
+  const events = [];
+  const add = (name, frame, volume = VOLUME[name]) => {
+    if (frame == null || !Number.isFinite(frame)) return;
+    events.push({ name, from: Math.max(0, Math.round(frame)), volume });
+  };
+  for (const s of scenes) {
+    if (s.kind === "end") continue;
+    const at = (f) => s.from + f;
+    // A cut to a new picture, just ahead of it.
+    if (s.cut && s.from > 0) add("whoosh", s.from - 3);
+    // Words over a shot, a number card, and a key line partway through.
+    if (s.kind === "title" && s.title?.style !== "question") add("rise", at(4));
+    if (s.kind === "number") {
+      add("tick", at(2));
+      add("pop", at(1.4 * fps), VOLUME.pop * 0.8);
+    }
+    if (s.line) add("rise", at(s.line.at));
+    for (const b of s.beats ?? []) {
+      if (b.kind === "tag") {
+        add("pop", at(b.at));
+        if ((b.text.match(/\d[\d,]*(\.\d+)?/g) ?? []).length === 1) add("tick", at(b.at + 2));
+      } else if (b.kind === "label") add("pop", at(b.at), VOLUME.pop * 0.7);
+      else if (b.kind === "logo") add("swish", at(b.at));
+    }
+    // Each arrow of a flow diagram, as remotion/scenes/Flow.jsx draws it.
+    if (s.kind === "flow") {
+      const START = 18;
+      const step = Math.max(1.2 * fps, Math.min(3 * fps, (s.frames - START - 1.5 * fps) / s.flow.moves.length));
+      s.flow.moves.forEach((m, i) => add("swish", at(m.at == null ? START + i * step : Math.max(START, Math.round((m.at - 0.2) * fps)))));
+    }
+    // Bars growing as their numbers are said, then the circle (Chart.jsx).
+    if (s.kind === "chart") {
+      const points = s.chart.points;
+      if (s.chart.kind === "bar") {
+        const growFrom = (i) => (points[i].at == null ? 8 + i * 8 : Math.max(8, Math.round((points[i].at - 0.25) * fps)));
+        const growFor = (i) => (points[i].at == null ? 40 : 24);
+        points.forEach((p, i) => p.at != null && add("pop", at(growFrom(i)), VOLUME.pop * 0.7));
+        const c = s.chart.circled;
+        add("pen", at(Math.max(growFrom(c) + growFor(c), s.chart.circleAt == null ? 0 : Math.round(s.chart.circleAt * fps))));
+      } else {
+        add("rise", at(10));
+        add("pen", at(Math.max(12 + 1.6 * fps, s.chart.circleAt == null ? 0 : Math.round(s.chart.circleAt * fps))));
+      }
+    }
+    // Places side by side, each panel as it's named (Compare.jsx).
+    if (s.kind === "compare") {
+      const step = Math.min(1.2 * fps, s.frames / (s.panels.length + 1));
+      s.panels.forEach((p, i) => add("pop", at(p.at == null ? Math.round(8 + i * step) : Math.max(0, Math.round((p.at - 0.3) * fps)))));
+    }
+    // A quote highlighted on a document card (Document.jsx).
+    if (s.kind === "document" && s.document?.highlight) add("pen", at(0.9 * fps));
+  }
+  // In order, nothing on top of anything else, versions taken in turn.
+  events.sort((a, b) => a.from - b.from);
+  const out = [];
+  const turn = {};
+  for (const e of events) {
+    // A number's ticks run under its own pop, so only they may overlap.
+    const last = out.findLast((x) => !x.sound.startsWith("tick"));
+    if (e.name !== "tick" && last && e.from - last.from < MIN_GAP_SECONDS * fps) continue;
+    const names = versions(e.name);
+    const sound = names[(turn[e.name] = ((turn[e.name] ?? -1) + 1) % names.length)];
+    out.push({ sound, from: e.from, frames: Math.ceil(KIT[sound].seconds * fps) + 6, volume: e.volume });
+  }
+  return out;
+}
+
+// The loudest point of a sound file, in dB.
+function peakOf(file) {
+  const run = spawnSync("ffmpeg", ["-hide_banner", "-i", file, "-af", "volumedetect", "-f", "null", "-"], { encoding: "utf8" });
+  const m = run.stderr.match(/max_volume:\s*(-?[\d.]+) dB/);
+  return m ? Number(m[1]) : null;
+}
+
+async function main() {
+  const again = process.argv.find((a) => a.startsWith("--again="))?.split("=")[1];
+  if (again && !KIT[again]) throw new Error(`There's no sound called ${again}. The kit: ${Object.keys(KIT).join(", ")}`);
+  mkdirSync(SFX_DIR, { recursive: true });
+  const logPath = join(SFX_DIR, "kit.json");
+  const log = existsSync(logPath) ? JSON.parse(readFileSync(logPath, "utf8")) : {};
+  const todo = Object.keys(KIT).filter((name) => name === again || (!again && !existsSync(join(SFX_DIR, `${name}.mp3`))));
+  if (!todo.length) {
+    console.log(`All ${Object.keys(KIT).length} sounds are in assets/sfx/ already. To make one again: npm run sfx -- --again=<name>`);
+    return;
+  }
+  const seconds = todo.reduce((sum, name) => sum + KIT[name].seconds, 0);
+  console.log(`Making ${todo.length} sounds (${seconds.toFixed(1)} s, about ${Math.ceil(seconds * 20)} ElevenLabs credits)...`);
+  for (const name of todo) {
+    const file = join(SFX_DIR, `${name}.mp3`);
+    const raw = join(SFX_DIR, `${name}.raw.mp3`);
+    writeFileSync(raw, await soundEffect(KIT[name]));
+    // Levelled to the same peak, so the volumes in VOLUME hold for every sound.
+    const gain = PEAK_DB - (peakOf(raw) ?? PEAK_DB);
+    keepEarlier(file);
+    const run = spawnSync("ffmpeg", ["-y", "-hide_banner", "-loglevel", "error", "-i", raw, "-af", `volume=${gain.toFixed(2)}dB`, "-b:a", "160k", file], { encoding: "utf8" });
+    if (run.status !== 0) throw new Error(`ffmpeg couldn't level ${name}: ${run.stderr}`);
+    spawnSync("rm", ["-f", raw]);
+    log[name] = { ...KIT[name], made: new Date().toISOString(), gainDb: Math.round(gain * 10) / 10 };
+    console.log(`  ${name}.mp3`);
+  }
+  writeFileSync(logPath, `${JSON.stringify(log, null, 2)}\n`);
+  console.log(`Done: assets/sfx/. Listen to them there; npm run sfx -- --again=<name> makes one again.`);
+}
+
+if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  main().catch((err) => {
+    console.error(`\n${err.message}`);
+    process.exit(1);
+  });
+}

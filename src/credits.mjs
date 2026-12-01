@@ -5,6 +5,7 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { beatLogos } from "./beats.mjs";
 import { USER_AGENT } from "./commons.mjs";
 
 export const NEEDS_CREDIT = (license) => license && !/^(public domain|cc0|pixabay)/i.test(license);
@@ -52,7 +53,7 @@ const creditLine = async (what, c) =>
 // The credit lines for the scenes in `sceneIds` (all of them when it's null), plus
 // any `extraPicks` (a thumbnail's backgrounds). A scene can hold the shot of the one
 // before it, so for a stretch that one counts too. Logos count when a flow diagram in
-// the stretch names their brand.
+// the stretch names their brand, or when one slides in over a shot there.
 export async function creditsFor({ dir, plan, footage, sceneIds = null, extraPicks = [] }) {
   let shown = (id) => true;
   if (sceneIds) {
@@ -74,6 +75,11 @@ export async function creditsFor({ dir, plan, footage, sceneIds = null, extraPic
     if (sceneIds && !brands.has(l.brand)) continue;
     if (!l.file || !NEEDS_CREDIT(l.license) || credited.has(l.file)) continue;
     credited.set(l.file, await creditLine(l.kind === "seal" ? "Seal" : "Logo", l));
+  }
+  // Logos that slide in over a shot as they're named (src/beats.mjs).
+  for (const { scene, logo } of beatLogos(dir)) {
+    if (!shown(scene) || !NEEDS_CREDIT(logo.license) || credited.has(logo.file)) continue;
+    credited.set(logo.file, await creditLine(logo.kind === "seal" ? "Seal" : "Logo", logo));
   }
   const credits = [...credited.values()];
   if (scenes.some((e) => e.pick?.kind === "aerial")) credits.push("Aerial imagery: USDA NAIP, via USGS The National Map (public domain)");

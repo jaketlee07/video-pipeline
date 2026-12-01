@@ -294,13 +294,13 @@ async function main() {
   const share = (types) =>
     Math.round((100 * planned.filter((s) => types.includes(s.type)).reduce((sum, s) => sum + s.estSeconds, 0)) / totalSeconds);
   const count = (type) => planned.filter((s) => s.type === type).length;
-  const long = planned.filter((s) => s.estSeconds > 15);
+  const long = planned.filter((s) => s.estSeconds > 10);
 
   console.log(`
 Done: ${planned.length} scenes, about ${(totalSeconds / planned.length).toFixed(1)} seconds each.
   Screen time: flows, documents and web pages ${share(["flow", "document", "website"])}%, other graphics ${share(["chart", "number", "map", "title", "compare"])}%, stock ${share(["stock"])}%, aerial ${share(["aerial"])}%, real imagery ${share(["image"])}%
   Flows: ${count("flow")}, documents: ${count("document")}, web pages: ${count("website")} (${planned.filter((s) => s.website?.dates?.length > 1).length} over time), charts: ${count("chart")}, numbers: ${count("number")}, title cards: ${count("title")}, side by sides: ${count("compare")}, maps and aerials: ${count("map") + count("aerial")} (${planned.filter((s) => s.change).length} before and after)${
-    long.length ? `\n  Longer than 15 seconds: scenes ${long.map((s) => s.id).join(", ")}` : ""
+    long.length ? `\n  Longer than 10 seconds: scenes ${long.map((s) => s.id).join(", ")}` : ""
   }${repaired ? `\n  Fixed ${repaired} scene boundaries so every sentence is covered once.` : ""}${
     unquoted.length ? `\n  Dropped quotes not found word for word in the brief: scenes ${unquoted.join(", ")}` : ""
   }${retitled.length ? `\n  Document headings set to the source's real title: scenes ${retitled.join(", ")}` : ""}

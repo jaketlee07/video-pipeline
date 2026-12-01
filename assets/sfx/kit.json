@@ -1,0 +1,62 @@
+{
+  "whoosh-1": {
+    "text": "a quick soft whoosh for a video cut, airy and clean, low swoosh, no reverb tail",
+    "seconds": 0.6,
+    "made": "2026-12-01T16:22:41.461Z",
+    "gainDb": -2.8
+  },
+  "whoosh-2": {
+    "text": "a quick soft whoosh for a video cut, airy and clean, low swoosh, no reverb tail",
+    "seconds": 0.6,
+    "made": "2026-12-01T16:22:42.744Z",
+    "gainDb": -2.9
+  },
+  "whoosh-3": {
+    "text": "a quick soft whoosh for a video cut, airy and clean, low swoosh, no reverb tail",
+    "seconds": 0.7,
+    "made": "2026-12-01T16:22:43.798Z",
+    "gainDb": -3
+  },
+  "pop-1": {
+    "text": "a soft subtle pop for text appearing on screen in a documentary motion graphic, clean, short, warm",
+    "seconds": 0.5,
+    "made": "2026-12-01T16:22:45.635Z",
+    "gainDb": 11.6
+  },
+  "pop-2": {
+    "text": "a soft subtle pop for text appearing on screen in a documentary motion graphic, clean, short, warm",
+    "seconds": 0.5,
+    "made": "2026-12-01T16:22:46.816Z",
+    "gainDb": -2.6
+  },
+  "pop-3": {
+    "text": "a soft subtle pop for text appearing on screen in a documentary motion graphic, clean, short, warm",
+    "seconds": 0.5,
+    "made": "2026-12-01T16:22:47.943Z",
+    "gainDb": -2.8
+  },
+  "tick": {
+    "text": "a short run of soft digital ticks, like a counter rolling up quickly, clean and quiet",
+    "seconds": 0.7,
+    "made": "2026-12-01T16:22:49.366Z",
+    "gainDb": -2
+  },
+  "swish": {
+    "text": "a light swish of a paper card sliding quickly into place, short and clean",
+    "seconds": 0.5,
+    "made": "2026-12-01T16:22:51.444Z",
+    "gainDb": -1.7
+  },
+  "rise": {
+    "text": "a short soft airy swell as a title appears, subtle, clean, no music",
+    "seconds": 0.9,
+    "made": "2026-12-01T16:22:53.208Z",
+    "gainDb": 0.8
+  },
+  "pen": {
+    "text": "a felt-tip marker quickly drawing a circle on paper, close up, short",
+    "seconds": 0.8,
+    "made": "2026-12-01T16:22:54.772Z",
+    "gainDb": 6.3
+  }
+}

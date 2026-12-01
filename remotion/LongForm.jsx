@@ -1,5 +1,6 @@
 import { Audio } from "@remotion/media";
-import { AbsoluteFill, Sequence, staticFile } from "remotion";
+import { AbsoluteFill, Easing, Sequence, interpolate, staticFile, useCurrentFrame } from "remotion";
+import { Beats } from "./scenes/Beats.jsx";
 import { Backdrop } from "./scenes/Backdrop.jsx";
 import { BigNumber } from "./scenes/BigNumber.jsx";
 import { Chart } from "./scenes/Chart.jsx";
@@ -39,18 +40,37 @@ function Scene({ scene }) {
   }
 }
 
+// A new picture comes in with a quick push and blur, the way an editor cuts on
+// a zoom. A flyover only blurs, since scaling it would crop its attribution.
+const ENTER_FRAMES = 8;
+function Enter({ cut, earth, children }) {
+  const frame = useCurrentFrame();
+  if (!cut || frame >= ENTER_FRAMES) return children;
+  const p = interpolate(frame, [0, ENTER_FRAMES], [0, 1], { extrapolateRight: "clamp", easing: Easing.out(Easing.cubic) });
+  return <AbsoluteFill style={{ transform: earth ? undefined : `scale(${1.1 - 0.1 * p})`, filter: `blur(${(1 - p) * 14}px)` }}>{children}</AbsoluteFill>;
+}
+
 // No burned-in captions: YouTube shows the .srt that src/render.mjs writes. The
-// music (src/music.mjs) is already at its level, ducked under the narration.
-export const LongForm = ({ scenes, music }) => (
+// music (src/music.mjs) is already at its level, ducked under the narration. The
+// sound effects (src/sfx.mjs) sit under both, on the cuts and as things come up.
+export const LongForm = ({ scenes, music, sfx = [] }) => (
   <AbsoluteFill style={{ backgroundColor: colors.background }}>
     {scenes.map((scene) => (
       <Sequence key={scene.id} from={scene.from} durationInFrames={scene.frames} premountFor={30} name={`${scene.id} ${scene.kind}`}>
-        <Scene scene={scene} />
+        <Enter cut={scene.cut} earth={Boolean(scene.media?.earth)}>
+          <Scene scene={scene} />
+        </Enter>
         {/* A key line over a scene that isn't a photo: a web page, or an aerial partway through. */}
         {scene.line && <KeyLine text={scene.line.text} at={scene.line.at} low={scene.line.low} dim />}
+        {scene.beats && <Beats beats={scene.beats} high={Boolean(scene.media?.earth)} />}
       </Sequence>
     ))}
     <Audio src={staticFile("narration.wav")} />
     {music && <Audio src={staticFile("music.wav")} />}
+    {sfx.map((e, i) => (
+      <Sequence key={`sfx-${i}`} from={e.from} durationInFrames={e.frames} name={`sfx ${e.sound}`}>
+        <Audio src={staticFile(`sfx/${e.sound}.mp3`)} volume={e.volume} />
+      </Sequence>
+    ))}
   </AbsoluteFill>
 );

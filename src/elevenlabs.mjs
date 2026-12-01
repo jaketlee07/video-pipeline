@@ -1,6 +1,6 @@
-// ElevenLabs: text to speech for the narrator, and music for the library in
-// media/music/. The API key needs the Text to Speech, Voices (read) and Music
-// permissions.
+// ElevenLabs: text to speech for the narrator, music for the library in
+// media/music/, and the sound effects in assets/sfx/. The API key needs the Text
+// to Speech, Voices (read), Music and Sound Effects permissions.
 import { loadEnv } from "./env.mjs";
 
 export const VOICE_MODEL = "eleven_v4";
@@ -59,4 +59,23 @@ export async function compose({ prompt, seconds }) {
     throw new Error(`ElevenLabs ${res.status}${detail?.status ? ` (${detail.status})` : ""}: ${message}`);
   }
   return { audio: Buffer.from(await res.arrayBuffer()), songId: res.headers.get("song-id") };
+}
+
+/**
+ * Makes a sound effect from a description, `seconds` long (0.5 to 30). Returns
+ * the MP3. The API key needs the Sound Effects permission.
+ */
+export async function soundEffect({ text, seconds, influence = 0.6 }) {
+  const res = await fetch("https://api.elevenlabs.io/v1/sound-generation?output_format=mp3_44100_128", {
+    method: "POST",
+    headers: { "xi-api-key": env.ELEVENLABS_API_KEY, "Content-Type": "application/json" },
+    body: JSON.stringify({ text, duration_seconds: seconds, prompt_influence: influence }),
+  });
+  if (!res.ok) {
+    const json = await res.json().catch(() => null);
+    const detail = json?.detail;
+    const message = typeof detail === "string" ? detail : (detail?.message ?? JSON.stringify(json));
+    throw new Error(`ElevenLabs ${res.status}${detail?.status ? ` (${detail.status})` : ""}: ${message}`);
+  }
+  return Buffer.from(await res.arrayBuffer());
 }

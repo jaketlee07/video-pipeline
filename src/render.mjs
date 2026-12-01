@@ -5,6 +5,9 @@
 //   npm run render                          the row with Status "Approved"
 //   npm run render -- walmart               the row with "walmart" in its title
 //   npm run render -- walmart --preview 120 30 seconds starting at 2:00, to preview.mp4
+//                                           (--seconds=60 for a longer one)
+//   npm run render -- walmart --beats       plan the beats over the shots again
+//                                           (src/beats.mjs), even if nothing changed
 //   npm run render -- walmart --studio      open it in Remotion Studio to scrub through
 //   npm run music -- walmart                just the music (src/music.mjs), with
 //                                           render/music-preview.m4a to listen to
@@ -14,22 +17,25 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { bundle } from "@remotion/bundler";
 import { renderMedia, selectComposition } from "@remotion/renderer";
+import { planBeats } from "./beats.mjs";
 import { totalSpent } from "./claude.mjs";
 import { prepareGraphics } from "./graphics.mjs";
 import { prepareMusic, previewMix } from "./music.mjs";
 import { parallaxClips } from "./parallax.mjs";
 import { APPROVED, findVideo, updateVideo } from "./notion.mjs";
 import { videoDir } from "./paths.mjs";
+import { SFX_DIR, kitReady, sfxEvents } from "./sfx.mjs";
 
 const args = process.argv.slice(2);
 const force = args.includes("--force");
 const studio = args.includes("--studio");
 const musicOnly = args.includes("--music");
 const previewAt = args.includes("--preview") ? Number(args[args.indexOf("--preview") + 1] ?? 0) : null;
+const previewSeconds = Number(args.find((a) => a.startsWith("--seconds="))?.split("=")[1]) || 30;
+const replanBeats = args.includes("--beats");
 const query = args.filter((a, i) => !a.startsWith("--") && args[i - 1] !== "--preview").join(" ") || undefined;
 
 const FPS = 30;
-const PREVIEW_SECONDS = 30;
 const ENTRY = fileURLToPath(new URL("../remotion/index.jsx", import.meta.url));
 const FOOTAGE_TYPES = ["stock", "image", "aerial"];
 // A quiet hold after the last word for YouTube's end screen, whose video and
@@ -319,7 +325,7 @@ async function main() {
     return { ...base, kind: "title", title };
   });
   for (const [i, scene] of scenes.entries()) {
-    if (scene.kind === "hold") Object.assign(scene, { kind: "footage", media: continueShot(scenes[i - 1]) });
+    if (scene.kind === "hold") Object.assign(scene, { kind: "footage", media: continueShot(scenes[i - 1]), held: true });
   }
   // A key line over a web page sits low, so the page stays readable; over an
   // aerial it comes in as the narrator says its cue.
@@ -344,8 +350,14 @@ async function main() {
     // Under a number, a flyover would darken its attribution, which must stay
     // readable, so the scene's overhead zoom carries on there instead.
     else if (overShot && prev?.kind === "footage" && prev.media.earth && picks.get(prev.id)) scene.backdrop = continueShot({ media: mediaFor(picks.get(prev.id), prev.frames), frames: prev.frames });
-    else if (overShot && prev?.kind === "footage" && !prev.media.earth) scene.backdrop = continueShot(prev);
+    else if (overShot && prev?.kind === "footage" && !prev.media.earth) {
+      scene.backdrop = continueShot(prev);
+      scene.continues = true;
+    }
   }
+  // A cut is where the picture changes; a held shot, or words over the shot
+  // before, carries straight on.
+  for (const scene of scenes) scene.cut = !scene.held && !scene.continues;
 
   // Photos become 3D photos (src/parallax.mjs): the near things move a little
   // more than the far ones as the camera pushes in. Each runs a few seconds past
@@ -383,6 +395,22 @@ Done: the music for "${video.title}" is in media/${video.slug}/music.wav (${musi
   Listen: open media/${video.slug}/render/music-preview.m4a`);
     return;
   }
+  // Beats over the shots: numbers as they're said, what a photo shows, logos
+  // (src/beats.mjs). In frames from each scene's start.
+  const shownPick = (id) => {
+    let i = scenes.findIndex((x) => x.id === id);
+    while (i > 0 && scenes[i].held) i--;
+    return i >= 0 ? picks.get(scenes[i].id) : null;
+  };
+  const beats = await planBeats({ video, dir, plan, timing, scenes, pickOf: shownPick, force: replanBeats });
+  for (const scene of scenes) {
+    const list = beats.get(scene.id);
+    if (list) scene.beats = list.map((b) => ({ ...b, at: frameAt(b.at), until: frameAt(b.until) }));
+  }
+  // Sound effects (src/sfx.mjs), once the kit has been made.
+  props.sfx = kitReady() ? sfxEvents(scenes, FPS) : [];
+  if (!props.sfx.length) console.log("  No sound effects: the kit isn't made yet (npm run sfx).");
+
   // Upload this with the video (YouTube Studio → Subtitles), rather than burning
   // captions in: it's exact, including the place names auto-captions get wrong.
   writeFileSync(join(renderDir, `${video.slug}.srt`), srt(timing.words));
@@ -398,10 +426,15 @@ Done: the music for "${video.title}" is in media/${video.slug}/music.wav (${musi
   mkdirSync(join(publicDir, "screenshots"), { recursive: true });
   const pageFiles = (w) => (w ? [w.src, ...(w.versions ?? []).map((v) => v.src)] : []);
   const logoFiles = (flow) => (flow?.parties ?? []).map((p) => p.logo?.src);
+  const beatFiles = (list) => (list ?? []).map((b) => b.logo?.src);
   const panelFiles = (panels) => (panels ?? []).flatMap((p) => filesOf(p.media));
-  for (const file of new Set(scenes.flatMap((s) => [...filesOf(s.media), ...filesOf(s.backdrop), ...filesOf(s.map?.sat), ...pageFiles(s.website), ...logoFiles(s.flow), ...panelFiles(s.panels)]).filter(Boolean))) {
+  for (const file of new Set(scenes.flatMap((s) => [...filesOf(s.media), ...filesOf(s.backdrop), ...filesOf(s.map?.sat), ...pageFiles(s.website), ...logoFiles(s.flow), ...panelFiles(s.panels), ...beatFiles(s.beats)]).filter(Boolean))) {
     mkdirSync(dirname(join(publicDir, file)), { recursive: true });
     linkSync(join(dir, file), join(publicDir, file));
+  }
+  if (props.sfx.length) {
+    mkdirSync(join(publicDir, "sfx"), { recursive: true });
+    for (const sound of new Set(props.sfx.map((e) => e.sound))) linkSync(join(SFX_DIR, `${sound}.mp3`), join(publicDir, "sfx", `${sound}.mp3`));
   }
   const propsPath = join(renderDir, "props.json");
   writeFileSync(propsPath, JSON.stringify(props));
@@ -423,7 +456,7 @@ Done: the music for "${video.title}" is in media/${video.slug}/music.wav (${musi
     serveUrl = await bundle({ entryPoint: ENTRY, publicDir });
     const composition = await selectComposition({ serveUrl, id: "LongForm", inputProps: props });
     const outputLocation = join(renderDir, full ? `${video.slug}.mp4` : "preview.mp4");
-    const frameRange = full ? null : [frameAt(previewAt), Math.min(composition.durationInFrames, frameAt(previewAt + PREVIEW_SECONDS)) - 1];
+    const frameRange = full ? null : [frameAt(previewAt), Math.min(composition.durationInFrames, frameAt(previewAt + previewSeconds)) - 1];
     const started = Date.now();
     let reported = -1;
     await renderMedia({

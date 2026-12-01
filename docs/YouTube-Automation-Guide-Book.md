@@ -98,9 +98,9 @@ Each long video runs 12 to 23 minutes (about 1,800 to 3,500 words of script, dep
 
 **Script structure:** a story, not a list.
 
-1. **Hook (0 to 30s):** drop into one real moment, a named place on a date, and make the surprising claim. Example: "On January 28, 2016, the Walmart in Fairfield, Alabama closed, and took a third of the city's sales tax with it."
-2. **Setup (to about 1:30):** why this matters to the viewer, and the video's argument in one sentence.
-3. **How the money works:** who pays whom, step by step, drawn as a flow diagram.
+1. **Hook (0 to 45s):** drop into one real place on a date with the surprising claim, then a quick chain of three to five turns there, each a short sentence with a number or a decision, ending on the wider stake and one line that leaves a thread open. Example opening: "On January 28, 2016, the Walmart in Fairfield, Alabama closed, and took a third of the city's sales tax with it."
+2. **Straight into the story:** no separate setup. Why it matters to the viewer, and the argument in one sentence, come inside the first chapter.
+3. **How the money works:** who pays whom, step by step, drawn as a flow diagram, the first time the story needs it.
 4. **4 to 6 chapters:** moving forward in time, each with named people or companies, a turn, and one reveal backed by a number, a case or a quoted document.
 5. **Twist or takeaway:** the non-obvious conclusion.
 6. **Tease:** point to the next or a related video.

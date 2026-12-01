@@ -24,7 +24,7 @@ YouTube tests up to three title-and-thumbnail pairs against each other. Pick thr
 
 Two or three short paragraphs that retell the story: the places and companies by name, what happened, and why it matters to the viewer. Plain sentences. No hashtags, no emoji, no "in this video", and don't give away the ending's best line.
 
-Then a chapter title for every part of the script below, two to six words, the way a viewer scanning the chapters would want them; the hook and setup can share one opening chapter.
+Then a chapter title for every part of the script below, two to six words, the way a viewer scanning the chapters would want them; the hook can share one opening chapter with the part after it.
 
 ## Tags
 
