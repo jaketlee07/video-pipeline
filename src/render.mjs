@@ -23,7 +23,7 @@ import { prepareGraphics } from "./graphics.mjs";
 import { prepareMusic, previewMix } from "./music.mjs";
 import { parallaxClips } from "./parallax.mjs";
 import { APPROVED, findVideo, updateVideo } from "./notion.mjs";
-import { videoDir } from "./paths.mjs";
+import { keepEarlier, videoDir } from "./paths.mjs";
 import { SFX_DIR, kitReady, sfxEvents } from "./sfx.mjs";
 
 const args = process.argv.slice(2);
@@ -456,6 +456,8 @@ Done: the music for "${video.title}" is in media/${video.slug}/music.wav (${musi
     serveUrl = await bundle({ entryPoint: ENTRY, publicDir });
     const composition = await selectComposition({ serveUrl, id: "LongForm", inputProps: props });
     const outputLocation = join(renderDir, full ? `${video.slug}.mp4` : "preview.mp4");
+    // The last full render moves to render/earlier/ rather than being written over.
+    if (full) keepEarlier(outputLocation);
     const frameRange = full ? null : [frameAt(previewAt), Math.min(composition.durationInFrames, frameAt(previewAt + previewSeconds)) - 1];
     const started = Date.now();
     let reported = -1;

@@ -1,6 +1,6 @@
 Add on-screen beats to the shots of the video "{{title}}" on Everyday Case Study: the small things that appear over a shot as the narrator speaks, so something new comes on screen every two or three seconds, the way a good explainer editor works.
 
-Below are the video's shots of real things: photos, clips, aerial zooms and flyovers, each with its narration and what's in the picture. (The other scenes, such as diagrams, charts, documents and web pages, already animate on their own and aren't listed.)
+Below are the video's shots of real things: photos, clips, aerial zooms and flyovers, plus the news articles, records and web pages shown on screen, each with its narration and what's in the picture. Articles, records and pages take tags only. (The other scenes, such as diagrams and charts, already animate on their own and aren't listed.)
 
 Three kinds of beat:
 
@@ -8,7 +8,7 @@ Three kinds of beat:
 - label: names what the photo or clip shows, at the start of the shot, when its source title shows it's a specific real place, building, person or thing that the narration is about. `text` is two to five words, at most 28 characters ("ROLLING MEADOWS CITY HALL", "DIGITAL REALTY DATA CENTER"); `note` is the town and state, or null. Only for pictures marked "can be labeled"; the others are stock or already name their place. Never label a picture with something its title doesn't show.
 - logo: a real company, agency, school district or city government the narrator names in that shot, whose logo or seal slides in as it's named. `brand` is its English Wikipedia article title ("Digital Realty", "Amazon (company)"); `cue` is two to four words copied exactly from the narration where it's named. Only for the ones that matter to the story, at most one per shot, and not twice in a row for the same one.
 
-Keep the shot readable: at most three beats in a shot, never two tags within two seconds, and a shot that's about to show its key line (marked below) gets its tags before it. Leave a shot without beats when nothing in it is worth one. Every beat must be true to the narration and the picture.
+Keep the shot readable: at most three beats in a shot, never two tags within a second and a half, and a shot that's about to show its key line (marked below) gets its tags before it. Leave a shot without beats when nothing in it is worth one. Every beat must be true to the narration and the picture.
 
 ## The shots
 

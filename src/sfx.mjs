@@ -71,7 +71,9 @@ export function sfxEvents(scenes, fps) {
     for (const b of s.beats ?? []) {
       if (b.kind === "tag") {
         add("pop", at(b.at));
-        if ((b.text.match(/\d[\d,]*(\.\d+)?/g) ?? []).length === 1) add("tick", at(b.at + 2));
+        const numbers = b.text.match(/\d[\d,]*(\.\d+)?/g) ?? [];
+        // Ticks under a number that counts up (one number, 10 or more; Beats.jsx).
+        if (numbers.length === 1 && Number(numbers[0].replace(/,/g, "")) >= 10) add("tick", at(b.at + 2));
       } else if (b.kind === "label") add("pop", at(b.at), VOLUME.pop * 0.7);
       else if (b.kind === "logo") add("swish", at(b.at));
     }

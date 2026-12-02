@@ -33,7 +33,7 @@ const Plan = z.object({
 
 const FPS = 30;
 // No two tags closer than this, and the most beats one shot gets.
-const TAG_GAP = 2;
+const TAG_GAP = 1.5;
 // A number stays up at most this long, so the picture gets the screen back.
 const TAG_SECONDS = 4.5;
 const MAX_PER_SHOT = 3;
@@ -68,11 +68,17 @@ const SPELLED = {
   double: 2, doubled: 2, twice: 2, triple: 3, tripled: 3, quadruple: 4, quadrupled: 4, half: 0.5,
 };
 
+// Words that can stand for nothing ("$0" for "won't see a single dollar") or one.
+const ZERO_WORDS = new Set(["zero", "nothing", "none", "no", "not", "never", "single"]);
+const ONE_WORDS = new Set(["one", "a", "an", "single", "once", "only"]);
+
 // When the narrator says that number, at any scale ("12.7" in "12.7 million"),
 // or in words; null if it isn't said.
 function numberAt(said, value) {
+  if (value === 0) return said.find((w) => ZERO_WORDS.has(w.word))?.at ?? null;
+  if (value === 1) return said.find((w) => ONE_WORDS.has(w.word))?.at ?? null;
   for (const w of said) {
-    const n = /\d/.test(w.text) ? Number(w.text.replace(/^[^\d]+|[^\d]+$/g, "").replace(/,/g, "")) : SPELLED[w.word];
+    const n = /\d/.test(w.text) ? Number(w.text.replace(/^[^\d]+|[^\d]+$/g, "").replace(/,/g, "")) : (SPELLED[w.word] ?? SPELLED[w.word.replace(/fold$/, "")]);
     if (!Number.isFinite(n) || n === 0) continue;
     if ([1, 1e3, 1e6, 1e9].some((k) => Math.abs(Math.abs(value) / k - n) <= 0.005 * n)) return w.at;
   }
@@ -84,6 +90,8 @@ const isYear = (text, value) => Number.isInteger(value) && value >= 1900 && valu
 
 // What's in a shot, for the prompt, and whether a label may name it.
 function describe(scene, pick) {
+  if (scene.kind === "document") return { what: `a news article or record shown on screen: "${scene.document.heading}" (${scene.document.source}); numbers only`, labelable: false, tagsOnly: true };
+  if (scene.kind === "website") return { what: `a web page in a browser window: ${scene.website.url}; numbers only`, labelable: false, tagsOnly: true };
   const m = scene.media;
   // A shot held on from the scene before was labeled there already.
   if (scene.held) return { what: `the previous shot, held on (${pick?.source === "Pixabay" || !pick ? "stock footage" : `"${(pick.title ?? "").replace(/^File:/, "")}"`})`, labelable: false };
@@ -107,7 +115,7 @@ export async function planBeats({ video, dir, plan, timing, scenes, pickOf, forc
   const planned = new Map(plan.scenes.map((s) => [s.id, s]));
   const hook = plan.sentences[0]?.part;
   const shots = scenes
-    .filter((s) => s.kind === "footage")
+    .filter((s) => ["footage", "document", "website"].includes(s.kind))
     .map((s) => {
       const { start, end } = times.get(s.id);
       const p = planned.get(s.id);
@@ -154,6 +162,10 @@ export async function planBeats({ video, dir, plan, timing, scenes, pickOf, forc
       continue;
     }
     const said = spokenIn(timing.words, shot.start, shot.end);
+    if (b.kind !== "tag" && shot.tagsOnly) {
+      drop("a page or document takes numbers only");
+      continue;
+    }
     if (b.kind === "tag") {
       if (!b.text?.trim()) {
         drop("no text");

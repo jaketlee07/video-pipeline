@@ -599,7 +599,8 @@ async function main() {
   // Files no scene uses any more, e.g. after a swap.
   const filesOf = (p) => (p.kind === "aerial" ? p.levels.map((l) => l.file) : p.kind === "change" ? [p.before.file, p.after.file] : p.versions ? p.versions.map((v) => v.file) : [p.file]);
   const used = new Set([...picks.flatMap(filesOf), ...logos.map((l) => l.file)].filter((f) => f?.startsWith("footage/")).map((f) => f.replace("footage/", "")));
-  const unused = readdirSync(footageDir).filter((f) => !used.has(f));
+  // Only files: folders such as parallax/ (the 3D photos' cache) stay.
+  const unused = readdirSync(footageDir, { withFileTypes: true }).filter((d) => d.isFile() && !used.has(d.name)).map((d) => d.name);
   for (const f of unused) rmSync(join(footageDir, f));
 
   const docs = all.filter((e) => e.type === "document");

@@ -25,12 +25,14 @@ export function Beats({ beats, high = false }) {
 const leaving = (frame, until) => (until == null ? 1 : interpolate(frame, [until - 6, until], [1, 0], clamp));
 
 // A number that counts up to itself as it comes in: "$113 MILLION" runs from $0
-// MILLION. Text with two numbers ("11 TO 2") or none comes in as it is.
+// MILLION. Text with two numbers ("11 TO 2"), none, or one under 10 comes in as it is.
 function counted(text, progress) {
   const numbers = text.match(/\d[\d,]*(\.\d+)?/g) ?? [];
   if (numbers.length !== 1 || progress >= 1) return text;
   const raw = numbers[0];
   const value = Number(raw.replace(/,/g, ""));
+  // Counting to a small number only flickers ("ONLY 0").
+  if (value < 10) return text;
   const decimals = (raw.split(".")[1] ?? "").length;
   const shown = (value * progress).toLocaleString("en-US", { minimumFractionDigits: decimals, maximumFractionDigits: decimals, useGrouping: raw.includes(",") });
   return text.replace(raw, shown);

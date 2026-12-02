@@ -313,6 +313,7 @@ export async function captureWebsites(requests, dir) {
 async function capture(browser, request, dir) {
   const { url, quote, article = false } = request;
   const context = await browser.newContext({ viewport: VIEW, deviceScaleFactor: 2, locale: "en-US", timezoneId: "America/Los_Angeles" });
+  await context.route((u) => AD_REQUEST.test(u.href), (route) => route.abort());
   try {
     const asPDF = () => capturePDF(context, request, fragmentsOf(quote), () => archivedCopies(url, request.date, true), dir);
     if (/\.pdf($|[?#])/i.test(url)) return await asPDF();
@@ -364,6 +365,7 @@ async function captureVersions(context, { id, url, dates }, dir) {
     // Long enough for a slideshow at the top to finish fading in; then whatever
     // floats over the lower half (a chat bubble, a banner) is hidden.
     await best.page.waitForTimeout(2500);
+    await best.page.evaluate(hideClutter);
     await best.page.evaluate(() => {
       for (const el of document.querySelectorAll("body *")) {
         if (["fixed", "sticky"].includes(getComputedStyle(el).position) && el.getBoundingClientRect().top > innerHeight / 2) el.style.setProperty("visibility", "hidden", "important");
@@ -606,6 +608,7 @@ async function grab(page, y0, y1, shift) {
         }
       });
     }
+    await page.evaluate(hideClutter);
     await page.waitForTimeout(400);
     const scrolled = await page.evaluate(() => window.scrollY);
     const data = await page.screenshot({ type: "png", clip: { x: 0, y: at - scrolled, width: VIEW.width, height } });
@@ -618,6 +621,43 @@ async function grab(page, y0, y1, shift) {
   });
   return parts;
 }
+
+// Ads and pop-ups that would cover the page in the picture: ad slots and their
+// frames, and anything floating over the middle of the screen (a newsletter
+// sign-up, a donation ask, a paywall prompt) with the dimmed layer behind it.
+// Hidden, not removed, so nothing on the page moves and the words stay where
+// they were found. Runs in the page.
+function hideClutter() {
+  const AD = /(^|[\s_-])(ad|ads|advert|advertisement|adslot|adunit|dfp|gpt-ad|sponsored|taboola|outbrain|teads)([\s_-]|$)/i;
+  const AD_SRC = /doubleclick|googlesyndication|googletagservices|adservice|amazon-adsystem|adnxs|criteo|taboola|outbrain|teads|pubmatic|rubiconproject|openx|moatads|adsafeprotected|3lift|sharethrough|yieldmo|media\.net/i;
+  const SIZES = [[300, 250], [728, 90], [970, 250], [970, 90], [300, 600], [320, 50], [160, 600], [336, 280], [468, 60]];
+  const hide = (el) => el.style.setProperty("visibility", "hidden", "important");
+  const small = (el) => el.getBoundingClientRect().height < 700 && !el.matches("html, body, main, article");
+  for (const el of document.querySelectorAll("iframe")) {
+    const r = el.getBoundingClientRect();
+    const sized = SIZES.some(([w, h]) => Math.abs(r.width - w) < 6 && Math.abs(r.height - h) < 6);
+    const box = el.parentElement;
+    if (AD_SRC.test(el.src) || sized || AD.test(`${el.id} ${el.className}`) || (box && AD.test(`${box.id} ${typeof box.className === "string" ? box.className : ""}`))) hide(box && box.children.length === 1 && small(box) ? box : el);
+  }
+  for (const el of document.querySelectorAll("[id], [class]")) {
+    if (AD.test(`${el.id} ${typeof el.className === "string" ? el.className : ""}`) && small(el)) hide(el);
+  }
+  for (const el of document.querySelectorAll("body *")) {
+    if (el.children.length || !/^\s*advertisement\s*$/i.test(el.textContent)) continue;
+    hide(el.parentElement && small(el.parentElement) ? el.parentElement : el);
+  }
+  const area = innerWidth * innerHeight;
+  for (const el of document.querySelectorAll("body *")) {
+    const modal = el.getAttribute("aria-modal") === "true" || el.getAttribute("role") === "dialog";
+    if (!modal && getComputedStyle(el).position !== "fixed") continue;
+    const r = el.getBoundingClientRect();
+    if (modal || (r.width * r.height > area * 0.12 && r.top < innerHeight * 0.75 && r.bottom > innerHeight * 0.25)) hide(el);
+  }
+  for (const el of [document.documentElement, document.body]) el?.style.setProperty("overflow", "auto", "important");
+}
+
+// Requests for ads, which are turned away so they never load.
+const AD_REQUEST = /doubleclick\.net|googlesyndication|googletagservices|adservice\.google|amazon-adsystem|adnxs|criteo|taboola|outbrain|teads\.tv|pubmatic|rubiconproject|openx\.net|moatads|adsafeprotected|3lift|sharethrough|yieldmo|media\.net/i;
 
 // Lays the screenshots one under another, with a marked cut where the page skips
 // ahead, and saves them as one picture.
