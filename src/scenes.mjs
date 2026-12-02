@@ -12,6 +12,7 @@ import { MODEL, ask, prompt, totalSpent } from "./claude.mjs";
 import { cleanEdits } from "./cleanup.mjs";
 import { APPROVED, findVideo, getMarkdown, pageSection, unescapeMarkdown } from "./notion.mjs";
 import { videoDir } from "./paths.mjs";
+import { planPhotos } from "./photos.mjs";
 import { WORDS_PER_SECOND, bracketNotes, fitToSentences, parseScript, splitSentences } from "./script.mjs";
 
 const args = process.argv.slice(2);
@@ -120,6 +121,57 @@ const Scene = z.object({
     })
     .nullable()
     .describe("For compare scenes only, otherwise null"),
+  map: z
+    .object({
+      style: z.enum(["tally", "lines"]).describe("tally: a US map with a dot for every place in a set; lines: the boundaries around a site"),
+      title: z.string().nullable().describe("tally: what's counted, two to four words, like 'local ballot measures'; lines: null"),
+      state: z.string().nullable().describe("lines: the state the points are in, like 'North Dakota'; tally: null"),
+      places: z
+        .array(
+          z.object({
+            label: z.string().describe("The place's name, like 'Harwood'"),
+            state: z.string().describe("Its state, spelled out"),
+            query: z.string().nullable().describe("A place to look up, like 'Saline Township, Washtenaw County, Michigan', or null when lat and lon are given"),
+            lat: z.number().nullable(),
+            lon: z.number().nullable(),
+            result: z.enum(["against", "for", "pending"]).describe("How it went, as the brief gives it"),
+          }),
+        )
+        .nullable()
+        .describe("tally: every place the brief lists, none left out and none added; lines: null"),
+      countCue: z.string().nullable().describe("tally: two to four words copied exactly from the narration where it gives the total; the dots light up then"),
+      oneCue: z.string().nullable().describe("tally: two to four words copied exactly from the narration where it singles out the odd one, or null"),
+      restCue: z.string().nullable().describe("tally, when the map comes back: words where the narration turns to all the others, or null"),
+      zoomOut: z.boolean().describe("tally: true when the next scene shows the odd one out, so the map closes in on it at the end"),
+      countAs: z.string().nullable().describe("tally: the total as the narration rounds it, like '40+' for 'more than 40', so the screen matches what's said; null when the narration gives the exact count"),
+      points: z
+        .array(
+          z.object({
+            label: z.string().describe("Short, like 'Data center site' or 'Harwood Elementary'"),
+            query: z.string().nullable().describe("A place to look up, or null when lat and lon are given"),
+            lat: z.number().nullable().describe("Only from the brief, never guessed"),
+            lon: z.number().nullable(),
+            note: z.string().nullable().describe("What the narration says it gets, at most 8 characters, like '$0' or '$4.4M/yr', or null"),
+            noteCue: z.string().nullable().describe("Two to four words copied exactly from the narration where the note is said, or null"),
+            tone: z.enum(["accent", "danger", "green", "plain"]).describe("accent for the one that matters, danger for one that loses out"),
+          }),
+        )
+        .nullable()
+        .describe("lines: the site and one or two nearby points the narration names; tally: null"),
+      areas: z
+        .array(
+          z.object({
+            layer: z.enum(["school", "city"]).describe("A school district or a city's limits"),
+            at: z.string().describe("The label of the point that sits in it"),
+            label: z.string().nullable().describe("Its name as the narration says it, like 'Fargo Public Schools', or null for the Census name"),
+            tone: z.enum(["accent", "danger", "green", "plain"]),
+          }),
+        )
+        .nullable()
+        .describe("lines: the districts or city limits the story turns on; tally: null"),
+    })
+    .nullable()
+    .describe("For map scenes that are a tally or lines map, otherwise null"),
   website: z
     .object({
       url: z.string().describe("The page: a company's homepage like 'https://www.amazon.com/', or a link from the brief's Sources"),
@@ -136,8 +188,10 @@ const Scene = z.object({
 // Planned in two calls, since one schema for everything compiles to more than the
 // API's structured output allows: the scenes first, then the diagrams, charts
 // and documents among them.
-const Plan = z.object({ scenes: z.array(Scene.omit({ flow: true, chart: true, document: true })) });
+const Plan = z.object({ scenes: z.array(Scene.omit({ flow: true, chart: true, document: true, map: true })) });
 const withScene = (field) => z.object({ scene: z.number().int().describe("The scene's number") }).extend(Scene.shape[field].unwrap().shape);
+// Tally and lines maps get a call of their own, for the same reason.
+const MapDetails = z.object({ maps: z.array(withScene("map")) });
 const Details = z.object({ flows: z.array(withScene("flow")), charts: z.array(withScene("chart")), documents: z.array(withScene("document")) });
 
 const MAX_PLAN_CALLS = 4;
@@ -278,6 +332,32 @@ async function main() {
     const missing = detailed.filter(({ s }) => !s[s.type]).map(({ n }) => n);
     if (missing.length) console.log(`  No details for scenes ${missing.join(", ")}, so they'll be shown another way.`);
   }
+  // Map scenes that are a tally of places or the lines around a site, filled in
+  // from the brief; the rest are drawn from their place.
+  for (const s of scenes) s.map = null;
+  const maps = scenes.map((s, i) => ({ s, n: i + 1 })).filter(({ s }) => s.type === "map");
+  if (maps.length) {
+    const list = maps.map(({ s, n }) => `[${n}] map: ${s.visual}${s.place ? ` (place: ${s.place})` : ""}\n${sentences.slice(s.first - 1, s.last).map((x) => x.text).join(" ")}`).join("\n\n");
+    const reply = await ask({
+      label: "map details",
+      system: prompt("channel"),
+      user: prompt("map-details", { title: video.title, brief, scenes: list }),
+      format: betaZodOutputFormat(MapDetails),
+    });
+    for (const { scene, ...rest } of MapDetails.parse(JSON.parse(reply)).maps) if (scenes[scene - 1]?.type === "map") scenes[scene - 1].map = rest;
+    const filled = maps.filter(({ s }) => s.map).map(({ n }) => n);
+    if (filled.length) console.log(`  Tally and lines maps: scenes ${filled.join(", ")}.`);
+  }
+  // Image and stock scenes shown as several real photos edited together
+  // (src/photos.mjs): a named person, a pair, prints, or a quick sequence.
+  for (const s of scenes) s.photos = null;
+  const withText = scenes.map((s) => {
+    const lines = sentences.slice(s.first - 1, s.last);
+    return { ...s, narration: lines.map((x) => x.text).join(" "), estSeconds: lines.reduce((sum, x) => sum + x.words, 0) / WORDS_PER_SECOND };
+  });
+  const sets = await planPhotos({ title: video.title, brief, scenes: withText });
+  for (const [n, set] of sets) scenes[n - 1].photos = set;
+  if (sets.size) console.log(`  Photo sets: scenes ${[...sets.keys()].join(", ")}.`);
   const unquoted = checkQuotes(scenes, brief);
   const retitled = useSourceTitles(scenes, brief);
 

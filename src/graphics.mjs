@@ -20,6 +20,7 @@ import { fetchLevels, mercator } from "./aerial.mjs";
 import { ask, prompt } from "./claude.mjs";
 import { geocode } from "./geocode.mjs";
 import { townOutline } from "./osm.mjs";
+import { areaAt, shortName } from "./tiger.mjs";
 
 const us = createRequire(import.meta.url)("us-atlas/counties-albers-10m.json");
 // The projection us-atlas's albers files were made with: the US on a 975×610 plane.
@@ -37,6 +38,8 @@ const SAT_MAX = 400000;
 // Nearby cities further than this from the places, across or up and down the
 // frame, are left off the satellite map.
 const CONTEXT_KM = 110;
+// A lines map shows at least this much ground across, in meters.
+const LINES_MIN = 7000;
 
 const Graphics = z.object({
   numbers: z.array(
@@ -177,8 +180,167 @@ async function mapData(spec, dir) {
   return { style: spec.style, points, labels, states: [...states], counties: [...counties], box: [x0, y0, x1, y1], sat };
 }
 
+// A US map with a dot for every place in a set (every local vote on one question,
+// say), coloured by how it went: { dots, counts }. Places come from the scene's
+// own `map` (planned from the brief), with coordinates or a place to look up.
+async function tallyMap(spec) {
+  const dots = [];
+  for (const p of spec.places) {
+    const at = p.lat != null && p.lon != null ? p : await geocode(p.query ?? `${p.label}, ${p.state}`);
+    const xy = at && project([at.lon, at.lat]);
+    if (!xy) {
+      console.log(`  Tally map: couldn't place ${p.label}, ${p.state}; it's counted but not drawn.`);
+      continue;
+    }
+    dots.push({ label: p.label, state: p.state, result: p.result, x: Math.round(xy[0] * 10) / 10, y: Math.round(xy[1] * 10) / 10 });
+  }
+  // Places that share a point (several measures in one town) sit in a small ring
+  // around it, so each shows.
+  const groups = new Map();
+  for (const d of dots) groups.set(`${d.x},${d.y}`, [...(groups.get(`${d.x},${d.y}`) ?? []), d]);
+  for (const group of groups.values()) {
+    if (group.length < 2) continue;
+    group.forEach((d, i) => {
+      const a = (2 * Math.PI * i) / group.length;
+      d.x = Math.round((d.x + 4.5 * Math.cos(a)) * 10) / 10;
+      d.y = Math.round((d.y + 4.5 * Math.sin(a)) * 10) / 10;
+    });
+  }
+  const counts = { against: 0, for: 0, pending: 0 };
+  for (const p of spec.places) counts[p.result] = (counts[p.result] ?? 0) + 1;
+  // A tally map that comes back (it has a cue for the others, none for the
+  // count) starts with every dot already there.
+  const replay = Boolean(spec.replay ?? (spec.restCue && !spec.countCue));
+  return { style: "tally", dots, counts, total: spec.places.length, title: spec.title ?? null, replay, countAs: spec.countAs ?? null };
+}
+
+// Is a point inside a ring (both in the same units)?
+function inside([x, y], ring) {
+  let hit = false;
+  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+    const [xi, yi] = ring[i];
+    const [xj, yj] = ring[j];
+    if (yi > y !== yj > y && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) hit = !hit;
+  }
+  return hit;
+}
+
+// A ring cut to a box [x0, y0, x1, y1] (Sutherland–Hodgman). A whole school
+// district drawn on the tilted map runs tens of thousands of pixels off screen,
+// which is more than the browser will paint, and everything over it goes missing.
+function clipRing(ring, [x0, y0, x1, y1]) {
+  const edges = [
+    [(p) => p[0] >= x0, (a, b) => [x0, a[1] + ((b[1] - a[1]) * (x0 - a[0])) / (b[0] - a[0])]],
+    [(p) => p[0] <= x1, (a, b) => [x1, a[1] + ((b[1] - a[1]) * (x1 - a[0])) / (b[0] - a[0])]],
+    [(p) => p[1] >= y0, (a, b) => [a[0] + ((b[0] - a[0]) * (y0 - a[1])) / (b[1] - a[1]), y0]],
+    [(p) => p[1] <= y1, (a, b) => [a[0] + ((b[0] - a[0]) * (y1 - a[1])) / (b[1] - a[1]), y1]],
+  ];
+  let out = ring;
+  for (const [keep, cross] of edges) {
+    const input = out;
+    out = [];
+    for (let i = 0; i < input.length; i++) {
+      const [a, b] = [input[(i + input.length - 1) % input.length], input[i]];
+      if (keep(b)) {
+        if (!keep(a)) out.push(cross(a, b));
+        out.push(b);
+      } else if (keep(a)) out.push(cross(a, b));
+    }
+    if (!out.length) return [];
+  }
+  return out.map(([x, y]) => [Math.round(x), Math.round(y)]);
+}
+
+// The lines that decide who collects a site's taxes: a tilted satellite view
+// around a few points (a site, a school), with the school districts or city
+// limits they sit in drawn from the Census Bureau's boundaries (src/tiger.mjs),
+// each named, the one that matters in the accent colour. Points can carry a note
+// ("$0").
+async function linesMap(spec, dir) {
+  const points = [];
+  for (const p of spec.points ?? []) {
+    const at = p.lat != null && p.lon != null ? p : await geocode(p.query ?? p.label);
+    if (at) points.push({ ...p, lat: at.lat, lon: at.lon, m: mercator(at.lon, at.lat) });
+    else console.log(`  Lines map for scene ${spec.scene}: couldn't find ${p.label}.`);
+  }
+  if (!points.length) return null;
+  const center = [points.reduce((s, p) => s + p.m[0], 0) / points.length, points.reduce((s, p) => s + p.m[1], 0) / points.length];
+  const lat = points.reduce((s, p) => s + p.lat, 0) / points.length;
+  const stretch = 1 / Math.cos((lat * Math.PI) / 180);
+  // Wide enough for the points with room around them, and never closer than
+  // LINES_MIN across, so the lines are seen in their neighbourhood.
+  const spread = Math.max(...points.map((p) => Math.max(Math.abs(p.m[0] - center[0]), (Math.abs(p.m[1] - center[1]) * 16) / 9)));
+  const across = Math.max(LINES_MIN * stretch, spread * 2 * 2.4);
+  const startMpp = across / 1920;
+  const endMpp = startMpp * 0.8;
+  const levels = await fetchLevels(dir, `map${spec.scene}`, { center, startMpp: startMpp * 2.6, endMpp });
+  const rel = ([x, y]) => [Math.round(x - center[0]), Math.round(y - center[1])];
+  const areas = [];
+  for (const a of spec.areas ?? []) {
+    const point = points.find((p) => p.label === a.at) ?? points[0];
+    const found = await areaAt(a.layer, point.lat, point.lon).catch((err) => {
+      console.log(`  Lines map for scene ${spec.scene}: no ${a.layer} boundary at ${point.label} (${err.message}).`);
+      return null;
+    });
+    if (!found || areas.some((x) => x.geoid === found.geoid)) continue;
+    // Cut to the widest picture's ground, which is all the camera ever sees.
+    const [bw, bh] = [(levels[0].mpp * levels[0].width) / 2, (levels[0].mpp * levels[0].height) / 2];
+    const rings = found.rings.map((ring) => clipRing(ring.map(([lo, la]) => rel(mercator(lo, la))), [-bw, -bh, bw, bh])).filter((r) => r.length >= 3);
+    // The name goes inside the area, as near the middle of the view as it can
+    // (the camera closes in, so the edges leave the frame), clear of the pins and
+    // of the names already placed.
+    const [hw, hh] = [startMpp * 560, startMpp * 300];
+    const spots = [];
+    for (let i = 0; i <= 14; i++) for (let j = 0; j <= 8; j++) spots.push([-hw + (2 * hw * i) / 14, -hh + (2 * hh * j) / 8]);
+    const pinsRel = points.map((p) => rel(p.m));
+    const clear = (s, gap) =>
+      pinsRel.every((q) => Math.hypot(q[0] - s[0], (q[1] - s[1]) * 1.6) > startMpp * gap) &&
+      areas.every((o) => !o.labelAt || Math.abs(o.labelAt.x - s[0]) > startMpp * 540 || Math.abs(o.labelAt.y - s[1]) > startMpp * 90);
+    const within = spots.filter((s) => rings.some((r) => inside(s, r)));
+    const ok = [330, 160].map((gap) => within.filter((s) => clear(s, gap))).find((list) => list.length) ?? [];
+    const labelAt = ok.length ? ok.reduce((best, p) => (Math.hypot(...p) < Math.hypot(...best) ? p : best)) : null;
+    areas.push({ geoid: found.geoid, label: a.label ?? shortName(found.name, a.layer), tone: a.tone ?? "plain", rings, labelAt: labelAt ? { x: labelAt[0], y: labelAt[1] } : null });
+  }
+  // A point that only marks which area to draw (one named like its area, such as
+  // "Fargo") isn't pinned too: the area's name says it.
+  const pins = points.filter((p) => !areas.some((a) => a.label.toLowerCase() === p.label.toLowerCase())).map((p) => {
+    const [x, y] = rel(p.m);
+    return { label: p.label, note: p.note ?? null, tone: p.tone ?? "accent", x, y };
+  });
+  for (const pin of pins) pin.labelLeft = pins.some((q) => q !== pin && q.x > pin.x && q.x - pin.x < startMpp * 700 && Math.abs(q.y - pin.y) < startMpp * 200);
+  const state = STATES.find((s) => s.properties.name.toLowerCase() === (spec.state ?? "").toLowerCase()) ?? null;
+  return {
+    style: "lines",
+    sat: {
+      kind: "aerial",
+      move: "map",
+      label: null,
+      credit: "Imagery: USGS The National Map · Boundaries: US Census Bureau",
+      center,
+      startMpp,
+      endMpp,
+      levels: levels.map((l) => ({ src: l.file, mpp: l.mpp, width: l.width, height: l.height })),
+      outline: [],
+      areas,
+      pins,
+      context: [],
+      inset: state ? { state: state.id, name: state.properties.name, x: project([points[0].lon, points[0].lat])[0], y: project([points[0].lon, points[0].lat])[1], box: planar.bounds(state), side: "right" } : null,
+    },
+    points: [],
+    labels: [],
+    states: [],
+    counties: [],
+  };
+}
+
+// Map scenes the scene planner drew up itself from the brief (a tally of places,
+// or the lines around a site), rather than from a place description.
+export const DETAIL_MAPS = ["tally", "lines"];
+
 // Returns scene ID → { number } | { title } | { map } for the scenes passed in.
-export async function prepareGraphics(video, dir, numberScenes, titleScenes, mapScenes) {
+export async function prepareGraphics(video, dir, numberScenes, titleScenes, allMapScenes) {
+  const detailed = allMapScenes.filter((s) => DETAIL_MAPS.includes(s.map?.style));
+  const mapScenes = allMapScenes.filter((s) => !detailed.includes(s));
   // Scenes are labelled by the graphic they need: aerial scenes without a photo become maps.
   // Title scenes marked standIn are footage scenes where nothing fit.
   const describe = (s, kind) =>
@@ -199,7 +361,8 @@ export async function prepareGraphics(video, dir, numberScenes, titleScenes, map
   const key = createHash("sha256").update(listing).digest("hex");
   const cachePath = join(dir, "graphics.json");
   let plan = existsSync(cachePath) ? JSON.parse(readFileSync(cachePath, "utf8")) : null;
-  if (plan?.key !== key) {
+  if (!listing) plan = { key, numbers: [], titles: [], maps: [] };
+  else if (plan?.key !== key) {
     console.log(`Preparing ${numberScenes.length} numbers, ${titleScenes.length} title cards and ${mapScenes.length} maps...`);
     const reply = await ask({
       label: "graphics",
@@ -220,6 +383,12 @@ export async function prepareGraphics(video, dir, numberScenes, titleScenes, map
     const map = await mapData(spec, dir);
     if (map) result.set(spec.scene, { map });
     else console.log(`  Couldn't find the places for map scene ${spec.scene}; it will continue the previous shot.`);
+  }
+  for (const s of detailed) {
+    const spec = { ...s.map, scene: s.id };
+    const map = spec.style === "tally" ? await tallyMap(spec) : await linesMap(spec, dir);
+    if (map) result.set(s.id, { map });
+    else console.log(`  Couldn't build the ${spec.style} map for scene ${s.id}; it will continue the previous shot.`);
   }
   return result;
 }

@@ -6,6 +6,9 @@ const W = 1920;
 const H = 1080;
 const clamp = { extrapolateLeft: "clamp", extrapolateRight: "clamp" };
 const ease = Easing.inOut(Easing.cubic);
+// The colours a lines map's areas and pins come in: the one that matters in the
+// accent, one that loses out in red, the rest plain.
+const TONES = { accent: colors.accent, danger: colors.danger, green: colors.accent2, plain: colors.text };
 // The camera tilts toward the horizon as it arrives, like a drone leveling off,
 // and turns a little. A regional map is tilted from the start.
 const PERSPECTIVE = 1600;
@@ -111,7 +114,8 @@ export function Aerial({ media, dim = false }) {
     circle = <Mark d={loopPath(cx, cy, rx, ry, seedOf(media.label))} progress={drawn} color={colors.accent} width={7} opacity={0.95} />;
   }
   const outlines = media.outline?.map((ring) => ringPath(ring, mpp)) ?? [];
-  const limits = media.limits?.map((ring) => ringPath(ring, mpp)) ?? [];
+  // Limits that run out over water come as open lines along the land (`limitsOpen`).
+  const limits = media.limits?.map((ring) => (media.limitsOpen ? ringPath(ring, mpp).slice(0, -1) : ringPath(ring, mpp))) ?? [];
 
   // Pins and city names stay upright: their ground points are projected to the screen.
   const onScreen = (pt) => project([pt.x / mpp, -pt.y / mpp], tilt, turn);
@@ -119,6 +123,11 @@ export function Aerial({ media, dim = false }) {
   const inFrame = ([x, y], width) => Math.max(0, Math.min(1, (x - 30) / 60, (W - 30 - x - width) / 60, (y - 40) / 60, (H - 150 - y) / 60));
   const pinIn = (i) => spring({ frame: frame - Math.round(0.35 * durationInFrames) - i * 6, fps, config: { damping: 14 } });
   const namesIn = interpolate(frame, [4, 18], [0, 1], clamp);
+  // A pin's note comes in at its cue (`noteAt`, in frames), or after the pins land.
+  const noteIn = (i) => {
+    const at = media.pins[i].noteAt ?? Math.round(0.35 * durationInFrames) + 18 + i * 6;
+    return interpolate(frame, [at, at + 8], [0, 1], clamp);
+  };
 
   return (
     <AbsoluteFill style={{ backgroundColor: colors.background, overflow: "hidden" }}>
@@ -127,6 +136,16 @@ export function Aerial({ media, dim = false }) {
         {layer(finest, fadeIn)}
         {!dim && (
           <svg width={W} height={H} style={{ position: "absolute", inset: 0, overflow: "visible" }}>
+            {(media.areas ?? []).map((a, i) => {
+              const d = a.rings.map((ring) => ringPath(ring, mpp)).join(" ");
+              const tone = TONES[a.tone] ?? TONES.plain;
+              return (
+                <g key={`a${i}`}>
+                  <path d={d} fill={tone} fillOpacity={(a.tone === "plain" ? 0.08 : 0.2) * drawn} fillRule="evenodd" stroke="none" />
+                  <path d={d} pathLength={1} strokeDasharray="1 1" strokeDashoffset={1 - drawn} fill="none" stroke={tone} strokeWidth={a.tone === "plain" ? 4 : 6} strokeLinejoin="round" />
+                </g>
+              );
+            })}
             {limits.map((d, i) => (
               <path key={`l${i}`} d={d} pathLength={1} strokeDasharray="1 1" strokeDashoffset={1 - limitsDrawn} fill="none" stroke="rgba(243, 239, 230, 0.8)" strokeWidth={3.5} strokeLinejoin="round" />
             ))}
@@ -157,17 +176,36 @@ export function Aerial({ media, dim = false }) {
               </g>
             );
           })}
+          {/* The name of each area (a school district, a city), in its colour. */}
+          {(media.areas ?? []).map((a, i) => {
+            const at = a.labelAt && onScreen(a.labelAt);
+            if (!at) return null;
+            const width = a.label.length * 25;
+            return (
+              <text key={`al${i}`} x={at[0]} y={at[1]} textAnchor="middle" opacity={drawn * inFrame([at[0] - width / 2, at[1]], width)} fontFamily={fonts.display} fontWeight={800} fontSize={46} letterSpacing={1.5} fill={a.tone === "plain" ? colors.text : TONES[a.tone]} stroke={colors.background} strokeWidth={8} paintOrder="stroke" style={{ textTransform: "uppercase" }}>
+                {a.label}
+              </text>
+            );
+          })}
           {(media.pins ?? []).map((pin, i) => {
             const at = onScreen(pin);
             if (!at) return null;
             const s = pinIn(i);
+            const tone = TONES[pin.tone] ?? colors.accent;
+            const anchor = pin.labelLeft ? "end" : "start";
             return (
               <g key={`p${i}`} transform={`translate(${at[0]} ${at[1]})`} opacity={Math.min(1, s) * inFrame(pin.labelLeft ? [at[0] - 32 - pin.label.length * 30, at[1]] : at, 32 + pin.label.length * 30)}>
-                <circle r={30 * s} fill={colors.accent} opacity={0.25} />
-                <circle r={14 * s} fill={colors.accent} stroke={colors.text} strokeWidth={4} />
-                <text x={pin.labelLeft ? -32 : 32} y={14} textAnchor={pin.labelLeft ? "end" : "start"} fontFamily={fonts.display} fontWeight={800} fontSize={58} letterSpacing={1} fill={colors.text} stroke={colors.background} strokeWidth={9} paintOrder="stroke" style={{ textTransform: "uppercase" }}>
+                <circle r={30 * s} fill={tone} opacity={0.25} />
+                <circle r={14 * s} fill={tone} stroke={colors.text} strokeWidth={4} />
+                <text x={pin.labelLeft ? -32 : 32} y={14} textAnchor={anchor} fontFamily={fonts.display} fontWeight={800} fontSize={58} letterSpacing={1} fill={colors.text} stroke={colors.background} strokeWidth={9} paintOrder="stroke" style={{ textTransform: "uppercase" }}>
                   {pin.label}
                 </text>
+                {/* A pin's note, such as what it gets: "$0". */}
+                {pin.note && (
+                  <text x={pin.labelLeft ? -32 : 32} y={14 + 78} textAnchor={anchor} opacity={noteIn(i)} fontFamily={fonts.display} fontWeight={800} fontSize={84} letterSpacing={1} fill={tone} stroke={colors.background} strokeWidth={10} paintOrder="stroke">
+                    {pin.note}
+                  </text>
+                )}
               </g>
             );
           })}

@@ -128,7 +128,10 @@ function PaperGrain() {
 // they can be read, and they get marked. Without marks, it scrolls gently down the
 // page. A page over time stays at its top and wipes from one date's copy to the
 // next. The caption says where the page is from and, for an archived copy, when.
-export function Website({ website: w }) {
+export function Website({ website }) {
+  // Words on a page sit among other lines, which a circle around them would cut
+  // through, so they're highlighted instead.
+  const w = website.mark === "circle" ? { ...website, mark: "highlight" } : website;
   const frame = useCurrentFrame();
   const { fps, durationInFrames } = useVideoConfig();
   const seed = seedOf(`${w.url}${w.archived ?? ""}`);
@@ -161,7 +164,14 @@ export function Website({ website: w }) {
   const fx = (1920 - width) / 2 + (focus ? (focus.x + focus.width / 2) * scale : width / 2);
   const fy = top + bar + (focus ? (focus.y + focus.height / 2) * scale - target : viewHeight / 2);
   const k = 1 + (zoomTo - 1) * zoom;
-  const camera = `translate(${(FOCUS_AT[0] - fx) * (k > 1 ? zoom : 0)}px, ${(FOCUS_AT[1] - fy) * (k > 1 ? zoom : 0)}px) scale(${k})`;
+  // Lines read from the left, so the push in keeps the page's left edge on screen
+  // (sliding right), as far as the marked words still fit: a cut falls at the ends
+  // of lines, never their starts.
+  const tx0 = (FOCUS_AT[0] - fx) * (k > 1 ? zoom : 0);
+  const onScreen = (x) => fx + (x - fx) * k + tx0;
+  const markEnd = (1920 - width) / 2 + (focus ? (focus.x + focus.width) * scale : width);
+  const tx = tx0 + Math.max(0, Math.min(24 - onScreen((1920 - width) / 2), 1880 - onScreen(markEnd)));
+  const camera = `translate(${tx}px, ${(FOCUS_AT[1] - fy) * (k > 1 ? zoom : 0)}px) scale(${k})`;
 
   const markStart = scrollEnd + 0.5 * fps;
   const marked = interpolate(frame, [markStart, markStart + Math.min(1.6, 0.55 * Math.max(1, lines.length)) * fps], [0, w.mark === "circle" ? 1 : lines.length], clamp);
@@ -262,21 +272,25 @@ export function Website({ website: w }) {
         </AbsoluteFill>
         )}
       </AbsoluteFill>
-      {/* Outside the camera move, so it stays put while the page is pushed in on. */}
-      <AbsoluteFill style={{ alignItems: "center" }}>
+      {/* Outside the camera move, so it stays put while the page is pushed in on.
+          Pushed in, the page or sheet fills the frame, so the tag sits in the
+          bottom corner over a dark edge, like a photo credit, never over the words
+          being read. */}
+      <AbsoluteFill style={{ background: "linear-gradient(to top, rgba(8, 12, 20, 0.85) 0%, rgba(8, 12, 20, 0) 9%)" }} />
+      <AbsoluteFill style={{ alignItems: "flex-end" }}>
         <div
           style={{
             position: "absolute",
-            top: bottom + 10,
-            padding: "6px 18px",
             borderRadius: 8,
-            // On paper the tag sits over the sheet, so it's solid from the start.
-            background: `rgba(14, 20, 32, ${paper ? 0.94 : 0.94 * zoom})`,
+            background: "rgba(14, 20, 32, 0.94)",
             fontFamily: fonts.mono,
             fontWeight: 500,
-            fontSize: 24,
             color: colors.muted,
             opacity: Math.min(1, enter),
+            bottom: 16,
+            right: 24,
+            fontSize: 20,
+            padding: "4px 12px",
           }}
         >
           {caption}

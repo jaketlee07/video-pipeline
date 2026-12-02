@@ -31,11 +31,14 @@ The economic mechanism in plain language: who pays, who gains, and why it plays 
 ### Quotes and documents
 Four to eight short excerpts that could be shown on screen, from court records, filings, company statements, deeds, laws, studies or news reports. For each: the exact words as they appear in the source (under 40 words, copied from the search result, never reworded or recalled from memory), who said or wrote them, the type of document, the date and the link. If you can't see a source's exact wording, leave it out.
 
+### People and recordings
+The real people the story turns on (officials, executives, researchers, anyone quoted), each with their role then, spelled exactly as the most authoritative source spells it (note it when outlets disagree), and a link to a photo of them where one exists: a Wikimedia Commons file, an official portrait, a press-kit headshot, or a news article that shows them. Then the official recordings of the meetings in the story (a council vote, a public hearing): the date, who posted it (the city's own video page or download, or its YouTube channel), the link, and, where minutes or news reports give it, when the key moments happen (a named speaker, public comment, the vote).
+
 ### Outline
 Three hook ideas of one sentence each, each opening on the stake: a named place and the most surprising number or outcome in the brief, in its most striking terms. Then the chapters in story order, each with the turn it covers, the named people or companies in it, and the fact, case or quote that backs its reveal. Note where the money flows get explained. Then the twist or takeaway.
 
 ### Chart and map ideas
-Datasets from the facts above that would make good animated charts, with the actual values and the source. Also list the real places worth showing on a map or in an aerial shot.
+Datasets from the facts above that would make good animated charts, with the actual values and the source. Also list the real places worth showing on a map or in an aerial shot. When the story counts many places (every town that voted on the same question, every store that closed), list each one: its name, state and how it went, with a source for the list, so a map can show them all. When the story turns on a line (which city, school district or county a site sits in), say which side each place is on and give the site's location as precisely as a source allows (an address, a parcel, the roads it sits between, or coordinates from a county or project record), so the line can be drawn.
 
 ### Fact-check list
 The five to eight numbers the script will rely on most, each with its source link, so Jake can verify those first. The quotes above appear on screen word for word, so list them here too.

@@ -4,12 +4,14 @@ import { Beats } from "./scenes/Beats.jsx";
 import { Backdrop } from "./scenes/Backdrop.jsx";
 import { BigNumber } from "./scenes/BigNumber.jsx";
 import { Chart } from "./scenes/Chart.jsx";
+import { Clip } from "./scenes/Clip.jsx";
 import { Compare } from "./scenes/Compare.jsx";
 import { Document } from "./scenes/Document.jsx";
 import { Flow } from "./scenes/Flow.jsx";
 import { Footage } from "./scenes/Footage.jsx";
 import { KeyLine } from "./scenes/KeyLine.jsx";
 import { MapScene } from "./scenes/MapScene.jsx";
+import { Photos } from "./scenes/Photos.jsx";
 import { TitleCard } from "./scenes/TitleCard.jsx";
 import { Website } from "./scenes/Website.jsx";
 import { colors } from "./theme.js";
@@ -30,6 +32,8 @@ function Scene({ scene }) {
       return <BigNumber number={scene.number} backdrop={scene.backdrop} seed={scene.id} />;
     case "map":
       return <MapScene map={scene.map} />;
+    case "photos":
+      return <Photos photos={scene.photos} seed={scene.id} />;
     case "compare":
       return <Compare panels={scene.panels} seed={scene.id} />;
     // Left empty for YouTube's end screen elements.
@@ -53,7 +57,7 @@ function Enter({ cut, earth, children }) {
 // No burned-in captions: YouTube shows the .srt that src/render.mjs writes. The
 // music (src/music.mjs) is already at its level, ducked under the narration. The
 // sound effects (src/sfx.mjs) sit under both, on the cuts and as things come up.
-export const LongForm = ({ scenes, music, sfx = [] }) => (
+export const LongForm = ({ scenes, music, sfx = [], clips = [] }) => (
   <AbsoluteFill style={{ backgroundColor: colors.background }}>
     {scenes.map((scene) => (
       <Sequence key={scene.id} from={scene.from} durationInFrames={scene.frames} premountFor={30} name={`${scene.id} ${scene.kind}`}>
@@ -63,6 +67,12 @@ export const LongForm = ({ scenes, music, sfx = [] }) => (
         {/* A key line over a scene that isn't a photo: a web page, or an aerial partway through. */}
         {scene.line && <KeyLine text={scene.line.text} at={scene.line.at} low={scene.line.low} dim />}
         {scene.beats && <Beats beats={scene.beats} high={Boolean(scene.media?.earth)} />}
+      </Sequence>
+    ))}
+    {/* Clips from meeting recordings play over whatever is underneath; their sound is in the narration track. */}
+    {clips.map((clip) => (
+      <Sequence key={`clip-${clip.id}`} from={clip.from} durationInFrames={clip.frames} premountFor={30} name={`clip ${clip.id}`}>
+        <Clip clip={clip} />
       </Sequence>
     ))}
     <Audio src={staticFile("narration.wav")} />

@@ -20,6 +20,7 @@ import { renderMedia, selectComposition } from "@remotion/renderer";
 import { planBeats } from "./beats.mjs";
 import { totalSpent } from "./claude.mjs";
 import { prepareGraphics } from "./graphics.mjs";
+import { fitClips, mixNarration } from "./inserts.mjs";
 import { prepareMusic, previewMix } from "./music.mjs";
 import { parallaxClips } from "./parallax.mjs";
 import { APPROVED, findVideo, updateVideo } from "./notion.mjs";
@@ -103,6 +104,15 @@ function saidAt(words, start, end, value) {
 // narration doesn't name is spread between its neighbours, and moves stay at
 // least MOVE_GAP apart.
 const MOVE_GAP = 0.9;
+
+// When the narrator says `cue` (a few words copied from the narration) in a scene,
+// in seconds from its start, or null.
+function cueAt(words, start, end, cue) {
+  const said = words.filter((w) => w.start >= start - 0.05 && w.start < end);
+  const want = cue.split(/\s+/).map(plainWord).filter(Boolean);
+  const i = want.length ? said.findIndex((_, i) => want.every((c, k) => plainWord(said[i + k]?.text ?? "") === c)) : -1;
+  return i >= 0 ? Math.round((said[i].start - start) * 100) / 100 : null;
+}
 
 // When the narrator first names a place in a scene, in seconds from its start, or null.
 function namedAt(words, start, end, place) {
@@ -189,6 +199,33 @@ function srt(words) {
   return cues.map((c, i) => `${i + 1}\n${stamp(c.start)} --> ${stamp(c.end)}\n${c.text}\n`).join("\n");
 }
 
+// The credit shown on a shot whose license asks for one. A library photo
+// (photos/library.json) carries its own, like "Video: Town of Lansing".
+function creditOf(pick) {
+  if (pick.credit !== undefined) return pick.credit;
+  return pick.source !== "Pixabay" && pick.license && !/^(CC0|public domain)/i.test(pick.license)
+    ? `${pick.kind === "video" ? "Video" : "Photo"}: ${pick.author.slice(0, 60)} · ${pick.license} · ${pick.source}`
+    : null;
+}
+
+// A photo set (src/photos.mjs): each photo comes in on its cue, the first at once.
+function photosFor(pick, words, start, end) {
+  const at = moveTimes(pick.shots.map((p) => ({ cue: p.cue })), words, start, end);
+  const shots = pick.shots.map((p, i) => ({
+    src: p.file,
+    width: p.width,
+    height: p.height,
+    at: i === 0 ? 0 : frameAt(at[i] ?? 0),
+    person: p.person ?? null,
+    role: p.role ?? null,
+    label: p.label ?? null,
+    credit: creditOf(p),
+  }));
+  // Cues out of order come in one after another instead.
+  for (let i = 1; i < shots.length; i++) if (shots[i].at <= shots[i - 1].at) shots[i].at = shots[i - 1].at + frameAt(1.2);
+  return { layout: pick.layout, shots };
+}
+
 // How a picked clip or photo plays in a scene of `frames` frames.
 function mediaFor(pick, frames) {
   const seconds = frames / FPS;
@@ -201,10 +238,9 @@ function mediaFor(pick, frames) {
     const levels = pick.levels.map((l) => ({ src: l.file, mpp: l.mpp, width: l.width, height: l.height }));
     return { kind: "aerial", levels, label, sublabel, circle, box, move, startMpp, endMpp, outline, limits };
   }
-  const credit =
-    pick.source !== "Pixabay" && pick.license && !/^(CC0|public domain)/i.test(pick.license)
-      ? `${pick.kind === "video" ? "Video" : "Photo"}: ${pick.author.slice(0, 60)} · ${pick.license} · ${pick.source}`
-      : null;
+  // A photo set held or shown in a side by side is its first photo.
+  if (pick.kind === "set") return mediaFor(pick.shots[0], frames);
+  const credit = creditOf(pick);
   if (pick.kind === "photo") return { kind: "photo", src: pick.file, credit };
   // Skip the first half second (often a fade in) when the clip is long enough, and
   // slow clips a little that are shorter than the scene.
@@ -236,7 +272,25 @@ async function main() {
     return JSON.parse(readFileSync(join(dir, name), "utf8"));
   };
   const plan = read("scenes.json", "npm run scenes");
-  const timing = read("timing.json", "npm run voice");
+  const voiced = read("timing.json", "npm run voice");
+  // Clips with their own sound from meeting recordings (src/clips.mjs): the
+  // narration pauses for each, and everything after it moves later.
+  // Sentences cut in the edit (edits.json: { "cuts": [{ "from", "through" }] })
+  // come out of the voiced narration the same way, without voicing it again.
+  const clipsPath = join(dir, "clips", "clips.json");
+  const editsPath = join(dir, "edits.json");
+  const edits = existsSync(editsPath) ? (JSON.parse(readFileSync(editsPath, "utf8")).cuts ?? []) : [];
+  const { timing, overlays, speech, cuts } = fitClips(voiced, existsSync(clipsPath) ? JSON.parse(readFileSync(clipsPath, "utf8")) : [], console.log, edits);
+  const renderDir = join(dir, "render");
+  mkdirSync(renderDir, { recursive: true });
+  if (cuts.length) {
+    timing.audio = "render/narration-with-clips.wav";
+    mixNarration(dir, voiced, cuts, join(dir, timing.audio));
+    const cutOut = cuts.filter((c) => !c.clip).reduce((sum, c) => sum + c.resume - c.at, 0);
+    console.log(`  ${overlays.length} clips with their own sound, ${Math.round(overlays.reduce((sum, o) => sum + o.duration, 0))} s in all${cutOut ? `; ${cutOut.toFixed(1)} s of narration cut` : ""}`);
+  }
+  // The timing as rendered, for npm run review, package and shorts.
+  writeFileSync(join(renderDir, "timing.json"), JSON.stringify(timing));
   const footage = read("footage.json", "npm run footage");
   const picks = new Map(footage.scenes.map((e) => [e.id, e.pick]));
   // The last shot before scene `before` of a place (or of a site in it), held where it stopped.
@@ -257,7 +311,9 @@ async function main() {
   // together stay short, so a clip never comes back minutes later under unrelated
   // narration and a photo never sits on screen for half a minute.
   // Otherwise it gets a text card; an aerial without a photo gets a map.
-  const hasPick = (s) => s && FOOTAGE_TYPES.includes(s.type) && picks.get(s.id);
+  // Photo sets and clippings come in as prints, not as a shot another scene can hold.
+  const asPrints = (pick) => pick?.kind === "set" || pick?.clipping;
+  const hasPick = (s) => s && FOOTAGE_TYPES.includes(s.type) && picks.get(s.id) && !asPrints(picks.get(s.id));
   const unfilled = (s) => (FOOTAGE_TYPES.includes(s.type) || s.type === "website") && !picks.get(s.id);
   const span = (...list) => list.reduce((sum, s) => sum + times.get(s.id).end - times.get(s.id).start, 0);
   const holds = new Set(
@@ -291,11 +347,13 @@ async function main() {
     if (s.type === "document" && s.document && page) return { ...base, kind: "website", website: websiteFor(page, s.document) };
     if (s.type === "document" && s.document) return { ...base, kind: "document", document: s.document };
     if (s.type === "website" && page) return { ...base, kind: "website", website: websiteFor(page) };
-    // Each bar grows as the narrator says its number. The last one said is the
-    // one the scene lands on, and it's circled then; with none said, the top value.
+    // Each bar grows as the narrator says its number, or its `cue` (words copied
+    // from the narration, for a number said rounded: "4.4 million" for 4.36). The
+    // last one said is the one the scene lands on, and it's circled then; with none
+    // said, the top value.
     if (s.type === "chart" && s.chart) {
       const said = (value) => saidAt(timing.words, start, end, value);
-      const points = s.chart.points.map((p) => ({ ...p, at: said(p.value) }));
+      const points = s.chart.points.map((p) => ({ ...p, at: (p.cue && cueAt(timing.words, start, end, p.cue)) ?? said(p.value) }));
       // One that isn't said, after one that is, grows just after it.
       for (const [i, p] of points.entries()) if (p.at == null && points[i - 1]?.at != null) p.at = Math.min(points[i - 1].at + 1.2, end - start - 1);
       const top = points.findIndex((p) => p.value === Math.max(...points.map((q) => q.value)));
@@ -310,7 +368,23 @@ async function main() {
       return { ...base, kind: "compare", panels };
     }
     if (s.type === "number") return { ...base, kind: "number", number: g.number ?? { headline: s.text ?? "", label: "", count: null } };
+    // A tally map lights its dots, and singles out the odd one, on the narrator's
+    // cues; a lines map's notes ("$0") come in on theirs. In frames.
+    const cueFrames = (cue) => {
+      if (!cue) return null;
+      const at = moveTimes([{ cue }], timing.words, start, end)[0];
+      return at == null ? null : frameAt(at);
+    };
+    if (g.map?.style === "tally") return { ...base, kind: "map", map: { ...g.map, countAt: s === plan.scenes[0] ? 0 : cueFrames(s.map.countCue), oneAt: cueFrames(s.map.oneCue), restAt: cueFrames(s.map.restCue), zoomOut: s.map.zoomOut ? Math.round(1.2 * FPS) : 0 } };
+    if (g.map?.style === "lines") {
+      const pins = g.map.sat.pins.map((pin) => ({ ...pin, noteAt: cueFrames(s.map.points.find((p) => p.label === pin.label)?.noteCue) }));
+      return { ...base, kind: "map", map: { ...g.map, sat: { ...g.map.sat, pins } } };
+    }
     if (g.map) return { ...base, kind: "map", map: g.map };
+    // Several real photos edited together.
+    if (picks.get(s.id)?.kind === "set") return { ...base, kind: "photos", photos: photosFor(picks.get(s.id), timing.words, start, end) };
+    // A clipping of a news article lands as a print, its words never cropped or warped.
+    if (picks.get(s.id)?.clipping && FOOTAGE_TYPES.includes(s.type)) return { ...base, kind: "photos", photos: photosFor({ layout: "prints", shots: [{ ...picks.get(s.id), cue: null }] }, timing.words, start, end) };
     // A key line goes over its own shot, darkened only a little.
     if (["stock", "image"].includes(s.type) && s.text && picks.get(s.id)) {
       const media = mediaFor(picks.get(s.id), base.frames);
@@ -331,10 +405,11 @@ async function main() {
   // aerial it comes in as the narrator says its cue.
   for (const [i, s] of plan.scenes.entries()) {
     const scene = scenes[i];
-    if (!s.text || !["website", "aerial"].includes(s.type) || !["website", "footage"].includes(scene.kind)) continue;
+    const linesMap = scene.kind === "map" && scene.map?.style === "lines";
+    if (!s.text || !["website", "aerial", "map"].includes(s.type) || !(["website", "footage"].includes(scene.kind) || linesMap)) continue;
     const { start, end } = times.get(s.id);
     const said = s.textCue ? moveTimes([{ cue: s.textCue }], timing.words, start, end)[0] : 0;
-    scene.line = { text: s.text, at: frameAt(said), low: scene.kind === "website" };
+    scene.line = { text: s.text, at: frameAt(said), low: scene.kind !== "footage" };
   }
   // A number or a key line right after a shot goes over that shot, darkened, the
   // way an editor would put big words on the footage. Section openers and the
@@ -358,6 +433,11 @@ async function main() {
   // A cut is where the picture changes; a held shot, or words over the shot
   // before, carries straight on.
   for (const scene of scenes) scene.cut = !scene.held && !scene.continues;
+  // The first frame is the video's first impression (and its silent autoplay
+  // preview): sharp, not mid-transition.
+  if (scenes.length) scenes[0].cut = false;
+  // A scene whose narration was all cut in the edit has nothing left to show.
+  for (let i = scenes.length - 1; i >= 0; i--) if (scenes[i].frames <= 0) scenes.splice(i, 1);
 
   // Photos become 3D photos (src/parallax.mjs): the near things move a little
   // more than the far ones as the camera pushes in. Each runs a few seconds past
@@ -379,10 +459,20 @@ async function main() {
   const last = scenes.at(-1);
   const spoken = Math.max(timing.duration, (last.from + last.frames) / FPS);
   scenes.push({ id: last.id + 1, from: frameAt(spoken), frames: frameAt(END_SCREEN_SECONDS), kind: "end" });
-  const props = { fps: FPS, duration: spoken + END_SCREEN_SECONDS, scenes };
-  const renderDir = join(dir, "render");
-  mkdirSync(renderDir, { recursive: true });
-  const music = await prepareMusic(video, dir, { plan, timing, length: props.duration });
+  const clips = overlays.map((o) => ({
+    id: o.id,
+    src: o.file,
+    from: frameAt(o.from),
+    frames: frameAt(o.duration),
+    words: o.words.map((w) => ({ text: w.text, at: frameAt(w.start - o.from), end: frameAt(w.end - o.from) })),
+    speaker: o.speaker,
+    role: o.role,
+    where: o.where,
+    source: o.source,
+  }));
+  const props = { fps: FPS, duration: spoken + END_SCREEN_SECONDS, scenes, clips };
+  // The music ducks under the clips' voices as it does under the narrator's.
+  const music = await prepareMusic(video, dir, { plan, timing: { ...timing, words: speech }, length: props.duration });
   props.music = Boolean(music);
   if (musicOnly) {
     if (!music) return;
@@ -408,7 +498,7 @@ Done: the music for "${video.title}" is in media/${video.slug}/music.wav (${musi
     if (list) scene.beats = list.map((b) => ({ ...b, at: frameAt(b.at), until: frameAt(b.until) }));
   }
   // Sound effects (src/sfx.mjs), once the kit has been made.
-  props.sfx = kitReady() ? sfxEvents(scenes, FPS) : [];
+  props.sfx = kitReady() ? sfxEvents(scenes, FPS, clips) : [];
   if (!props.sfx.length) console.log("  No sound effects: the kit isn't made yet (npm run sfx).");
 
   // Upload this with the video (YouTube Studio → Subtitles), rather than burning
@@ -428,7 +518,9 @@ Done: the music for "${video.title}" is in media/${video.slug}/music.wav (${musi
   const logoFiles = (flow) => (flow?.parties ?? []).map((p) => p.logo?.src);
   const beatFiles = (list) => (list ?? []).map((b) => b.logo?.src);
   const panelFiles = (panels) => (panels ?? []).flatMap((p) => filesOf(p.media));
-  for (const file of new Set(scenes.flatMap((s) => [...filesOf(s.media), ...filesOf(s.backdrop), ...filesOf(s.map?.sat), ...pageFiles(s.website), ...logoFiles(s.flow), ...panelFiles(s.panels), ...beatFiles(s.beats)]).filter(Boolean))) {
+  const photoFiles = (photos) => (photos?.shots ?? []).map((p) => p.src);
+  const clipFiles = clips.map((c) => c.src);
+  for (const file of new Set([...scenes.flatMap((s) => [...filesOf(s.media), ...filesOf(s.backdrop), ...filesOf(s.map?.sat), ...pageFiles(s.website), ...logoFiles(s.flow), ...panelFiles(s.panels), ...beatFiles(s.beats), ...photoFiles(s.photos)]), ...clipFiles].filter(Boolean))) {
     mkdirSync(dirname(join(publicDir, file)), { recursive: true });
     linkSync(join(dir, file), join(publicDir, file));
   }

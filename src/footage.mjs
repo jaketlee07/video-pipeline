@@ -27,11 +27,12 @@ import { z } from "zod";
 import { ask, prompt, totalSpent } from "./claude.mjs";
 import { prepareAerials } from "./aerial.mjs";
 import { searchArchive } from "./archive.mjs";
-import { agentFor, photoURL, searchCommons, searchCommonsVideos } from "./commons.mjs";
+import { agentFor, photoURL, searchCommons, searchCommonsPeople, searchCommonsVideos } from "./commons.mjs";
 import { coverrPage, searchCoverr } from "./coverr.mjs";
 import { prepareLogos } from "./logos.mjs";
 import { captureWebsites, dateOf } from "./website.mjs";
 import { APPROVED, findVideo } from "./notion.mjs";
+import { MIN_SHOTS } from "./photos.mjs";
 import { videoDir } from "./paths.mjs";
 import { rendition, searchPhotos, searchVideos, tagScore } from "./pixabay.mjs";
 import { downloadStretch, shotSheet } from "./shots.mjs";
@@ -85,21 +86,79 @@ async function inGroups(items, size, fn) {
 // can deadlock.
 let stills = 0;
 async function still(url) {
-  const res = await fetch(url, { headers: { "User-Agent": agentFor(url) } }).catch(() => null);
-  if (!res?.ok) return null;
-  const source = join(tmpdir(), `video-pipeline-still-${process.pid}-${stills++}`);
-  writeFileSync(source, Buffer.from(await res.arrayBuffer()));
+  const local = !/^https?:/.test(url);
+  const source = local ? url : join(tmpdir(), `video-pipeline-still-${process.pid}-${stills++}`);
+  if (!local) {
+    const res = await fetch(url, { headers: { "User-Agent": agentFor(url) } }).catch(() => null);
+    if (!res?.ok) return null;
+    writeFileSync(source, Buffer.from(await res.arrayBuffer()));
+  }
   try {
     const args = ["-v", "error", "-nostdin", "-i", source, "-vf", "scale=480:-2", "-frames:v", "1", "-f", "image2", "-c:v", "mjpeg", "-q:v", "4", "-"];
     return execFileSync("ffmpeg", args, { timeout: 30_000, stdio: ["ignore", "pipe", "ignore"] }).toString("base64");
   } catch {
     return null;
   } finally {
-    rmSync(source, { force: true });
+    if (!local) rmSync(source, { force: true });
   }
 }
 
-const sceneKey = (scene) => JSON.stringify(scene.change ? [scene.visual, scene.search, scene.change] : [scene.visual, scene.search]);
+const sceneKey = (scene) => JSON.stringify([scene.visual, scene.search, ...(scene.change ? [scene.change] : []), ...(scene.photos ? [scene.photos] : [])]);
+
+// Each shot of a photo set (src/photos.mjs) is found like a scene of its own,
+// under an ID of its own: scene 78's second shot is 78002.
+const SHOT_IDS = 1000;
+const shotId = (id, k) => id * SHOT_IDS + k + 1;
+
+// Commons photos of a named person, kept only when they're plainly that person:
+// several people share a name (a Fargo mayor and a Florida congressman are both
+// Tim Mahoney), so with more than one person under the name, only titles that
+// also say who this one is (a place or organization from their role) are kept,
+// and with none that do, none at all.
+const GENERIC = new Set(["mayor", "former", "time", "then", "city", "town", "county", "state", "council", "board", "member", "professor", "president", "chief", "executive", "officer", "director", "official", "representative", "speaking", "photo", "portrait", "with", "from", "that", "this"]);
+function whoTheyAre(shot, photos) {
+  if (photos.length <= 1) return photos;
+  const name = new Set(shot.person.toLowerCase().match(/\p{L}+/gu));
+  const context = new Set([...`${shot.role ?? ""} ${shot.visual}`.toLowerCase().matchAll(/\p{L}{4,}/gu)].map((m) => m[0]).filter((w) => !name.has(w) && !GENERIC.has(w)));
+  return photos.filter((p) => [...context].some((w) => p.title.toLowerCase().includes(w)));
+}
+
+// Real photos gathered for this video by hand or by src/library.mjs, in
+// photos/library.json: portraits and press-kit headshots, stills from official
+// meeting recordings, clippings of news articles with their photo.
+function loadLibrary(dir) {
+  const path = join(dir, "photos", "library.json");
+  if (!existsSync(path)) return [];
+  return JSON.parse(readFileSync(path, "utf8")).filter((e) => e.file && existsSync(join(dir, e.file)));
+}
+const fromLibrary = (dir, e) => ({
+  id: `l-${e.id}`,
+  source: e.source,
+  kind: "photo",
+  about: `Title: ${e.shows}${e.kind === "clipping" ? " (a clipping of the news article, its photo and headline)" : e.kind === "still" ? " (a still from the official recording)" : ""}`,
+  title: e.shows,
+  pageURL: e.pageURL ?? null,
+  author: e.author ?? e.source,
+  license: e.license ?? null,
+  credit: e.credit ?? null,
+  person: e.person ?? null,
+  width: e.width,
+  height: e.height,
+  thumbnail: join(dir, e.file),
+  file: e.file,
+  local: true,
+  clipping: e.kind === "clipping",
+  query: "library",
+});
+// A caption planned for a shot shows only when the photo found is of the thing
+// it names (it shares a word with the photo's title), so a stand-in is never
+// labelled as the real place.
+const labelFits = (label, pick) => {
+  const words = (label.toLowerCase().match(/\p{L}{4,}/gu) ?? []).filter((w) => !["sept", "nov", "dec", "oct", "aug"].includes(w));
+  const title = `${pick.title ?? ""} ${pick.about ?? ""}`.toLowerCase();
+  return words.some((w) => title.includes(w));
+};
+const sameName = (a, b) => Boolean(a && b) && a.toLowerCase().split(/\s+/).at(-1) === b.toLowerCase().split(/\s+/).at(-1);
 
 // Candidates the picker let through despite its rules, filtered out before it sees
 // them: clips tagged as horror, clips tagged with a place outside the US (unless the
@@ -321,7 +380,10 @@ async function pickFootage(title, scenes, candidates) {
     const shown = new Map();
     for (const scene of group) {
       const place = scene.place ? `\nPlace: ${scene.place}` : "";
-      content.push({ type: "text", text: `\n## Scene ${scene.id} (${scene.type}, ${scene.seconds} seconds)\nOn screen: ${scene.visual}${place}\nNarration: ${scene.narration}` });
+      const person = scene.person
+        ? `\nPerson: ${scene.person}${scene.role ? ` (${scene.role})` : ""}. Pick only a photo of this person, one whose title names them and fits who they are (other people can share the name); answer 0 if none does.`
+        : "";
+      content.push({ type: "text", text: `\n## Scene ${scene.id} (${scene.type}, ${scene.seconds} seconds)\nOn screen: ${scene.visual}${place}${person}\nNarration: ${scene.narration}` });
       const list = [];
       for (const c of candidates.get(scene.id)) {
         const sheet = c.encodings ? await shotSheet(c, scene.seconds, c.stills) : null;
@@ -389,12 +451,47 @@ async function main() {
   }
   const todo = scenes.filter((s) => !kept.has(s.id));
   console.log(`Footage for "${video.title}": ${scenes.length} scenes${kept.size ? ` (${kept.size} already picked)` : ""}.`);
+  // The shots of each photo set still to find, each searched like a scene.
+  const shots = todo
+    .filter((s) => s.photos)
+    .flatMap((s) =>
+      s.photos.shots.map((shot, k) => ({
+        id: shotId(s.id, k),
+        parent: s.id,
+        type: "image",
+        visual: shot.visual,
+        person: shot.person,
+        role: shot.role,
+        narration: s.narration,
+        place: s.place,
+        search: [],
+        seconds: Math.round(Math.max(2, s.seconds / s.photos.shots.length) * 10) / 10,
+      })),
+    );
+  const library = loadLibrary(dir);
+  if (library.length) console.log(`  ${library.length} real photos in photos/library.json to choose from`);
+  // Library photos (not of a person) that share at least two words with what the scene shows.
+  // Two shared words at least, one of them a name ("Rolling Meadows", "Lansing"),
+  // so a photo of one town's meeting is never offered for another's.
+  const MONTHS = /^(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)/i;
+  const libraryFor = (scene) => {
+    const words = (t) => new Set(t.toLowerCase().match(/\p{L}{4,}/gu) ?? []);
+    const about = words(`${scene.visual} ${scene.place ?? ""}`);
+    const names = (t) => new Set((t.match(/\b\p{Lu}\p{Ll}{3,}/gu) ?? []).filter((w) => !MONTHS.test(w) && !["The", "Mayor", "People", "More"].includes(w)).map((w) => w.toLowerCase()));
+    return library
+      .filter((e) => !e.person)
+      .map((e) => ({ e, n: [...words(e.shows)].filter((w) => about.has(w)).length, named: [...names(e.shows)].some((w) => about.has(w)) }))
+      .filter((x) => x.n >= 2 && x.named)
+      .sort((a, b) => b.n - a.n)
+      .slice(0, 3)
+      .map((x) => fromLibrary(dir, x.e));
+  };
 
   // Each candidate goes to one scene only, and each uploader gets at most two slots
   // per scene, since popular results are often one shoot.
   const taken = new Set([...kept.values()].flatMap((e) => [e.pick, ...e.alternates].filter(Boolean).map((c) => c.id)));
   async function gather(scene, pixabayQueries, commonsQueries, archiveQueries = [], pool = []) {
-    const found = { company: [], video: [], coverr: [], commonsVideo: [], archive: [], pixabayPhoto: [], commons: [] };
+    const found = { library: [], company: [], video: [], coverr: [], commonsVideo: [], archive: [], pixabayPhoto: [], commons: [] };
     const add = (bucket, limit, candidate) => {
       const list = found[bucket];
       const sameAuthor = list.filter((c) => c.author === candidate.author).length;
@@ -408,6 +505,7 @@ async function main() {
       for (const item of items) if (added < PER_QUERY && add(bucket, limit, item)) added++;
     };
     const commonsLimit = scene.type === "aerial" ? PER_SCENE.aerialCommons : PER_SCENE.commons;
+    for (const c of libraryFor(scene)) add("library", 3, c);
     for (const { photo, video, query } of forScene(scene, pool)) {
       if (photo && allowed(scene, photo.title, "commons")) add("company", PER_SCENE.company, fromCommons(photo, query));
       if (video && video.duration >= scene.seconds * MIN_LENGTH_SHARE && (scene.type !== "stock" || video.width >= 1280) && allowed(scene, video.title, "commons")) {
@@ -452,25 +550,55 @@ async function main() {
         take("pixabayPhoto", PER_SCENE.pixabayPhoto, byTags(photos, q).map((h) => fromPixabayPhoto(h, q)));
       }
     }
-    return [...found.company, ...found.commonsVideo, ...found.archive, ...found.coverr, ...found.video, ...found.commons, ...found.pixabayPhoto];
+    return [...found.library, ...found.company, ...found.commonsVideo, ...found.archive, ...found.coverr, ...found.video, ...found.commons, ...found.pixabayPhoto];
+  }
+
+  // A photo set's shot: real photos only. A person's comes from the library or
+  // Commons photos titled with their name (the same one can serve several
+  // scenes); a place's or event's from the library and Commons.
+  async function gatherShot(shot, commonsQueries) {
+    const list = [];
+    const add = (c, reuse = false) => {
+      if (list.length >= 6 || list.some((x) => x.id === c.id) || (!reuse && taken.has(c.id))) return;
+      list.push(c);
+      if (!reuse) taken.add(c.id);
+    };
+    if (shot.person) {
+      for (const e of library.filter((e) => sameName(e.person, shot.person))) add(fromLibrary(dir, e), true);
+      for (const p of whoTheyAre(shot, await searchCommonsPeople(shot.person).catch(() => [])).slice(0, 4)) add(fromCommons(p, shot.person), true);
+      return list;
+    }
+    // The library photo that best fits this shot, leaving the others for the set's other shots.
+    for (const c of libraryFor(shot).filter((c) => !taken.has(c.id)).slice(0, 1)) add(c);
+    for (const q of commonsQueries) {
+      const photos = (await searchCommons(q)).filter((p) => allowed(shot, p.title, "commons"));
+      for (const p of photos.slice(0, PER_QUERY)) add(fromCommons(p, q));
+    }
+    return list;
   }
 
   // Aerial scenes fly down onto the real place; only where it can't be found do
   // they look for a photo.
-  const zooms = await prepareAerials(video, dir, todo.filter((s) => s.type === "aerial"));
-  const searching = todo.filter((s) => !zooms.get(s.id));
-  const candidates = new Map(todo.map((s) => [s.id, []]));
+  const prior = [...kept.values()].filter((e) => e.pick?.kind === "aerial").map((e) => ({ id: e.id, key: `${e.pick.label}|${e.pick.sublabel ?? e.pick.label}` }));
+  const zooms = await prepareAerials(video, dir, todo.filter((s) => s.type === "aerial"), prior);
+  const searching = [...todo.filter((s) => !zooms.get(s.id)), ...shots];
+  const candidates = new Map([...todo, ...shots].map((s) => [s.id, []]));
   if (searching.length) {
-    console.log(`Planning Wikimedia Commons searches for ${searching.length} scenes...`);
-    const { queries: commonsQueries, company, companySearches, companyScenes } = await planCommons(video.title, searching);
+    console.log(`Planning Wikimedia Commons searches for ${searching.length} scenes${shots.length ? ` and photo-set shots` : ""}...`);
+    const { queries: commonsQueries, company, companySearches, companyScenes } = await planCommons(video.title, searching.filter((s) => !s.person));
     const pool = company && companyScenes.size ? await companyPool(company, companySearches) : [];
     if (pool.length) console.log(`  ${pool.length} Wikimedia Commons photos and videos of ${company} itself, offered to the ${companyScenes.size} scenes about it`);
     // Only scenes about the past get old film; Claude leaves the rest without searches.
-    const archiveScenes = searching.filter((s) => s.type !== "aerial");
+    const archiveScenes = searching.filter((s) => s.type !== "aerial" && !s.parent);
     const archiveQueries = archiveScenes.length ? await suggestSearches("archive searches", "archive", video.title, archiveScenes) : new Map();
     const looking = [...archiveQueries.values()].filter((q) => q.length).length;
     console.log(`Searching Pixabay and Wikimedia Commons${looking ? `, and the Internet Archive for ${looking} ${looking === 1 ? "scene" : "scenes"} about the past` : ""}...`);
-    for (const scene of searching) {
+    // A set's own shots first, so its scene's fallback search doesn't take their photos.
+    for (const scene of [...searching.filter((s) => s.parent), ...searching.filter((s) => !s.parent)]) {
+      if (scene.parent) {
+        candidates.set(scene.id, await gatherShot(scene, commonsQueries.get(scene.id) ?? []));
+        continue;
+      }
       const offered = companyScenes.has(scene.id) && scene.type !== "aerial" ? pool : [];
       candidates.set(scene.id, await gather(scene, scene.search, commonsQueries.get(scene.id) ?? [], archiveQueries.get(scene.id) ?? [], offered));
     }
@@ -479,15 +607,37 @@ async function main() {
   for (const [id, zoom] of zooms) if (zoom) chosen.set(id, zoom);
 
   // Where nothing fit, search again with simpler words, as an editor would.
-  const retry = searching.filter((s) => !chosen.get(s.id));
+  const retry = searching.filter((s) => !chosen.get(s.id) && !s.person);
   if (retry.length) {
     console.log(`Nothing fit for ${retry.length} scenes; searching again with simpler words...`);
     const tried = new Map(retry.map((s) => [s.id, [...new Set([...s.search, ...candidates.get(s.id).map((c) => c.query)])]]));
     const queries = await suggestSearches("new searches", "requery", video.title, retry, tried);
     const more = new Map();
-    for (const scene of retry) more.set(scene.id, await gather(scene, queries.get(scene.id) ?? [], queries.get(scene.id) ?? []));
+    for (const scene of retry) more.set(scene.id, scene.parent ? await gatherShot(scene, queries.get(scene.id) ?? []) : await gather(scene, queries.get(scene.id) ?? [], queries.get(scene.id) ?? []));
     for (const [id, pick] of await pickFootage(video.title, retry, more)) chosen.set(id, pick);
     for (const scene of retry) candidates.set(scene.id, [...candidates.get(scene.id), ...more.get(scene.id)]);
+  }
+
+  // A photo set with enough of its shots found shows them; with too few, the
+  // scene shows its own single pick.
+  for (const s of todo.filter((x) => x.photos)) {
+    const found = s.photos.shots.map((shot, k) => ({ shot, pick: chosen.get(shotId(s.id, k)) })).filter((x) => x.pick);
+    const enough = found.length >= MIN_SHOTS[s.photos.layout];
+    const shown = found.map(({ shot, pick }, k) => ({ ...pick, cue: k === 0 ? null : shot.cue, person: shot.person, role: shot.role, label: shot.label && labelFits(shot.label, pick) ? shot.label : null }));
+    if (enough) chosen.set(s.id, { id: `set-${s.id}`, kind: "set", layout: s.photos.layout, shots: shown });
+    // One photo of a named person, or one clipping, still comes in as a print.
+    else if (found.length === 1 && (shown[0].person || shown[0].clipping)) chosen.set(s.id, { id: `set-${s.id}`, kind: "set", layout: shown[0].person ? "person" : "prints", shots: shown });
+    // One other real photo of the set beats nothing.
+    else if (found.length && !chosen.get(s.id)) chosen.set(s.id, found[0].pick);
+    const missed = s.photos.shots
+      .map((shot, k) => ({ shot, id: shotId(s.id, k) }))
+      .filter(({ id }) => !chosen.get(id))
+      .map(({ shot, id }) => `${shot.person ?? shot.visual.slice(0, 40)} (${candidates.get(id)?.length ?? 0} offered)`);
+    console.log(`  Scene ${s.id} (${s.photos.layout}): ${found.length} of ${s.photos.shots.length} photos found${enough ? "" : ", so it shows one picture"}${missed.length ? `; none for ${missed.join(", ")}` : ""}`);
+  }
+  for (const sh of shots) {
+    chosen.delete(sh.id);
+    candidates.delete(sh.id);
   }
 
   // Website scenes show the real page: your own screenshot when there's one in
@@ -562,12 +712,18 @@ async function main() {
       ...(scene.type === "aerial" ? { zoomTried: true } : {}),
     });
   }
-  for (const { id, pick } of entries.values()) {
-    if (!pick || ["aerial", "change", "website"].includes(pick.kind)) continue;
+  // A photo set's shots each get a file of their own; library photos are already here.
+  const fileable = ({ id, pick }) => (pick.kind === "set" ? pick.shots.map((p, k) => ({ id, pick: p, k })) : [{ id, pick }]);
+  const toFetch = [...entries.values()].filter((e) => e.pick && !["aerial", "change", "website"].includes(e.pick.kind)).flatMap(fileable);
+  for (const { id, pick, k } of toFetch) {
+    // A library photo captured again (or cropped) since it was picked keeps its new size.
+    const fresh = pick.local ? library.find((e) => e.file === pick.file) : null;
+    if (fresh) Object.assign(pick, { width: fresh.width, height: fresh.height });
+    if (pick.local) continue;
     const ext = pick.kind === "video" ? ".mp4" : extname(pick.title ?? new URL(pick.url).pathname).toLowerCase();
-    pick.file = `footage/${id}-${pick.id}${ext}`;
+    pick.file = `footage/${id}-${k === undefined ? "" : `${k + 1}-`}${pick.id}${ext}`;
   }
-  const downloads = [...entries.values()].filter((e) => e.pick && !["aerial", "change", "website"].includes(e.pick.kind) && !existsSync(join(dir, e.pick.file)));
+  const downloads = toFetch.filter(({ pick }) => !pick.local && !existsSync(join(dir, pick.file)));
   let bytes = 0;
   if (downloads.length) console.log(`Downloading ${downloads.length} files...`);
   await inGroups(downloads, 4, async ({ id, pick }) => {
@@ -587,7 +743,8 @@ async function main() {
   });
 
   const all = [...scenes.map((s) => entries.get(s.id)), ...webEntries.values()].sort((a, b) => a.id - b.id);
-  const picks = all.filter((e) => e.pick).map((e) => e.pick);
+  const sets = all.filter((e) => e.pick?.kind === "set");
+  const picks = all.filter((e) => e.pick).flatMap((e) => (e.pick.kind === "set" ? e.pick.shots : [e.pick]));
   // All the aerial zooms share one credit, and all the before-and-afters another.
   // Public-domain and CC0 picks are listed too, which costs nothing and answers a
   // copyright claim on them.
@@ -608,7 +765,7 @@ async function main() {
   const bare = all.filter((e) => !e.pick && BACKDROP_TYPES.includes(e.type));
   const count = (fn) => picks.filter((p) => fn(p) && !docs.some((d) => d.pick === p)).length;
   console.log(`
-Done: ${picks.length - docs.filter((d) => d.pick).length} of ${all.length - docs.length} scenes have footage: ${count((p) => p.kind === "aerial")} aerial zooms, ${count((p) => p.kind === "change")} before-and-afters, ${count((p) => p.kind === "video" && p.source === "Wikimedia Commons")} Wikimedia Commons videos, ${count((p) => p.source === "Internet Archive")} Internet Archive films, ${count((p) => p.source === "Coverr")} Coverr videos, ${count((p) => p.kind === "video" && p.source === "Pixabay")} Pixabay videos, ${count((p) => p.kind === "photo" && p.source === "Wikimedia Commons")} Wikimedia Commons photos, ${count((p) => p.source === "Pixabay" && p.kind === "photo")} Pixabay photos${count((p) => p.kind === "website") ? `, ${count((p) => p.kind === "website")} web pages` : ""}.
+Done: ${all.filter((e) => e.pick).length - docs.filter((d) => d.pick).length} of ${all.length - docs.length} scenes have footage${sets.length ? ` (${sets.length} of them photo sets)` : ""}: ${count((p) => p.kind === "aerial")} aerial zooms, ${count((p) => p.kind === "change")} before-and-afters, ${count((p) => p.kind === "video" && p.source === "Wikimedia Commons")} Wikimedia Commons videos, ${count((p) => p.source === "Internet Archive")} Internet Archive films, ${count((p) => p.source === "Coverr")} Coverr videos, ${count((p) => p.kind === "video" && p.source === "Pixabay")} Pixabay videos, ${count((p) => p.kind === "photo" && p.source === "Wikimedia Commons")} Wikimedia Commons photos, ${count((p) => p.source === "Pixabay" && p.kind === "photo")} Pixabay photos${count((p) => p.kind === "website") ? `, ${count((p) => p.kind === "website")} web pages` : ""}.
 ${docs.length ? `  Document scenes showing the real page: ${docs.filter((d) => d.pick).length} of ${docs.length} (the rest keep the paper card)\n` : ""}${
     logos.length ? `  Logos in flow diagrams: ${logos.filter((l) => l.file).length} of ${logos.length} named parties${logos.some((l) => !l.file) ? ` (none for ${logos.filter((l) => !l.file).map((l) => `${l.brand}: ${l.reason}`).join("; ")})` : ""}\n` : ""
   }  Downloaded: ${downloads.length} files, ${(bytes / 1e6).toFixed(0)} MB, to media/${video.slug}/footage/${unused.length ? ` (removed ${unused.length} unused)` : ""}${

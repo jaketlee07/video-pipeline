@@ -55,8 +55,113 @@ function SatelliteMap({ map }) {
   );
 }
 
+// The colour of each result on a tally map.
+const RESULT = { against: colors.danger, for: colors.accent2, pending: colors.muted };
+
+// A dot for every place in a set (every local vote on one question), lighting up
+// west to east as the narrator gives the total (`countAt`, in frames), counted at
+// the top left. At `oneAt` the odd one out (the only "for") grows, rings and is
+// named, and the rest dim. `replay`: everything is there from the start, and at
+// `restAt` the others pulse instead ("what was everyone else voting on?").
+// `zoomOut` frames before the end, the camera closes in on the odd one out,
+// leading into the next shot of it.
+function TallyMap({ map }) {
+  const frame = useCurrentFrame();
+  const { fps, durationInFrames } = useVideoConfig();
+  const clamp = { extrapolateLeft: "clamp", extrapolateRight: "clamp" };
+  const odd = map.dots.find((d) => d.result === "for");
+  const order = [...map.dots].sort((a, b) => a.x - b.x);
+  const countAt = map.replay ? 0 : (map.countAt ?? 8);
+  const spread = map.replay ? 0 : Math.min(2.2 * fps, Math.max(fps, (map.oneAt ?? durationInFrames * 0.6) - countAt - 8));
+  const shownAt = (d) => countAt + (order.indexOf(d) / Math.max(1, order.length - 1)) * spread;
+  const oneAt = map.oneAt ?? (map.replay ? 0 : countAt + spread + 10);
+  const one = map.replay ? 1 : interpolate(frame, [oneAt, oneAt + 12], [0, 1], clamp);
+  const restAt = map.restAt ?? null;
+
+  // The whole country, drifting in a little; at the end, down toward the odd one out.
+  const from = fit(US_BOX);
+  const z = map.zoomOut ? interpolate(frame, [durationInFrames - map.zoomOut, durationInFrames], [0, 1], { ...clamp, easing: Easing.in(Easing.cubic) }) : 0;
+  const drift = interpolate(frame, [0, durationInFrames], [1, 1.06], clamp);
+  const base = from.scale * drift;
+  const scale = base * (1 + z * 5);
+  // The odd one moves from where it sits on the whole map to the middle of the frame.
+  const start = odd ? [VIEW_W / 2 + (odd.x - from.cx) * base, VIEW_H / 2 + (odd.y - from.cy) * base] : null;
+  const tx = odd && z > 0 ? start[0] + (VIEW_W / 2 - start[0]) * z - odd.x * scale : VIEW_W / 2 - from.cx * scale;
+  const ty = odd && z > 0 ? start[1] + (VIEW_H / 2 - start[1]) * z - odd.y * scale : VIEW_H / 2 - from.cy * scale;
+  const screen = (d) => [tx + d.x * scale, ty + d.y * scale];
+  const thin = { fill: "none", vectorEffect: "non-scaling-stroke" };
+
+  const shown = map.dots.filter((d) => frame >= shownAt(d)).length;
+  // The total as the narration rounds it ("more than 40" shows as 40+), when it does.
+  const countTo = map.countAs ? Number.parseInt(map.countAs, 10) || map.total : map.total;
+  const counted = map.countAs && shown >= map.dots.length ? map.countAs : Math.round(interpolate(shown, [0, map.dots.length], [0, countTo], clamp));
+  const against = map.counts.against ?? 0;
+
+  return (
+    <AbsoluteFill style={{ backgroundColor: colors.background }}>
+      <svg width={1920} height={1080}>
+        <g transform={`translate(${tx} ${ty}) scale(${scale})`}>
+          <path d={NATION} fill={colors.land} />
+          <path d={STATE_LINES} stroke="#5A6B8F" strokeWidth={2} {...thin} />
+          <path d={NATION} stroke="#6B7DA3" strokeWidth={2.5} {...thin} />
+        </g>
+        {order.map((d, i) => {
+          const s = spring({ frame: frame - shownAt(d), fps, config: { damping: 12, mass: 0.5 } });
+          if (s <= 0.01) return null;
+          const [x, y] = screen(d);
+          const isOdd = d === odd;
+          const pulse = restAt != null && !isOdd ? 1 + 0.35 * Math.max(0, Math.sin(((frame - restAt - i * 1.5) / fps) * Math.PI * 2)) * interpolate(frame, [restAt, restAt + 6], [0, 1], clamp) : 1;
+          // Until the reveal, the odd one out looks like the rest.
+          const fill = isOdd ? (one > 0.5 ? RESULT.for : RESULT.against) : RESULT[d.result] ?? colors.muted;
+          const r = (isOdd ? 11 + 9 * one : 11) * s * pulse;
+          const dim = isOdd ? 1 : 1 - 0.45 * one * (restAt != null && frame >= restAt ? 0 : 1);
+          return (
+            <g key={i} opacity={dim}>
+              <circle cx={x} cy={y} r={r * 2.1} fill={fill} opacity={0.22} />
+              <circle cx={x} cy={y} r={r} fill={fill} stroke={colors.background} strokeWidth={3} />
+            </g>
+          );
+        })}
+        {odd && one > 0 && (() => {
+          const [x, y] = screen(odd);
+          const ring = interpolate((frame - oneAt) % 30, [0, 30], [0, 1], clamp);
+          return (
+            <g opacity={1 - z}>
+              <circle cx={x} cy={y} r={20 + 50 * ring} fill="none" stroke={RESULT.for} strokeWidth={4} opacity={(1 - ring) * one} />
+              <text x={x + 38} y={y + 16} fontFamily={fonts.display} fontWeight={800} fontSize={58} letterSpacing={1} fill={colors.text} stroke={colors.background} strokeWidth={9} paintOrder="stroke" opacity={one} style={{ textTransform: "uppercase" }}>
+                {`${odd.label}, ${STATE_ABBR[odd.state] ?? odd.state}`}
+              </text>
+            </g>
+          );
+        })()}
+      </svg>
+      {/* The count, top left. */}
+      <div style={{ position: "absolute", left: 70, top: 56, opacity: interpolate(frame, [countAt, countAt + 6], [0, 1], clamp) * (1 - z) }}>
+        <div style={{ fontFamily: fonts.display, fontWeight: 800, fontSize: 96, lineHeight: 1, color: colors.text }}>
+          {counted}
+          <span style={{ fontSize: 44, marginLeft: 16, letterSpacing: 2, color: colors.muted, textTransform: "uppercase" }}>{map.title ?? "local votes"}</span>
+        </div>
+        <div style={{ marginTop: 14, display: "flex", gap: 30, fontFamily: fonts.display, fontWeight: 800, fontSize: 52, opacity: one }}>
+          {map.countAs ? (
+            <span style={{ color: RESULT.for }}>ONLY {map.counts.for ?? 0} YES</span>
+          ) : (
+            <>
+              <span style={{ color: RESULT.against }}>{against} NO</span>
+              <span style={{ color: RESULT.for }}>{map.counts.for ?? 0} YES</span>
+              {map.counts.pending > 0 && <span style={{ color: RESULT.pending }}>{map.counts.pending} TOO CLOSE</span>}
+            </>
+          )}
+        </div>
+      </div>
+    </AbsoluteFill>
+  );
+}
+
+const STATE_ABBR = { Alabama: "Ala.", Arizona: "Ariz.", Arkansas: "Ark.", California: "Calif.", Colorado: "Colo.", Connecticut: "Conn.", Delaware: "Del.", Florida: "Fla.", Georgia: "Ga.", Illinois: "Ill.", Indiana: "Ind.", Kansas: "Kan.", Kentucky: "Ky.", Louisiana: "La.", Maryland: "Md.", Massachusetts: "Mass.", Michigan: "Mich.", Minnesota: "Minn.", Mississippi: "Miss.", Missouri: "Mo.", Montana: "Mont.", Nebraska: "Neb.", Nevada: "Nev.", "New Hampshire": "N.H.", "New Jersey": "N.J.", "New Mexico": "N.M.", "New York": "N.Y.", "North Carolina": "N.C.", "North Dakota": "N.D.", Oklahoma: "Okla.", Oregon: "Ore.", Pennsylvania: "Pa.", "Rhode Island": "R.I.", "South Carolina": "S.C.", "South Dakota": "S.D.", Tennessee: "Tenn.", Vermont: "Vt.", Virginia: "Va.", Washington: "Wash.", "West Virginia": "W.Va.", Wisconsin: "Wis.", Wyoming: "Wyo." };
+
 // Starts on the whole country and zooms to the places, which then get pins and labels.
 export function MapScene({ map }) {
+  if (map.style === "tally") return <TallyMap map={map} />;
   if (map.sat) return <SatelliteMap map={map} />;
   const frame = useCurrentFrame();
   const { fps } = useVideoConfig();
@@ -80,6 +185,28 @@ export function MapScene({ map }) {
   // One or two pinned places also get circled by hand once the pins land.
   const circled = map.style === "pins" && map.points.length <= 2 ? interpolate(frame, [settled + 22, settled + 42], [0, 1], { extrapolateLeft: "clamp", extrapolateRight: "clamp" }) : 0;
   const thin = { fill: "none", vectorEffect: "non-scaling-stroke" };
+  // Region labels placed where the camera settles, so small neighbouring states
+  // (Delaware beside Maryland) never print on top of each other: one that would
+  // overlap a label already placed moves up or down a little, then gets smaller,
+  // and is left out only if it still can't fit.
+  const settledAt = (pt) => [VIEW_W / 2 + (pt.x - to.cx) * to.scale, VIEW_H / 2 + (pt.y - to.cy) * to.scale];
+  const labelSpots = [];
+  for (const l of [...map.labels].sort((a, b) => b.label.length - a.label.length)) {
+    const [x, y] = settledAt(l);
+    let spot = null;
+    for (const size of [64, 46]) {
+      const [w, h] = [l.label.length * size * 0.46, size * 0.9];
+      for (const dy of [0, -52, 52, -96, 96]) {
+        const box = [x - w / 2 - 8, y + dy - h, x + w / 2 + 8, y + dy + h * 0.2];
+        if (labelSpots.every(({ box: b }) => box[2] < b[0] || box[0] > b[2] || box[3] < b[1] || box[1] > b[3])) {
+          spot = { label: l, dy, size, box };
+          break;
+        }
+      }
+      if (spot) break;
+    }
+    if (spot) labelSpots.push(spot);
+  }
 
   return (
     <AbsoluteFill style={{ backgroundColor: colors.background }}>
@@ -155,17 +282,17 @@ export function MapScene({ map }) {
             </g>
           );
         })}
-        {map.labels.map((l, i) => {
+        {labelSpots.map(({ label: l, dy, size }, i) => {
           const [x, y] = screen(l);
           return (
             <text
               key={i}
               x={x}
-              y={y}
+              y={y + dy}
               textAnchor="middle"
               fontFamily={fonts.display}
               fontWeight={800}
-              fontSize={64}
+              fontSize={size}
               fill={colors.text}
               stroke={colors.background}
               strokeWidth={10}

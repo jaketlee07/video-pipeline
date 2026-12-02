@@ -50,7 +50,7 @@ export const kitReady = () => Object.keys(KIT).every((name) => existsSync(join(S
  * `frames`, `cut`, `beats`, `line`, `flow`, `chart` and so on), as
  * [{ sound, from, frames, volume }] in frames.
  */
-export function sfxEvents(scenes, fps) {
+export function sfxEvents(scenes, fps, clips = []) {
   const events = [];
   const add = (name, frame, volume = VOLUME[name]) => {
     if (frame == null || !Number.isFinite(frame)) return;
@@ -87,9 +87,11 @@ export function sfxEvents(scenes, fps) {
     if (s.kind === "chart") {
       const points = s.chart.points;
       if (s.chart.kind === "bar") {
-        const growFrom = (i) => (points[i].at == null ? 8 + i * 8 : Math.max(8, Math.round((points[i].at - 0.25) * fps)));
-        const growFor = (i) => (points[i].at == null ? 40 : 24);
-        points.forEach((p, i) => p.at != null && add("pop", at(growFrom(i)), VOLUME.pop * 0.7));
+        // All the bars draw at the start; each lights up as its number is said.
+        const growFrom = (i) => 6 + i * 5;
+        const growFor = () => 22;
+        add("swish", at(6), VOLUME.swish * 0.8);
+        points.forEach((p, i) => p.at != null && add("pop", at(Math.max(growFrom(i) + growFor(i), Math.round((p.at - 0.15) * fps))), VOLUME.pop * 0.7));
         const c = s.chart.circled;
         add("pen", at(Math.max(growFrom(c) + growFor(c), s.chart.circleAt == null ? 0 : Math.round(s.chart.circleAt * fps))));
       } else {
@@ -102,11 +104,39 @@ export function sfxEvents(scenes, fps) {
       const step = Math.min(1.2 * fps, s.frames / (s.panels.length + 1));
       s.panels.forEach((p, i) => add("pop", at(p.at == null ? Math.round(8 + i * step) : Math.max(0, Math.round((p.at - 0.3) * fps)))));
     }
+    // A tally map's dots lighting up, then the odd one out (MapScene.jsx).
+    if (s.kind === "map" && s.map.style === "tally") {
+      if (!s.map.replay) add("tick", at(s.map.countAt ?? 8));
+      if (s.map.oneAt != null && !s.map.replay) add("pop", at(s.map.oneAt));
+      if (s.map.restAt != null) add("pop", at(s.map.restAt), VOLUME.pop * 0.7);
+    }
+    // A lines map's boundaries drawing, then each pin's note ("$0") as it's said.
+    if (s.kind === "map" && s.map.style === "lines") {
+      add("swish", at(Math.round(0.12 * s.frames)));
+      for (const pin of s.map.sat.pins) if (pin.note) add("pop", at(pin.noteAt ?? Math.round(0.35 * s.frames) + 18));
+    }
+    // Photos edited together (Photos.jsx): a print landing or a panel wiping in
+    // gets a paper swish, a cut to the next full-screen photo a whoosh.
+    if (s.kind === "photos") {
+      for (const [i, shot] of s.photos.shots.entries()) {
+        if (i === 0 && s.photos.layout !== "prints" && s.photos.layout !== "person") continue;
+        add(s.photos.layout === "sequence" ? "whoosh" : "swish", at(Math.max(0, shot.at - 2)), s.photos.layout === "sequence" ? VOLUME.whoosh * 0.8 : VOLUME.swish);
+      }
+    }
     // A quote highlighted on a document card (Document.jsx).
     if (s.kind === "document" && s.document?.highlight) add("pen", at(0.9 * fps));
   }
+  // A clip from a meeting recording (Clip.jsx) cuts in and out with a whoosh.
+  for (const c of clips) {
+    add("whoosh", c.from - 3);
+    add("whoosh", c.from + c.frames - 3, VOLUME.whoosh * 0.7);
+  }
   // In order, nothing on top of anything else, versions taken in turn.
   events.sort((a, b) => a.from - b.from);
+  // One whoosh per edge: a clip ending right where the next scene cuts in gets one, not two.
+  for (let i = events.length - 1; i > 0; i--) {
+    if (events[i].name === "whoosh" && events.slice(0, i).some((e) => e.name === "whoosh" && events[i].from - e.from < 0.7 * fps)) events.splice(i, 1);
+  }
   const out = [];
   const turn = {};
   for (const e of events) {

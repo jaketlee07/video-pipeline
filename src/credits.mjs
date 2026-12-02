@@ -65,7 +65,7 @@ export async function creditsFor({ dir, plan, footage, sceneIds = null, extraPic
   }
   const scenes = footage.scenes.filter((e) => shown(e.id));
   const credited = new Map();
-  for (const p of [...scenes.map((e) => e.pick).filter(Boolean), ...extraPicks]) {
+  for (const p of [...scenes.map((e) => e.pick).filter(Boolean), ...extraPicks].flatMap((p) => (p.kind === "set" ? p.shots : [p]))) {
     if (p.kind === "aerial" || !NEEDS_CREDIT(p.license) || credited.has(p.id)) continue;
     credited.set(p.id, await creditLine(p.kind === "video" ? "Video" : "Photo", p));
   }
@@ -82,6 +82,30 @@ export async function creditsFor({ dir, plan, footage, sceneIds = null, extraPic
     credited.set(logo.file, await creditLine(logo.kind === "seal" ? "Seal" : "Logo", logo));
   }
   const credits = [...credited.values()];
+  // Clips and stills from official meeting recordings, credited to whoever posted
+  // them, with the meetings' dates; and news photos shown inside their articles,
+  // credited to the outlet. Neither has a license line, but both are named.
+  const clipsPath = join(dir, "clips", "clips.json");
+  const meetings = new Map();
+  for (const c of existsSync(clipsPath) ? JSON.parse(readFileSync(clipsPath, "utf8")) : []) {
+    if (!c.source) continue;
+    const [body, date] = (c.where ?? "").split(" · ");
+    const list = meetings.get(c.source) ?? new Map();
+    if (!list.has(body)) list.set(body, new Set());
+    if (date) list.get(body).add(date);
+    meetings.set(c.source, list);
+  }
+  const picksShown = scenes.map((e) => e.pick).filter(Boolean).flatMap((p) => (p.kind === "set" ? p.shots : [p]));
+  for (const p of picksShown.filter((p) => p.local && !p.clipping && /^Video: /.test(p.credit ?? ""))) {
+    const source = p.credit.replace(/^Video: /, "");
+    if (!meetings.has(source)) meetings.set(source, new Map());
+  }
+  for (const [source, bodies] of meetings) {
+    const what = [...bodies].map(([body, dates]) => `${body}${dates.size ? `, ${[...dates].join("; ")}` : ""}`).join("; ");
+    credits.push(`Meeting video: ${source}${what ? ` (${what})` : ""}`);
+  }
+  const outlets = [...new Set(picksShown.filter((p) => p.clipping).map((p) => p.source))];
+  if (outlets.length) credits.push(`News photos shown in their articles: ${outlets.join(", ")}`);
   if (scenes.some((e) => e.pick?.kind === "aerial")) credits.push("Aerial imagery: USDA NAIP, via USGS The National Map (public domain)");
   if (scenes.some((e) => e.pick?.kind === "change")) credits.push("Before-and-after aerial photos: USDA NAIP, via Microsoft Planetary Computer (public domain)");
   // Flyovers carry Google Earth's attribution on screen; the description names it too.

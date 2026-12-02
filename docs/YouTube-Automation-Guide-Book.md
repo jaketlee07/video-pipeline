@@ -127,6 +127,7 @@ Code assembles the video; you only check the script and the final render. Two hu
 
 | # | Stage | Tool | Automated | You |
 | --- | --- | --- | --- | --- |
+| 0 | Channel review | `npm run performance`, youtube-reviewer agent | YouTube Analytics snapshot; retention drops tied to what was on screen; `src/prompts/lessons.md` rewritten | Ask for the channel review before each new video |
 | 1 | Topic pick | Notion/Airtable, Claude, Google Trends | 20 ideas a month, competitor scan | Mark the best one "Go" |
 | 2 | Research brief | Claude with web search | Data, studies, case examples with sources | Fact-check key numbers |
 | 3 | Script | Claude + script template | First draft in your structure | **Checkpoint 1:** rewrite hook, add your takes, approve |
@@ -135,7 +136,7 @@ Code assembles the video; you only check the script and the final render. Two hu
 | 6 | Stock fetch | Script calling Pexels/Pixabay APIs | Top 3 clips per scene downloaded | None |
 | 7 | Aerials | Google Earth Studio | Reusable flyover templates | Set the location (a few minutes) |
 | 8 | Render | Remotion | Clips, charts, maps, captions and music placed on voice timing; long-form and vertical Shorts rendered from the same scene JSON | None |
-| 9 | Review | You | None | **Checkpoint 2:** watch once, swap bad clips in the scene JSON, re-render |
+| 9 | Review | `npm run review`, youtube-reviewer agent, you | Stills, contact sheets and measurements; an expert review with pass/fail checks and fixes | **Checkpoint 2:** read the review, watch once, swap bad clips in the scene JSON, re-render |
 | 10 | Thumbnail and title | Canva, Claude | 10 title options, thumbnail template | Choose |
 | 11 | Publish | YouTube Studio scheduler | Description template with sources | Upload, schedule, final check |
 
@@ -148,6 +149,62 @@ Code assembles the video; you only check the script and the final render. Two hu
 5. After checkpoint 2, you upload and schedule.
 
 **One-time build (1 to 2 weekends):** Remotion scene components (stock clip with Ken Burns motion, bar and line charts, map zoom, big number, title card, captions, intro/outro), a vertical Shorts template, the Pexels fetch script, and the n8n flow.
+
+### Channel review (stage 0, before each new video)
+
+Run `npm run performance`. It saves a snapshot of the channel in `media/channel/performance/<date>/`: for every upload, views, impressions and click-through rate, average view, subscribers, traffic sources and the retention curve, lined up against the video's own narration and scenes, so each big drop shows what was said and on screen at that moment. It needs a one-time Google sign-in (`npm run youtube:auth`); without it, only public views, likes and comments are read. Then ask Claude Code for the **youtube-reviewer** agent's channel review. It compares the videos, ties retention drops to their causes, and rewrites `src/prompts/lessons.md`: a short list of lessons, each with its evidence and date, marked as a hypothesis while the evidence is thin, with the old version kept in `src/prompts/earlier/`. `npm run draft` adds those lessons to the brief and script prompts, and won't start a new video without a review from the last 7 days that covers every published video (`--skip-review` overrides it). Exact numbers stay in `media/`, out of git, since the repo is public.
+
+### Video review (after render, before checkpoint 2)
+
+Run `npm run review`. It makes stills, contact sheets and measurements of the finished video in `media/<video>/review/` (no Claude calls, about 20 seconds). Then ask Claude Code for the **youtube-reviewer** agent. It's a separate agent, defined in `.claude/agents/youtube-reviewer.md`, that acts as a YouTube strategist and editor for faceless case-study explainers. It looks at the frames, reads the script and measurements, compares the video with the channel's earlier ones and with competitors (The Invisible Map, Modern MBA, Wendover, Micro and others), and writes `review/review.md`:
+- a verdict;
+- the first 60 seconds moment by moment;
+- where attention sags;
+- visuals and audio;
+- competitors and channel-level factors;
+- fixes split into before-upload and pipeline changes;
+- a table of hard checks, each pass or fail with evidence: the first frame is a real place or map; the stake comes by 0:15; no repeated facts in the hook; flat screens are 30% or less; something changes every 3 s or so throughout; the main place is on screen 70% of the time; no wrong-place stock; no glitches; the comment question is at the end; it's readable at phone width; the narration check is cleared.
+
+It can't hear audio, so it lists the clips to listen to. It only writes inside `review/`.
+
+### Maps that carry the story
+
+Two map scenes are planned from the brief rather than from a place name (`src/prompts/map-details.md`):
+- **Tally map:** a US map with a dot for every place in a set the narration counts (every local vote on the same question), coloured by how it went, lighting up as the total is said, with the odd one out singled out and named. It can come back later with the others pulsing, and close in on the odd one out to lead into its aerial.
+- **Lines map:** the boundaries that decide who collects a site's taxes or who gets a vote (school districts, city limits), from the Census Bureau's TIGERweb (public domain, `src/tiger.mjs`), over a tilted satellite view, with the site and a nearby school or town pinned and what each gets ("$0") coming in as it's said.
+
+The brief lists every counted place and where the site sits, so these can be drawn. Aerial zooms over the sea fill the gaps in the imagery with the photo's own water colour, and city limits that run out over water are drawn only along the land.
+
+### Real people, photos edited together, and real voices
+
+A scene of real imagery can be several photos edited together instead of one held picture (`npm run photos`, which `npm run scenes` runs for every new plan; `remotion/scenes/Photos.jsx`):
+- **Person:** a named person's photo lands as a print, with their name and role. Only someone the narration names, and only a photo that's plainly them: several people can share a name, so a Commons portrait has to say who this one is (the Fargo one, not the Florida one).
+- **Pair:** two things side by side, the second wiping in as it's named.
+- **Prints:** two or three photos landing like prints on a table as the narration names each.
+- **Sequence:** two to four full-screen photos cutting on the narration's beats.
+
+The photos come from Wikimedia Commons and from the video's own library (`npm run library`, from `photos/sources.json`):
+- free-licensed photos (Commons, public-domain government portraits, press-kit headshots);
+- clippings of news articles, with the photo inside the outlet's page and the outlet credited on screen. A paywall pop-up is never got around: that clipping is dropped.
+- stills from official meeting recordings.
+
+A caption only shows when the photo's own title supports it, so a stand-in is never labelled as the real place.
+
+Real voices come from official meeting recordings (`npm run clips`):
+- **Where they come from:** the city's or county's own download, or the town's YouTube channel when that's the only copy. If YouTube asks to confirm you're not a bot, stop rather than get around it.
+- **Finding clips:** Whisper transcribes each recording on this Mac, and Claude suggests two to four clips that fit the script. A person checks them by ear.
+- **In the render:**
+  - The narration pauses for each clip, or skips its own reading of a quote the clip replaces.
+  - Everything after a clip moves later, and the music ducks under it.
+  - The clip shows where and when it was recorded, who's speaking (residents by role only) and captions.
+  - `render/timing.json` holds the timing as rendered, for review, packaging and Shorts.
+- **Clean edges:** a clip ends in the quiet between words, found in its sound; a dropout inside it can be skipped, and a roll call can carry hand-checked captions.
+- **Cutting a sentence after voicing:** list it in `edits.json` (`cuts`). The render splices it out of the voiced narration and moves everything after it, so a claim that turns out wrong or unconfirmed can go without paying to voice the paragraph again. The script on Notion keeps the text, with a note saying it was cut. Cut the sentences that only set the claim up too.
+- **Hand fixes in `scenes.json`:**
+  - An aerial whose site isn't on OpenStreetMap yet (a campus still being built) takes `site: { label, lat, lon }`. The zoom then ends on those coordinates and circles them. Run `npm run footage -- <video> --redo=<id>`.
+  - A chart bar whose number the narration rounds ("4.4 million" for 4.36) takes `cue`, words copied from the narration, so it lights when they're said.
+- **Hand fixes to tags (`beats.json`):** edit its `raw` list (`shot`, `kind`, `text`, `note`, `cue`), never `beats`. Every render rebuilds `beats` from `raw`, checking and timing each tag against the narration. Claude plans `raw` again whenever the shots or the narration change, so make tag fixes after the scene and narration fixes. Photo sets take tags too (numbers, or a word on its cue like "NDA"), not labels, since each print is already named.
+- **In the render:** a scene that ends with a clip cuts to the next one on the clip's last frame, so the picture behind the clip never flashes back. Side-by-side panels nobody names land together. A page's source tag sits in the bottom corner, and a push in on a page keeps the starts of the lines on screen.
 
 **Never automate:** topic choice, fact-checking, the final script, the final review, or generate-and-publish without a human watching.
 

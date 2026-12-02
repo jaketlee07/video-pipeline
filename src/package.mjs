@@ -288,7 +288,8 @@ async function main() {
     return readFileSync(join(dir, name), "utf8");
   };
   const plan = JSON.parse(read("scenes.json"));
-  const timing = JSON.parse(read("timing.json"));
+  // As rendered: clips from meeting recordings move what follows them later.
+  const timing = JSON.parse(read(existsSync(join(dir, "render", "timing.json")) ? "render/timing.json" : "timing.json"));
   const footage = JSON.parse(read("footage.json"));
   const brief = read("brief.md");
   const out = join(dir, "package");

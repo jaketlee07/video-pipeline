@@ -90,8 +90,15 @@ const isYear = (text, value) => Number.isInteger(value) && value >= 1900 && valu
 
 // What's in a shot, for the prompt, and whether a label may name it.
 function describe(scene, pick) {
+  // Real photos as prints, each already named by its own caption: tags only.
+  if (scene.kind === "photos") return { what: `${scene.photos.shots.length > 1 ? `${scene.photos.shots.length} real photos` : "a real photo"} as prints, each already named on screen (${scene.photos.shots.map((x) => x.person ?? x.label ?? x.title ?? "").filter(Boolean).join("; ")}); numbers only`, labelable: false, tagsOnly: true };
   if (scene.kind === "document") return { what: `a news article or record shown on screen: "${scene.document.heading}" (${scene.document.source}); numbers only`, labelable: false, tagsOnly: true };
   if (scene.kind === "website") return { what: `a web page in a browser window: ${scene.website.url}; numbers only`, labelable: false, tagsOnly: true };
+  if (scene.kind === "map") {
+    const sat = scene.map.sat;
+    const names = [...(sat?.pins ?? []).map((p) => `${p.label}${p.note ? ` (marked "${p.note}")` : ""}`), ...(sat?.areas ?? []).map((a) => a.label)];
+    return { what: `a satellite map of the real place${names.length ? `, showing ${names.join(", ")}` : ""}; numbers only, and none the map already shows`, labelable: false, tagsOnly: true };
+  }
   const m = scene.media;
   // A shot held on from the scene before was labeled there already.
   if (scene.held) return { what: `the previous shot, held on (${pick?.source === "Pixabay" || !pick ? "stock footage" : `"${(pick.title ?? "").replace(/^File:/, "")}"`})`, labelable: false };
@@ -115,7 +122,8 @@ export async function planBeats({ video, dir, plan, timing, scenes, pickOf, forc
   const planned = new Map(plan.scenes.map((s) => [s.id, s]));
   const hook = plan.sentences[0]?.part;
   const shots = scenes
-    .filter((s) => ["footage", "document", "website"].includes(s.kind))
+    // Maps of real places too (a tally map has its own count).
+    .filter((s) => ["footage", "document", "website", "photos"].includes(s.kind) || (s.kind === "map" && s.map.sat))
     .map((s) => {
       const { start, end } = times.get(s.id);
       const p = planned.get(s.id);

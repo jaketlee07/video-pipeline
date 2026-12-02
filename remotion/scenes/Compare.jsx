@@ -7,17 +7,19 @@ const GAP = 10;
 
 // Two or three places side by side, each in the shot the video last showed of
 // it, darkened, with its name and a short label. Each comes in as the narrator
-// names it (`at`, in seconds), or one after another when it isn't named.
+// names it (`at`, in seconds); when none is named, they all land together.
 export function Compare({ panels, seed }) {
   const frame = useCurrentFrame();
   const { fps, width, height, durationInFrames } = useVideoConfig();
   const n = panels.length;
   const w = (width - GAP * (n - 1)) / n;
   const step = Math.min(1.2 * fps, durationInFrames / (n + 1));
+  const named = panels.some((p) => p.at != null);
   return (
     <Backdrop>
       {panels.map((p, i) => {
-        const start = p.at == null ? Math.round(8 + i * step) : Math.max(0, Math.round((p.at - 0.3) * fps));
+        // None named: all land together, a beat apart, so the screen never opens empty.
+        const start = p.at != null ? Math.max(0, Math.round((p.at - 0.3) * fps)) : named ? Math.round(8 + i * step) : i * 4;
         const enter = spring({ frame: frame - start, fps, config: { damping: 200 } });
         return (
           <div
@@ -36,7 +38,7 @@ export function Compare({ panels, seed }) {
             {/* The shot at full size, cropped to the middle of the panel. */}
             {p.media && (
               <div style={{ position: "absolute", width, height, left: (w - width) / 2, top: 0 }}>
-                <Footage media={p.media} seed={seed + i} dim />
+                <Footage media={p.media} seed={seed + i} dim="light" />
               </div>
             )}
             <AbsoluteFill style={{ background: `linear-gradient(transparent 35%, ${colors.background}F0 100%)` }} />

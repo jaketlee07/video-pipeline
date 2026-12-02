@@ -68,18 +68,20 @@ function Frame({ chart, children }) {
   );
 }
 
-// Horizontal bars, which leave room for long labels. The rows are laid out from
-// the start; each bar grows as the narrator says its number (`at`, seconds into
-// the scene, from src/render.mjs), or, if it isn't said, one after another at the
-// start.
+// Horizontal bars, which leave room for long labels. Every bar draws in the
+// first second, with its value, so the chart never sits empty; each one is muted
+// until the narrator says its number (`at`, seconds into the scene, from
+// src/render.mjs), when it lights up with a small pulse. A bar whose number isn't
+// said is lit from the start.
 function BarChart({ chart }) {
   const frame = useCurrentFrame();
   const { fps } = useVideoConfig();
   const max = Math.max(...chart.points.map((p) => p.value));
   const row = Math.min(170, (BOTTOM - TOP) / chart.points.length);
   const enter = spring({ frame, fps, config: { damping: 200 } });
-  const growFrom = (i) => (chart.points[i].at == null ? 8 + i * 8 : Math.max(8, Math.round((chart.points[i].at - 0.25) * fps)));
-  const growFor = (i) => (chart.points[i].at == null ? 40 : 24);
+  const growFrom = (i) => 6 + i * 5;
+  const growFor = () => 22;
+  const saidAt = (i) => (chart.points[i].at == null ? null : Math.max(growFrom(i) + growFor(i), Math.round((chart.points[i].at - 0.15) * fps)));
   // The value the narration lands on (`circled`, from src/render.mjs; otherwise
   // the biggest) gets circled by hand when it's said, once its bar has grown. The
   // circle is centred on the number itself and the number set a little further
@@ -93,15 +95,20 @@ function BarChart({ chart }) {
       {chart.points.map((point, i) => {
         const grow = spring({ frame: frame - growFrom(i), fps, config: { damping: 200 }, durationInFrames: growFor(i) });
         // Zero gets no bar at all, just its value.
-        const width = point.value === 0 ? 0 : Math.max(10, ((WIDTH - 380) * point.value) / max) * grow;
+        const full = point.value === 0 ? 0 : Math.max(10, ((WIDTH - 380) * point.value) / max);
+        const width = full * grow;
         const top = TOP + i * row;
         const highlight = i === circledIndex;
+        const height = Math.min(64, row * 0.4);
+        const said = saidAt(i);
+        const lit = said == null ? 1 : interpolate(frame, [said, said + 8], [0, 1], clamp);
+        const pulse = said == null ? 0 : interpolate(frame, [said, said + 5, said + 16], [0, 1, 0], clamp);
         return (
           <div key={i} style={{ position: "absolute", left: LEFT, top, width: WIDTH }}>
             <div style={{ fontFamily: fonts.body, fontWeight: 600, fontSize: 32, color: colors.text, marginBottom: 12, opacity: enter }}>{point.label}</div>
-            <div style={{ display: "flex", alignItems: "center", gap: width ? 20 : 0 }}>
-              <div style={{ width, height: Math.min(64, row * 0.4), borderRadius: 6, background: highlight ? colors.accent : colors.accent2 }} />
-              <div style={{ position: "relative", marginLeft: highlight ? CIRCLE_PAD : 0, fontFamily: fonts.display, fontWeight: 800, fontSize: 56, whiteSpace: "nowrap", color: highlight ? colors.accent : colors.text, opacity: grow }}>
+            <div style={{ position: "relative", display: "flex", alignItems: "center", gap: width ? 20 : 0 }}>
+              <div style={{ position: "relative", width, height, borderRadius: 6, background: highlight && lit > 0.5 ? colors.accent : colors.accent2, opacity: 0.42 + 0.58 * lit, transform: `scaleY(${1 + 0.22 * pulse})`, transformOrigin: "left center" }} />
+              <div style={{ position: "relative", marginLeft: highlight ? CIRCLE_PAD : 0, fontFamily: fonts.display, fontWeight: 800, fontSize: 56, whiteSpace: "nowrap", color: highlight && lit > 0.5 ? colors.accent : colors.text, opacity: grow * (0.5 + 0.5 * lit), transform: `scale(${1 + 0.12 * pulse})`, transformOrigin: "left center" }}>
                 {shown(point, grow)}
                 {i === circledIndex && (
                   <svg width={labelW + 4 * CIRCLE_PAD} height={160} style={{ position: "absolute", left: "50%", top: "50%", transform: "translate(-50%, -50%)", overflow: "visible", pointerEvents: "none" }}>

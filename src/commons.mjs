@@ -74,6 +74,47 @@ export async function searchCommons(query) {
   return cache.save(photos);
 }
 
+// Photos of a named person: any shape, at least 400 pixels tall, under a free
+// license, whose title names them (by surname at least), most relevant first.
+// Portraits are usually taller than wide and smaller than a landscape photo,
+// which the search above leaves out.
+export async function searchCommonsPeople(name) {
+  const cache = cached(CACHE_DIR, "people", name);
+  if (cache.results) return cache.results;
+  const surname = name.trim().split(/\s+/).at(-1).toLowerCase();
+  const data = await api({
+    generator: "search",
+    gsrnamespace: "6",
+    gsrlimit: "20",
+    gsrsearch: `"${name}" filetype:bitmap`,
+    prop: "imageinfo",
+    iiprop: "url|size|mime|extmetadata",
+    iiurlwidth: "640",
+    iiextmetadatafilter: "LicenseShortName|License|Artist",
+  });
+  const photos = (data.query?.pages ?? [])
+    .sort((a, b) => a.index - b.index)
+    .flatMap((page) => {
+      const info = page.imageinfo?.[0];
+      const meta = info?.extmetadata ?? {};
+      if (!info || info.height < 400 || !/jpeg|png/.test(info.mime) || !FREE_LICENSE.test(meta.License?.value ?? "")) return [];
+      if (!page.title.toLowerCase().includes(surname)) return [];
+      return [
+        {
+          title: page.title.replace(/^File:/, ""),
+          pageid: page.pageid,
+          pageURL: info.descriptionurl,
+          author: plainText(meta.Artist?.value) || "unknown",
+          license: meta.LicenseShortName?.value,
+          width: info.width,
+          height: info.height,
+          thumbnail: info.thumburl,
+        },
+      ];
+    });
+  return cache.save(photos);
+}
+
 // Landscape videos at least 480 pixels wide and 4 seconds to 20 minutes long
 // matching `query`, most relevant first, with the encodings Commons serves.
 export async function searchCommonsVideos(query) {

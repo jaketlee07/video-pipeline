@@ -23,10 +23,10 @@
 // shows the site from above the year before and the year after instead, wiping
 // from one to the other (src/naip.mjs); if the site isn't on the map or wasn't
 // photographed in those years, it gets the zoom.
-import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import sharp from "sharp";
 import { betaZodOutputFormat } from "@anthropic-ai/sdk/helpers/beta/zod";
 import { z } from "zod";
 import { ask, prompt } from "./claude.mjs";
@@ -47,10 +47,8 @@ const START_VIEW = [15000, 50000];
 // A site further than this from its town is a different place with the same name.
 const NEAR_KM = 25;
 const EARTH_RADIUS = 6378137;
-// Where the imagery has no data (the sea and big lakes, mostly), deep water's
-// colour instead of white, with the edges feathered so the imagery's blocky
-// coastline tiles fade into it.
-const SEA = "0x1B3446";
+// Deep water's colour, for a sea too small to take its colour from (paintSea).
+const SEA_RGB = [27, 52, 70];
 // Other buildings of the same company this close to the site are outlined too.
 const NEIGHBOURS_KM = 3;
 
@@ -110,6 +108,8 @@ export async function fetchLevels(dir, sceneId, camera) {
   const tag = createHash("sha256").update(JSON.stringify({ center: camera.center, startMpp: camera.startMpp, endMpp: camera.endMpp, box: camera.box ?? null, move: camera.move })).digest("hex").slice(0, 8);
   const [widest, closest] = [Math.max(camera.startMpp, camera.endMpp), Math.min(camera.startMpp, camera.endMpp)];
   const levels = [];
+  // The sea's colour for every level, taken from the widest one's own water.
+  let sea = null;
   for (let i = 0; ; i++) {
     const mpp = widest / 2 ** (i + 1);
     const file = `footage/${sceneId}-usgs-${tag}-${i}.jpg`;
@@ -128,16 +128,132 @@ export async function fetchLevels(dir, sceneId, camera) {
       const res = await fetch(`${EXPORT}?${params}`, { headers: { "User-Agent": USER_AGENT } });
       const type = res.headers.get("content-type") ?? "";
       if (!res.ok || !type.startsWith("image/")) throw new Error(`USGS imagery for scene ${sceneId}: HTTP ${res.status} ${type}`);
-      // Laid over the sea colour, so gaps in the imagery aren't white.
+      // The open sea has no imagery, and the tiles along the coast show the water
+      // in different shades, so all of it is painted one even colour (src below).
       const png = join(dir, `${file}.png`);
       writeFileSync(png, Buffer.from(await res.arrayBuffer()));
-      const feather = "[1:v]format=rgba,split[img][a];[a]alphaextract,erosion,erosion,gblur=sigma=10[m];[img][m]alphamerge[soft];[0:v][soft]overlay";
-      execFileSync("ffmpeg", ["-v", "error", "-y", "-f", "lavfi", "-i", `color=c=${SEA}:s=${IMAGE.join("x")}`, "-i", png, "-filter_complex", feather, "-frames:v", "1", "-q:v", "2", join(dir, file)]);
+      sea = await paintSea(png, join(dir, file), sea);
       rmSync(png);
     }
     levels.push({ file, mpp, width: IMAGE[0], height: IMAGE[1] });
     if (mpp <= closest) return levels;
   }
+}
+
+// Paints the sea one even colour and saves the picture as a JPEG. Where the
+// imagery has no data (the open sea) there's nothing to show, and the tiles along
+// the coast show the water in different shades, so it would look like a stack of
+// blue blocks. The sea is the gap plus every bluish pixel joined to it (the
+// coastal tiles), found by filling outward from the gap; lakes inland aren't
+// joined to it and stay as they are. In a closer view with no gap, the sea is
+// found from where it touches the frame's edge instead. The colour is the water's own average, taken
+// once from the widest picture (`sea`, as [r, g, b]) so every level matches.
+// Returns the colour, or `sea` unchanged when the picture has no gap.
+async function paintSea(png, out, sea) {
+  const { data, info } = await sharp(png).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+  const { width: w, height: h } = info;
+  const n = w * h;
+  const mask = new Uint8Array(n);
+  const queue = new Int32Array(n);
+  let [head, tail] = [0, 0];
+  for (let p = 0; p < n; p++) {
+    if (data[p * 4 + 3] < 128) {
+      mask[p] = 255;
+      queue[tail++] = p;
+    }
+  }
+  const bluish = (p) => data[p * 4 + 3] >= 128 && data[p * 4 + 2] > data[p * 4] + 8;
+  // A closer view of a coast (a wider one had a gap) may have no gap of its own,
+  // but its sea still reaches the edge of the frame: start from there.
+  if (!tail && sea) {
+    for (let x = 0; x < w; x++) for (const p of [x, (h - 1) * w + x]) if (!mask[p] && bluish(p)) (mask[p] = 255), (queue[tail++] = p);
+    for (let y = 0; y < h; y++) for (const p of [y * w, y * w + w - 1]) if (!mask[p] && bluish(p)) (mask[p] = 255), (queue[tail++] = p);
+  }
+  if (!tail) {
+    await sharp(png).flatten({ background: SEA_RGB }).jpeg({ quality: 90 }).toFile(out);
+    return sea;
+  }
+  while (head < tail) {
+    const p = queue[head++];
+    const x = p % w;
+    for (const q of [x > 0 ? p - 1 : -1, x < w - 1 ? p + 1 : -1, p - w, p + w]) {
+      if (q >= 0 && q < n && !mask[q] && bluish(q)) {
+        mask[q] = 255;
+        queue[tail++] = q;
+      }
+    }
+  }
+  if (!sea) {
+    const sum = [0, 0, 0];
+    let count = 0;
+    for (let p = 0; p < n; p += 5) {
+      if (!mask[p] || data[p * 4 + 3] < 128) continue;
+      for (let c = 0; c < 3; c++) sum[c] += data[p * 4 + c];
+      count++;
+    }
+    sea = count > 100 ? sum.map((v) => Math.round(v / count)) : SEA_RGB;
+  }
+  // A soft edge, so the coast blends into the painted sea.
+  // (sharp hands a one-channel picture back as three.)
+  const { data: soft, info: softInfo } = await sharp(Buffer.from(mask), { raw: { width: w, height: h, channels: 1 } }).blur(6).raw().toBuffer({ resolveWithObject: true });
+  const step = softInfo.channels;
+  const rgb = Buffer.alloc(n * 3);
+  for (let p = 0; p < n; p++) {
+    const a = data[p * 4 + 3] < 128 ? 1 : soft[p * step] / 255;
+    for (let c = 0; c < 3; c++) rgb[p * 3 + c] = Math.round(data[p * 4 + c] * (1 - a) + sea[c] * a);
+  }
+  await sharp(rgb, { raw: { width: w, height: h, channels: 3 } }).jpeg({ quality: 90 }).toFile(out);
+  return sea;
+}
+
+// A town's limits often run out to sea (or across a big lake), which drawn over
+// the water look like stray lines. Keeps only the stretches over land, judged from
+// the widest picture: water is dark, blue and even. Returns { lines, open }:
+// the rings unchanged with open false when none of it is over water, or open lines
+// along the land.
+export async function overLand(dir, level, rings) {
+  if (!rings?.length) return { lines: rings, open: false };
+  const S = 4;
+  const { data, info } = await sharp(join(dir, level.file)).resize(level.width / S, level.height / S, { fit: "fill" }).removeAlpha().raw().toBuffer({ resolveWithObject: true });
+  const { width, height } = info;
+  const lum = (x, y) => {
+    const i = (y * width + x) * 3;
+    return 0.3 * data[i] + 0.59 * data[i + 1] + 0.11 * data[i + 2];
+  };
+  const water = (px, py) => {
+    const [x, y] = [Math.round(px), Math.round(py)];
+    if (x < 1 || y < 1 || x >= width - 1 || y >= height - 1) return false;
+    const i = (y * width + x) * 3;
+    const [r, g, b] = [data[i], data[i + 1], data[i + 2]];
+    const around = [];
+    for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) around.push(lum(x + dx, y + dy));
+    const mean = around.reduce((a, v) => a + v, 0) / around.length;
+    const spread = Math.sqrt(around.reduce((a, v) => a + (v - mean) ** 2, 0) / around.length);
+    // Clearly blue, not just dark: dark green fields and shade are dark and even too.
+    return spread < 6 && mean < 90 && b > g + 5 && b > r + 10;
+  };
+  const toPixel = ([x, y]) => [width / 2 + x / (level.mpp * S), height / 2 - y / (level.mpp * S)];
+  // Points every 150 m along each ring, so a long edge across a bay is checked too.
+  const STEP = 150;
+  let wet = false;
+  const lines = [];
+  for (const ring of rings) {
+    let run = [];
+    for (let k = 0; k < ring.length; k++) {
+      const [a, b] = [ring[k], ring[(k + 1) % ring.length]];
+      const steps = Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / STEP));
+      for (let s = 0; s < (k === ring.length - 1 ? 1 : steps); s++) {
+        const p = [Math.round(a[0] + ((b[0] - a[0]) * s) / steps), Math.round(a[1] + ((b[1] - a[1]) * s) / steps)];
+        if (water(...toPixel(p))) {
+          wet = true;
+          if (run.length > 2) lines.push(run);
+          run = [];
+        } else run.push(p);
+      }
+    }
+    if (run.length > 2) lines.push(run);
+  }
+  return wet ? { lines, open: true } : { lines: rings, open: false };
 }
 
 // Rings of [lon, lat] as meters from the camera's center, in its Mercator units.
@@ -147,7 +263,9 @@ function relativeTo(center, rings) {
 
 // Returns scene ID → an aerial pick for footage.json, or null where the place
 // couldn't be found (that scene then looks for a photo instead).
-export async function prepareAerials(video, dir, scenes) {
+// `prior`: aerials already picked in earlier runs, as [{ id, key }] with key
+// "label|place", so a scene redone later still counts as a return visit.
+export async function prepareAerials(video, dir, scenes, prior = []) {
   const result = new Map();
   if (!scenes.length) return result;
   console.log(`Planning aerial zooms for ${scenes.length} scenes...`);
@@ -182,9 +300,15 @@ export async function prepareAerials(video, dir, scenes) {
       result.set(scene.id, null);
       continue;
     }
-    const spot = plan.site && (await geocode(plan.site.query));
+    // A site the map doesn't have yet (a campus still being built) can be pinned
+    // in scenes.json by its coordinates: `site: { label, lat, lon }`. It gets a
+    // circle about two blocks across.
+    const pinned = scene.site?.lat != null ? scene.site : null;
+    if (pinned) plan.site = { label: pinned.label, query: `${pinned.lat}, ${pinned.lon}` };
+    const d = 0.003;
+    const spot = pinned ? { lat: pinned.lat, lon: pinned.lon, box: [pinned.lat - d, pinned.lat + d, pinned.lon - d, pinned.lon + d], kind: "pinned", name: pinned.label } : plan.site && (await geocode(plan.site.query));
     let site = spot && !/^boundary\//.test(spot.kind) && kmBetween(spot, town) <= NEAR_KM ? spot : null;
-    let outlines = site && !/^highway\//.test(site.kind) ? await siteOutline(plan.site.query) : null;
+    let outlines = site && !pinned && !/^highway\//.test(site.kind) ? await siteOutline(plan.site.query) : null;
     if (plan.site && !site) {
       // A company's buildings, found by its name: the first word of the site's label.
       const company = plan.site.label.split(/\s+/)[0];
@@ -203,8 +327,8 @@ export async function prepareAerials(video, dir, scenes) {
     if (plan.site && !site) console.log(`  Scene ${scene.id}: couldn't find "${plan.site.label}" on the map, so the zoom ends on ${plan.place.label}.`);
     const label = site ? plan.site.label : plan.place.label;
     const place = `${label}|${plan.place.label}`;
-    const visit = visits.get(place) ?? 0;
-    visits.set(place, visit + 1);
+    const visit = (visits.get(place) ?? 0) + prior.filter((p) => p.key === place && p.id < scene.id).length;
+    visits.set(place, (visits.get(place) ?? 0) + 1);
     const about = `${label}${site ? `, ${plan.place.label}` : ""}`;
     if (scene.change && site) {
       const shots = await beforeAfter(dir, scene.id, site, scene.change).catch((err) => ({ error: err.message }));
@@ -233,7 +357,9 @@ export async function prepareAerials(video, dir, scenes) {
     const camera = revisit(cameraFor(site ?? town, Boolean(site)), visit);
     const levels = await fetchLevels(dir, scene.id, camera);
     // A town's city limits, drawn as the camera comes down through them.
-    const limits = site ? null : await townOutline(plan.place.query).catch(() => null);
+    const townLimits = site ? null : await townOutline(plan.place.query).catch(() => null);
+    const limits = await overLand(dir, levels[0], relativeTo(camera.center, townLimits));
+    if (limits.open) console.log(`  Scene ${scene.id}: ${plan.place.label}'s limits run over water there, so only the stretches over land are drawn.`);
     result.set(scene.id, {
       id: `usgs-${scene.id}`,
       source: "USGS The National Map",
@@ -249,7 +375,8 @@ export async function prepareAerials(video, dir, scenes) {
       // gets that outlined instead.
       circle: Boolean(site) && !/^highway\//.test(site.kind),
       outline: relativeTo(camera.center, outlines),
-      limits: relativeTo(camera.center, limits),
+      limits: limits.lines,
+      limitsOpen: limits.open,
       ...camera,
       levels,
     });

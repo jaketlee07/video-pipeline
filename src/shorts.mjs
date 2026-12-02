@@ -123,7 +123,8 @@ async function main() {
   const rendered = join(dir, "render", `${video.slug}.mp4`);
   if (!existsSync(rendered)) throw new Error(`"${video.title}" isn't rendered yet. Run npm run render first.`);
   const plan = JSON.parse(read("scenes.json"));
-  const timing = JSON.parse(read("timing.json"));
+  // As rendered: clips from meeting recordings move what follows them later.
+  const timing = JSON.parse(read(existsSync(join(dir, "render", "timing.json")) ? "render/timing.json" : "timing.json"));
   const footage = JSON.parse(read("footage.json"));
   const sentences = sentencesOf(timing, partsOf(plan, timing));
   const out = join(dir, "shorts");

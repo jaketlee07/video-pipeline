@@ -110,7 +110,7 @@ export function tokens(word) {
 
 // ---- Whisper ----------------------------------------------------------------
 
-function whisperInstalled() {
+export function whisperInstalled() {
   try {
     execFileSync("whisper-cli", ["--help"], { stdio: "ignore" });
     return true;
@@ -146,7 +146,7 @@ function namesIn(text) {
 
 // Whisper's words, each with its start and end in seconds. Cached by the audio's
 // contents, so a rerun after only the Claude step changed takes no time.
-async function transcribe(audioPath, script) {
+export async function transcribe(audioPath, script, what = "the narration") {
   const audio = readFileSync(audioPath);
   const key = createHash("sha256").update(audio).update(MODEL_NAME).digest("hex").slice(0, 16);
   const cached = join(CACHE_DIR, `${key}.json`);
@@ -158,7 +158,7 @@ async function transcribe(audioPath, script) {
     const wav16 = join(work, "audio.wav");
     execFileSync("ffmpeg", ["-nostdin", "-v", "error", "-y", "-i", audioPath, "-ar", "16000", "-ac", "1", "-c:a", "pcm_s16le", wav16]);
     const started = Date.now();
-    console.log("Transcribing the narration with Whisper on this Mac...");
+    console.log(`Transcribing ${what} with Whisper on this Mac...`);
     execFileSync(
       "whisper-cli",
       ["-m", model, "-f", wav16, "-l", "en", "-t", "8", "-ml", "1", "-sow", "-oj", "-of", join(work, "out"), "-np", "--prompt", namesIn(script), "--carry-initial-prompt"],

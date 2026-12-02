@@ -646,12 +646,71 @@ function hideClutter() {
     if (el.children.length || !/^\s*advertisement\s*$/i.test(el.textContent)) continue;
     hide(el.parentElement && small(el.parentElement) ? el.parentElement : el);
   }
+  // Video players, which show as black boxes in a still, and chat widgets.
+  const PLAYER = /(^|[\s_-])(video|player|jwplayer|vjs|video-js|brightcove|connatix|anyclip|primis|vidazoo|ex-co|minute-media)([\s_-]|$)/i;
+  const PLAYER_SRC = /youtube\.com\/embed|player\.vimeo|jwplayer|brightcove|connatix|anyclip|primis|vidazoo|ex\.co|dailymotion/i;
+  const CHAT = /(^|[\s_-])(chat|chatbot|chat-widget|intercom|drift|zendesk|livechat|tawk|hubspot-messages|messenger|launcher)([\s_-]|$)/i;
+  const named = (el) => `${el.id} ${typeof el.className === "string" ? el.className : ""}`;
+  for (const el of document.querySelectorAll("video")) hide(el.parentElement && small(el.parentElement) && el.parentElement.children.length === 1 ? el.parentElement : el);
+  for (const el of document.querySelectorAll("iframe")) if (PLAYER_SRC.test(el.src) || CHAT.test(`${el.src} ${named(el)}`)) hide(el);
+  for (const el of document.querySelectorAll("[id], [class]")) {
+    if ((PLAYER.test(named(el)) || CHAT.test(named(el))) && small(el) && !el.querySelector("h1, h2, p")) hide(el);
+  }
+  // Sidebars and rails of other stories, whose headlines would sit beside the one
+  // that matters (and may be about someone the video names).
+  const RAIL = /(^|[\s_-])(sidebar|side-bar|rail|related|trending|most-read|mostread|popular|recommended|more-stories|read-more|newsletter)([\s_-]|$)/i;
+  for (const el of document.querySelectorAll("aside, [id], [class]")) {
+    if ((el.matches("aside") || RAIL.test(named(el))) && !el.querySelector("h1") && !el.matches("main, article, body")) hide(el);
+  }
+  // A strip of other headlines above the article ("Top Stories: Judge blocks…"),
+  // known by its lead-in: one short row, so the article itself never matches.
+  const TICKER = /^\s*(top stories|trending( now)?|breaking( news)?|latest( news)?|most (read|popular))\s*:?/i;
+  for (const el of document.querySelectorAll("body *")) {
+    const r = el.getBoundingClientRect();
+    // The lead-in may be a heading itself; any other heading or paragraph inside means it's not a ticker.
+    const other = [...el.querySelectorAll("h1, h2, p")].some((x) => !TICKER.test(x.innerText ?? ""));
+    if (r.height > 0 && r.height < 80 && el.children.length >= 2 && TICKER.test(el.innerText ?? "") && !other) hide(el);
+  }
+  // A chat bubble that doesn't call itself one, known by what it says.
+  for (const el of document.querySelectorAll("body div, body aside, body section")) {
+    const text = el.innerText?.trim() ?? "";
+    if (text.length < 160 && /how can i help|what can i help|chat with us|ask (me|us) anything|virtual assistant/i.test(text) && small(el)) hide(el);
+  }
+  // An empty black box the size of a player (one that didn't load).
+  for (const el of document.querySelectorAll("body div, body figure, body section")) {
+    const r = el.getBoundingClientRect();
+    if (r.width < 240 || r.height < 120 || !small(el) || el.innerText.trim().length > 40 || el.querySelector("img")) continue;
+    if (/^rgba?\(0, 0, 0(, 1)?\)$/.test(getComputedStyle(el).backgroundColor)) hide(el);
+  }
   const area = innerWidth * innerHeight;
   for (const el of document.querySelectorAll("body *")) {
     const modal = el.getAttribute("aria-modal") === "true" || el.getAttribute("role") === "dialog";
-    if (!modal && getComputedStyle(el).position !== "fixed") continue;
+    const style = getComputedStyle(el);
+    if (!modal && style.position !== "fixed" && style.position !== "sticky") continue;
     const r = el.getBoundingClientRect();
     if (modal || (r.width * r.height > area * 0.12 && r.top < innerHeight * 0.75 && r.bottom > innerHeight * 0.25)) hide(el);
+    // Anything pinned to the lower half (chat bubbles, cookie bars, "back to top").
+    else if (style.position === "fixed" && r.top > innerHeight * 0.45) hide(el);
+  }
+  // The article's own column: the narrowest block holding most of its paragraphs.
+  // Anything wholly to its right is a rail of other things (an e-edition cover,
+  // other stories' headlines) whatever it calls itself, so it goes too.
+  const paras = [...document.querySelectorAll("p")].filter((p) => (p.innerText ?? "").trim().length > 80);
+  if (paras.length >= 3) {
+    const counts = new Map();
+    for (const p of paras) for (let el = p.parentElement; el && el !== document.body; el = el.parentElement) counts.set(el, (counts.get(el) ?? 0) + 1);
+    const column = [...counts]
+      .filter(([, n]) => n >= paras.length * 0.6)
+      .map(([el]) => el)
+      .sort((a, b) => a.getBoundingClientRect().width - b.getBoundingClientRect().width)[0];
+    const c = column?.getBoundingClientRect();
+    if (c && c.width > 300 && c.width < innerWidth * 0.8) {
+      for (const el of document.querySelectorAll("body *")) {
+        if (el.contains(column) || column.contains(el) || paras.some((p) => el.contains(p) || p.contains(el))) continue;
+        const r = el.getBoundingClientRect();
+        if (r.width > 60 && r.height > 60 && r.left >= c.right - 4 && r.width < innerWidth * 0.45) hide(el);
+      }
+    }
   }
   for (const el of [document.documentElement, document.body]) el?.style.setProperty("overflow", "auto", "important");
 }
@@ -676,5 +735,77 @@ async function stitch(page, path, parts) {
     await sheet.screenshot({ path, type: "jpeg", quality: 88, fullPage: true });
   } finally {
     await sheet.close();
+  }
+}
+
+// A clipping of a news article for a photo set (src/library.mjs): its headline
+// and its photo (the one of `person` when its caption or alt text names them,
+// otherwise the biggest near the top), with the outlet's own page around them,
+// saved as a PNG at `out`. Returns { width, height, caption } in CSS pixels, or
+// { error }.
+export async function captureClipping(url, out, { person = null, match = null, headline = true } = {}) {
+  const browser = await chromium.launch();
+  try {
+    const context = await browser.newContext({ viewport: VIEW, deviceScaleFactor: 2, locale: "en-US", timezoneId: "America/Los_Angeles" });
+    await context.route((u) => AD_REQUEST.test(u.href), (route) => route.abort());
+    const page = await context.newPage();
+    const loaded = await load(page, url);
+    if (loaded.error) return loaded;
+    await page.evaluate(hideClutter);
+    // Headers and bars pinned to the screen would land on top of the headline in
+    // a full-page screenshot, so they go too.
+    await page.evaluate(() => {
+      for (const el of document.querySelectorAll("body *")) {
+        const pos = getComputedStyle(el).position;
+        if (pos === "fixed" || pos === "sticky") el.style.setProperty("display", "none", "important");
+      }
+    });
+    // A photo further down loads only once it's near the screen.
+    const wanted = (match ?? person?.trim().split(/\s+/).at(-1) ?? "").toLowerCase();
+    if (wanted) {
+      await page.evaluate((text) => {
+        const fig = [...document.querySelectorAll("figure, img")].find((el) => `${el.alt ?? ""} ${el.innerText ?? ""} ${el.closest?.("figure")?.innerText ?? ""}`.toLowerCase().includes(text));
+        fig?.scrollIntoView({ block: "center" });
+      }, wanted);
+      await page.waitForTimeout(2500);
+    }
+    const found = await page.evaluate(({ surname, text, withHeadline }) => {
+      const visible = (el) => {
+        const r = el.getBoundingClientRect();
+        const s = getComputedStyle(el);
+        return r.width > 0 && r.height > 0 && s.visibility !== "hidden" && s.display !== "none";
+      };
+      const box = (el) => {
+        const r = el.getBoundingClientRect();
+        return { x: r.left + scrollX, y: r.top + scrollY, w: r.width, h: r.height };
+      };
+      const captionOf = (img) => (img.closest("figure")?.querySelector("figcaption")?.innerText ?? "").trim();
+      const images = [...document.images].filter((img) => visible(img) && img.naturalWidth >= 300 && img.getBoundingClientRect().width >= 320);
+      const named = text ? images.find((img) => `${img.alt} ${captionOf(img)}`.toLowerCase().includes(text)) : surname ? images.find((img) => `${img.alt} ${captionOf(img)}`.toLowerCase().includes(surname)) : null;
+      const top = images.filter((img) => box(img).y < 3 * innerHeight).sort((a, b) => box(b).w * box(b).h - box(a).w * box(a).h)[0];
+      const img = named ?? top;
+      if (!img) return null;
+      const h1 = [...document.querySelectorAll("h1")].find(visible);
+      const parts = [box(img)];
+      const fig = img.closest("figure")?.querySelector("figcaption");
+      if (fig && visible(fig)) parts.push(box(fig));
+      // The headline only when it sits just above the photo, as it does on most articles.
+      if (withHeadline && h1 && box(img).y - (box(h1).y + box(h1).h) < 420 && box(h1).y < box(img).y) parts.push(box(h1));
+      const x0 = Math.min(...parts.map((p) => p.x));
+      const y0 = Math.min(...parts.map((p) => p.y));
+      const x1 = Math.max(...parts.map((p) => p.x + p.w));
+      const y1 = Math.max(...parts.map((p) => p.y + p.h));
+      return { x0, y0, x1, y1, caption: captionOf(img), named: Boolean(named) };
+    }, { surname: person ? person.trim().split(/\s+/).at(-1).toLowerCase() : null, text: match ? match.toLowerCase() : null, withHeadline: headline });
+    if (!found) return { error: "no photo on the page" };
+    if ((person || match) && !found.named) return { error: `no photo captioned with "${match ?? person}"` };
+    // Without the headline, the clipping starts at the photo's top edge, so no
+    // cut-off line of whatever sits above it shows.
+    const [pad, top] = headline ? [28, 28] : [16, 0];
+    const clip = { x: Math.max(0, found.x0 - pad), y: Math.max(0, found.y0 - top), width: Math.min(VIEW.width, found.x1 - found.x0 + 2 * pad), height: Math.min(1600, found.y1 - found.y0 + top + pad) };
+    await page.screenshot({ path: out, clip, fullPage: true });
+    return { width: Math.round(clip.width), height: Math.round(clip.height), caption: found.caption };
+  } finally {
+    await browser.close();
   }
 }

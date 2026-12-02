@@ -11,6 +11,9 @@
     "draft": "node src/draft.mjs",
     "scenes": "node src/scenes.mjs",
     "voice": "node src/voice.mjs",
+    "photos": "node src/photos.mjs",
+    "library": "node src/library.mjs",
+    "clips": "node src/clips.mjs",
     "footage": "node src/footage.mjs",
     "earth": "node src/earth.mjs",
     "render": "node src/render.mjs",
@@ -24,7 +27,10 @@
     "package": "node src/package.mjs",
     "shorts": "node src/shorts.mjs",
     "sfx": "node src/sfx.mjs",
-    "ideas": "node src/ideas.mjs"
+    "ideas": "node src/ideas.mjs",
+    "review": "node src/review.mjs",
+    "performance": "node src/performance.mjs",
+    "youtube:auth": "node src/google-auth.mjs"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.136.0",
