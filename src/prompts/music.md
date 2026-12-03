@@ -7,4 +7,8 @@ Give every part one mood. Each change is a noticeable shift, so don't change at 
 
 For each part, give its number, the mood (exactly as written above, or "none") and a few words on why.
 
+The creative director's notes on this video's music (follow them where they fit the moods above):
+
+{{direction}}
+
 {{parts}}

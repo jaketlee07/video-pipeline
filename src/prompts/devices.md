@@ -1,0 +1,31 @@
+Places
+- **Aerial zoom:** the camera comes down from about 50 km onto a real town (its city limits drawn) or a named site in it (outlined or circled), from USDA aerial photos of anywhere in the US. A later visit pulls back or drifts in instead.
+- **Before and after from above:** the same site in two years, wiping from one to the other, for something built, torn down or emptied.
+- **3D flyover:** Google Earth Studio, rendered by the owner, for a site where the old aerial is redundant or outdated. A photo can also become a slow 3D parallax shot.
+- **Regional map:** a tilted satellite view of the region, with the town outlined and a nearby city named.
+- **Tally map:** a US map with a dot for every place in a set the narration counts, each colored by how it went, lighting up as the total is said, with the odd one out singled out.
+- **Lines map:** the boundaries that decide who gets a site's taxes or a vote (a school district, city limits, an annexation), drawn over a satellite view, with the site and a school or town pinned and what each gets marked.
+- **Compare:** two or three places side by side in their aerial shots, each with a short label.
+
+Evidence
+- **Document:** a real source on screen (a PDF page or an archived article) with the quoted words highlighted or the headline underlined.
+- **Website:** the real page in a browser window, scrolling, with words circled. It can also wipe between how the page looked on two or three dates.
+- **Flow:** an animated diagram of money, goods or people moving between two to five named parties, one move at a time, with their logos or seals.
+- **Chart:** an animated bar or line chart.
+- **Number:** one big number over a real shot of what it's about.
+- **Key line:** a short line (ten words at most) over a shot, where a point should stick.
+- **Title card:** only for the question put to viewers.
+
+People
+- **Meeting clips:** real people speaking at an official meeting, with their own sound, captioned, with their name and role.
+- **Photo sets:** a named person's photo with their name and role; two things side by side; prints landing on a table as each is named; or a few photos cutting on the narration's beats.
+
+Over every shot
+- **Beats:** numbers tagged big as they're said, labels naming a real place in a photo, and logos or seals sliding in as a company or government is named.
+
+Footage
+- **Stock:** Pixabay, Coverr, and Wikimedia Commons video, plus old public-domain film from the Internet Archive for the past.
+
+Sound
+- **Sound effects:** a fixed kit of whooshes, pops, ticks, a swish, a rise and a pen, timed to beats and cuts.
+- **Music:** instrumental beds in four moods (curious, tense, somber, hopeful), changing between parts of the script, or silence for a part.

@@ -37,6 +37,12 @@ When the story is about a company, show that company wherever the narration is a
 
 For every scene, also give two or three Pixabay search queries as fallback b-roll. Pixabay matches the words against the tags uploaders give their clips, so make each one or two common words naming something stock videographers often film (like "parking lot", "shopping cart" or "main street"), not detailed descriptions (like "weeds in cracked parking lot") or abstract ideas (like "economic decline").
 
+## This video's direction
+
+The creative director's plan for this video. Follow it, including where it shifts the mix or the opening described above, but never past the channel's rules: real places over stock, and the screen showing what the narration is about. A device it names that isn't one of the scene types above can't be drawn yet, so plan the nearest scene type instead.
+
+{{direction}}
+
 ## The brief, for data and sources
 
 <brief>

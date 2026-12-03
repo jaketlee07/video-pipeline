@@ -158,6 +158,21 @@ Three checks come before any money is spent on a video.
 - **The hook round, inside the draft.** Four openings, each a different way in, are ranked by a separate critic. A writer picking its own favourite is the weakest judge. The critic holds each hook to the pitch's promise, the brief and what our own retention curves taught (the Hook lessons).
 - **The claims log, before voicing** (`npm run claims`). Every number, quote and stated decision in the script is matched to its source in the brief. The data center video's 326-versus-325 count and Fargo's half-annexation were caught after voicing, which cost credits and made the cuts workaround necessary. Voicing now stops while any claim doesn't match the brief or has no source there.
 
+### The creative director
+
+Every video was planned from the same rules: the same mix of scene types, the same opening, the same music arc. So they started to look templated. Once the script is approved, a creative director (`npm run direction`, run by `npm run scenes` when there's none) reads the script, the pitch, the catalog of what the renderer can draw, and what the last two videos did. It then writes `direction.md`:
+- this video's on-screen structure and its opening;
+- one signature visual that comes back and pays off;
+- which kinds of scene to lean on;
+- how its tags work, and its music arc;
+- what it won't repeat;
+- one or two tests;
+- any new visual device worth building.
+
+The scene planner, the beats and the music each read their part of it. Some things are fixed on purpose so the channel stays recognizable: the narrator, the thumbnail style, the accent color and the captions.
+
+The director can only choose from what the renderer can draw, so variety also means building one or two new devices per video, the first time a story needs one. The video review checks the render against the direction.
+
 ### Channel review (stage 0, before each new video)
 
 Run `npm run performance`. It saves a snapshot of the channel in `media/channel/performance/<date>/`: for every upload, views, impressions and click-through rate, average view, subscribers, traffic sources and the retention curve, lined up against the video's own narration and scenes, so each big drop shows what was said and on screen at that moment. It needs a one-time Google sign-in (`npm run youtube:auth`); without it, only public views, likes and comments are read. Then ask Claude Code for the **youtube-reviewer** agent's channel review. It compares the videos, ties retention drops to their causes, and rewrites `src/prompts/lessons.md`: a short list of lessons, each with its evidence and date, marked as a hypothesis while the evidence is thin, with the old version kept in `src/prompts/earlier/`. `npm run draft` adds those lessons to the brief and script prompts, and won't start a new video without a review from the last 7 days that covers every published video (`--skip-review` overrides it). Exact numbers stay in `media/`, out of git, since the repo is public.

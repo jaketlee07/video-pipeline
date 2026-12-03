@@ -161,7 +161,10 @@ function stages(video, dir, titles) {
   else if (status > 2) add("✓", "Your approval", "Approved");
 
   if (status >= 3) {
-    // Scenes and voice.
+    // The creative director, then scenes and voice.
+    const direction = readJson(join(dir, "direction.json"));
+    if (direction) add("✓", "Direction", `${direction.signature?.name ?? "written"}${direction.newDevices?.length ? `; ${direction.newDevices.length} new device${direction.newDevices.length === 1 ? "" : "s"} proposed` : ""}`);
+    else add("·", "Direction", "not yet (npm run scenes makes it first)");
     if (!t.scenes) add("·", "Scenes", "not planned", { who: "Claude", what: `npm run scenes -- ${words}` });
     else add("✓", "Scenes", when(t.scenes));
     const voiceStale = newerInput(t.narration, { "narration.txt": t.narrationText });

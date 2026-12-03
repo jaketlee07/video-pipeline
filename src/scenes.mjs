@@ -4,12 +4,13 @@
 //   npm run scenes                     the row with Status "Approved"
 //   npm run scenes -- walmart          the row with "walmart" in its title
 //   npm run scenes -- walmart --force  even if its Status isn't "Approved"
-import { writeFileSync } from "node:fs";
+import { existsSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { betaZodOutputFormat } from "@anthropic-ai/sdk/helpers/beta/zod";
 import { z } from "zod";
 import { MODEL, ask, prompt, totalSpent } from "./claude.mjs";
 import { cleanEdits } from "./cleanup.mjs";
+import { directionFor, makeDirection } from "./direction.mjs";
 import { APPROVED, findVideo, getMarkdown, pageSection, unescapeMarkdown } from "./notion.mjs";
 import { videoDir } from "./paths.mjs";
 import { planPhotos } from "./photos.mjs";
@@ -272,6 +273,9 @@ async function main() {
   const paragraphs = await cleanEdits(video, dir, parseScript(scriptMarkdown));
   const sentences = splitSentences(paragraphs);
   if (!sentences.length) throw new Error("The Script section has no narration.");
+  // The creative director decides this video's look first (src/direction.mjs).
+  if (!existsSync(join(dir, "direction.md"))) await makeDirection({ video, dir, markdown: await getMarkdown(video.id) });
+  const direction = directionFor(video.slug, "scenes");
 
   // The sentences from `from` on, under their part headings.
   const listing = (from) => {
@@ -306,6 +310,7 @@ async function main() {
         brief,
         earlier: plan.length ? earlierScenes(plan, from) : "",
         sentences: listing(from),
+        direction,
       }),
       format: betaZodOutputFormat(Plan),
     });

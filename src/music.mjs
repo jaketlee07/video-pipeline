@@ -20,6 +20,7 @@ import { fileURLToPath } from "node:url";
 import { betaZodOutputFormat } from "@anthropic-ai/sdk/helpers/beta/zod";
 import { z } from "zod";
 import { ask, prompt } from "./claude.mjs";
+import { directionFor } from "./direction.mjs";
 import { clock, partsOf } from "./parts.mjs";
 
 export const LIBRARY = fileURLToPath(new URL("../media/music/", import.meta.url));
@@ -109,7 +110,8 @@ export function scanLibrary(root = LIBRARY) {
 // ---- Which mood where -------------------------------------------------------
 
 async function chooseMoods(video, parts, moods, cached) {
-  const instructions = prompt("music", { title: video.title, moods: moods.join(", "), parts: "" }, { lessons: false });
+  const direction = directionFor(video.slug, "music");
+  const instructions = prompt("music", { title: video.title, moods: moods.join(", "), parts: "", direction }, { lessons: false });
   const key = hash([parts.map((p) => [p.name, p.text]), moods, instructions]);
   if (cached?.key === key) return { key, moods: cached.moods, fresh: false };
   const listing = parts.map((p, i) => `## Part ${i + 1}: ${p.name} (${clock(p.start)} to ${clock(p.end)})\n${p.text}`).join("\n\n");
@@ -122,6 +124,7 @@ async function chooseMoods(video, parts, moods, cached) {
       title: video.title,
       moods: moods.map((m) => `- ${m}: ${MOODS[m] ?? "as the name says"}`).join("\n"),
       parts: listing,
+      direction,
     }),
     format: betaZodOutputFormat(Plan),
   });

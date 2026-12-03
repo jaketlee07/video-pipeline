@@ -10,6 +10,12 @@ Three kinds of beat:
 
 Keep the shot readable: at most three beats in a shot, never two tags within a second and a half, and a shot that's about to show its key line (marked below) gets its tags before it. Keep the whole video moving, not just the hook: every shot with a number said in it gets that number tagged, and a photo of a named place gets its label. In the hook, never label a picture with a name the narration is holding back for a reveal. A number about a specific project or place goes only on a shot of that project or place (its aerial, map, page or photo), never on stock footage or a photo of somewhere else: leave it off rather than put a site's 300 megawatts on a stock generator. A shot that runs past five seconds with nothing new on it gets a beat if anything in its narration is worth one. Never two tags in a row that say the same thing in different words (a "1+ YEAR" and then "JULY 2025" for "more than a year before, in July 2025"): tag the more concrete one. No number or date tag on a stock clip or photo of something generic (a camera, a gavel, a server room): a tag there reads as a claim about the picture. Leave a shot without beats when nothing in it is worth one. Every beat must be true to the narration and the picture.
 
+## This video's direction
+
+The creative director's notes on this video's tags and its signature visual. Follow them where they fit the rules above.
+
+{{direction}}
+
 ## The shots
 
 Each: [shot number] start-end, the part of the video, what's on screen, then its narration.

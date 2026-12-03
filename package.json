@@ -11,6 +11,7 @@
     "pitch": "node src/pitch.mjs",
     "draft": "node src/draft.mjs",
     "claims": "node src/claims.mjs",
+    "direction": "node src/direction.mjs",
     "scenes": "node src/scenes.mjs",
     "voice": "node src/voice.mjs",
     "photos": "node src/photos.mjs",

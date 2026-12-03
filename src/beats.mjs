@@ -15,6 +15,7 @@ import { join } from "node:path";
 import { betaZodOutputFormat } from "@anthropic-ai/sdk/helpers/beta/zod";
 import { z } from "zod";
 import { ask, prompt } from "./claude.mjs";
+import { directionFor } from "./direction.mjs";
 import { prepareLogos } from "./logos.mjs";
 import { clock } from "./parts.mjs";
 
@@ -137,8 +138,9 @@ export async function planBeats({ video, dir, plan, timing, scenes, pickOf, forc
       return `[${s.id}] ${clock(s.start)}-${clock(s.end)} (${s.part === hook ? "Hook" : s.part}) ${s.what}.${line}\n${s.narration}`;
     })
     .join("\n\n");
-  // Planned again when the shots, the narration or the instructions change.
-  const input = createHash("sha1").update(`${video.title}\n${listing}\n${prompt("beats", { title: "", shots: "" }, { lessons: false })}`).digest("hex");
+  // Planned again when the shots, the narration, the direction or the instructions change.
+  const direction = directionFor(video.slug, "beats");
+  const input = createHash("sha1").update(`${video.title}\n${listing}\n${prompt("beats", { title: "", shots: "", direction }, { lessons: false })}`).digest("hex");
   const path = join(dir, "beats.json");
   const before = existsSync(path) ? JSON.parse(readFileSync(path, "utf8")) : null;
 
@@ -152,7 +154,7 @@ export async function planBeats({ video, dir, plan, timing, scenes, pickOf, forc
       effort: "medium",
       maxTokens: 16000,
       system: prompt("channel"),
-      user: prompt("beats", { title: video.title, shots: listing }),
+      user: prompt("beats", { title: video.title, shots: listing, direction }),
       format: betaZodOutputFormat(Plan),
     });
     raw = Plan.parse(JSON.parse(reply)).beats;
