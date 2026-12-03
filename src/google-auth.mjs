@@ -16,6 +16,7 @@ import { spawnSync } from "node:child_process";
 import { createHash, randomBytes } from "node:crypto";
 import { createServer } from "node:http";
 import { fileURLToPath } from "node:url";
+import { gunzipSync } from "node:zlib";
 import { loadEnv, setEnvValue } from "./env.mjs";
 
 export const SCOPES = ["https://www.googleapis.com/auth/yt-analytics.readonly", "https://www.googleapis.com/auth/youtube.readonly"];
@@ -68,6 +69,37 @@ export async function googleGet(url, params = {}) {
   const json = await res.json();
   if (!res.ok) throw new Error(`${new URL(url).pathname}: ${json.error?.message ?? res.status}`);
   return json;
+}
+
+// A POST of JSON to a Google API with the signed-in account.
+export async function googlePost(url, body) {
+  const token = await accessToken();
+  if (!token) throw new Error("Not signed in to Google. Run: npm run youtube:auth");
+  let res;
+  try {
+    res = await fetch(url, { method: "POST", headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" }, body: JSON.stringify(body), signal: AbortSignal.timeout(30000) });
+  } catch (err) {
+    throw new Error(`Couldn't reach Google (${err.cause?.code ?? err.name}).`);
+  }
+  const json = await res.json();
+  if (!res.ok) throw new Error(`${new URL(url).pathname}: ${json.error?.message ?? res.status}`);
+  return json;
+}
+
+// Downloads a file a Google API points to (a bulk report), as text, gunzipped if
+// it comes compressed.
+export async function googleDownload(url) {
+  const token = await accessToken();
+  if (!token) throw new Error("Not signed in to Google. Run: npm run youtube:auth");
+  let res;
+  try {
+    res = await fetch(url, { headers: { Authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(60000) });
+  } catch (err) {
+    throw new Error(`Couldn't reach Google (${err.cause?.code ?? err.name}).`);
+  }
+  if (!res.ok) throw new Error(`Report download: ${res.status}`);
+  const bytes = Buffer.from(await res.arrayBuffer());
+  return (bytes[0] === 0x1f && bytes[1] === 0x8b ? gunzipSync(bytes) : bytes).toString("utf8");
 }
 
 const base64url = (buffer) => buffer.toString("base64").replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");

@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import Anthropic from "@anthropic-ai/sdk";
 import { loadEnv } from "./env.mjs";
+import { addClaude } from "./ledger.mjs";
 
 export const MODEL = "claude-opus-5-5";
 
@@ -31,6 +32,7 @@ function logUsage(label, usage) {
     usage.output_tokens * PRICE.output +
     searches * PRICE.search;
   spent += cost;
+  addClaude(cost);
   const n = (x) => x.toLocaleString("en-US");
   const cached = (usage.cache_read_input_tokens ?? 0) + (usage.cache_creation_input_tokens ?? 0);
   console.log(

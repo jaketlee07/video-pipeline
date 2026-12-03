@@ -1,0 +1,4 @@
+#!/bin/sh
+# Before every commit: stops keys, private words, the channel's own analytics and
+# media from going into this public repo (scripts/commit-guard.mjs).
+exec node scripts/commit-guard.mjs

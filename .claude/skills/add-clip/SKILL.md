@@ -1,0 +1,43 @@
+---
+name: add-clip
+description: Adds a short clip of a real person from an official meeting recording (public comment, a hearing, a vote) to an Everyday Case Study video, with clean edges and correct captions. Use when the owner wants real voices, a meeting clip, or a review asks for one.
+argument-hint: "[title words]"
+---
+
+# Add a meeting clip
+
+## Where recordings may come from
+
+- Only **official** recordings: the city's or county's own video host, or the town's own YouTube channel when that's the only copy (yt-dlp).
+- If YouTube asks to confirm you're not a bot, **stop** and tell the owner. Never get around it.
+- Downloads need the owner's OK (file, source, size) unless they've delegated the choice for this video.
+- Files go in `media/<slug>/recordings/`.
+
+## Steps
+
+1. `npm run clips -- "<words>" --transcribe` (Whisper on this Mac, free).
+2. `npm run clips -- "<words>" --suggest` (Claude) writes `clips/suggested.json`.
+3. Copy the chosen clips into `clips/sources.json`. Fields (header of `src/clips.mjs`):
+   - `id`, `recording`, `from`, `to` (recording seconds; 0.3 s of room is added each side);
+   - `speaker`: a public official's name, or `null`. Residents are shown **by role only, never by name**;
+   - `role`, `where` ("Fargo City Commission · Aug 4, 2025"), `source` ("City of Fargo");
+   - `after`: words copied exactly from the narration, which the clip plays after;
+   - `replace`: the narration's own reading of the same words, skipped when the clip plays, or `null`;
+   - `skip: [[a, b]]`: stretches inside the clip to leave out (a dropout, an aside);
+   - `snap: false`: keep `to` exactly, instead of moving it into the next quiet;
+   - `captions: [[start, end, "word"], …]`: hand-checked captions in recording seconds, for when Whisper misses words (roll calls).
+4. Cut: `npm run clips -- "<words>"`.
+
+## Check the edges (Whisper's word times drift on recordings)
+
+- Transcribe the **cut** clip blind (`transcribe` from `src/listen.mjs`) and compare it with what you meant to keep. Stray words at either edge mean the edge is wrong.
+- Place edges and skips in silence. Measure the energy in 10 ms windows with ffmpeg (`astats` with `ametadata=mode=print`; don't pass `-v error`, which hides the output).
+- If a word can't be cut cleanly, keep it and caption it. Change the narration around it (for example, drop a doubled "But") rather than clip a word in half.
+- Every spoken word in the kept audio gets a caption. Keep at least 0.3 s after the last word.
+
+## Then
+
+- Render, and check the frames around each clip: the picture behind it shouldn't flash back after it ends.
+- List each clip's time for the owner to **listen** to. You can't hear, so never say a clip sounds right.
+- Credit the recording's source in the description (the package step reads `source`).
+- Log the change in `fixes.md` if it was a fix (`fix-video` skill).

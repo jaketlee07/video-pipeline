@@ -206,6 +206,13 @@ Real voices come from official meeting recordings (`npm run clips`):
 - **Hand fixes to tags (`beats.json`):** edit its `raw` list (`shot`, `kind`, `text`, `note`, `cue`), never `beats`. Every render rebuilds `beats` from `raw`, checking and timing each tag against the narration. Claude plans `raw` again whenever the shots or the narration change, so make tag fixes after the scene and narration fixes. Photo sets take tags too (numbers, or a word on its cue like "NDA"), not labels, since each print is already named.
 - **In the render:** a scene that ends with a clip cuts to the next one on the clip's last frame, so the picture behind the clip never flashes back. Side-by-side panels nobody names land together. A page's source tag sits in the bottom corner, and a push in on a page keeps the starts of the lines on screen.
 
+### Finding your way, and fixing at the source
+
+- **Status:** `npm run status` says where each video is, what's next and who does it, and what it has cost. Every stage run is logged with its Claude and ElevenLabs spend (`runs.jsonl`).
+- **Skills:** the how-to for the common jobs lives in `.claude/skills/` (`new-video`, `video-status`, `fix-video`, `add-clip`, `publish`, `channel-review`), where Claude Code reads it when doing the work. This guide keeps the why.
+- **Fix log:** every fix made by hand gets one line in `media/<video>/fixes.md`, naming the stage that should have caught it. Both reviews read these logs. A fix that comes back is a pipeline bug: it becomes a prompt or code change, so the review loop doesn't just get faster at patching the same problems.
+- **Commit check:** the repo is public, so a pre-commit hook (`npm run guard`) stops keys, private words and the channel's own analytics figures before they're committed.
+
 **Never automate:** topic choice, fact-checking, the final script, the final review, or generate-and-publish without a human watching.
 
 ## Weekly Schedule and First 10 Videos

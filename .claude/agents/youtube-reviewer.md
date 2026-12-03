@@ -120,6 +120,7 @@ These are measured notes from earlier research, plus your own knowledge. Web sea
 4. **Compare.**
    - Read the earlier videos' `review/metrics.json` and `review/review.md`, if they exist, to see whether this one improves on them.
    - Read `src/prompts/lessons.md`, if it exists, to see whether the video follows the channel's own lessons.
+   - Read `media/*/fixes.md`: the fixes made by hand in this video's earlier rounds and in other videos, one line each, with the stage that should have caught it. Flag any that came back in this render, and in (b) name the lever for any fix that keeps recurring.
    - Read any retention numbers the owner gives, or `media/channel/performance/latest/`, if the video is already up.
 5. **Write** `media/<slug>/review/review.md` with a Bash heredoc (`cat > … <<'REVIEW'`), in this shape:
    1. **Verdict:** a few sentences. Would this hold a cold browse viewer? Is it a step up from the earlier videos, measured against them?
@@ -184,7 +185,7 @@ Run it before each new video is drafted. It keeps the system adapting to real nu
    - traffic sources and subscribers.
 
    If the report is missing or older than a few days, say so and ask for `npm run performance` to be run. Don't guess the numbers.
-2. **Gather each published video's review material.** Read its `media/<slug>/review/metrics.json`, and its `review.md` if present. If metrics.json is missing, run `npm run review -- "<title words>"` for it first.
+2. **Gather each published video's review material.** Read its `media/<slug>/review/metrics.json`, and its `review.md` if present. If metrics.json is missing, run `npm run review -- "<title words>"` for it first. Read its `fixes.md` too: problems fixed by hand that keep coming back (lines marked REPEAT, or the same stage across videos) belong in the lessons, or in a pipeline change you name.
 3. **Tie retention drops to the video.** For each drop, use `timing.json` (words), `render/props.json` (scenes, in frames at 30 fps) and `review/scenes.md` to find what was on screen and what was said at that moment and just before. Grab a still there when it helps. Name the likely cause: what changed, what stalled, or what sounded like an ending.
 4. **Compare across videos.** What correlates with better CTR (title and thumbnail pairs, topics, A/B results) and with better retention (pace, first screen, hook shape, flat-screen share, time away from the main place)? With only a few videos, most findings are hypotheses: say so, and suggest how the next video can test one.
 5. **Rewrite `src/prompts/lessons.md`.**

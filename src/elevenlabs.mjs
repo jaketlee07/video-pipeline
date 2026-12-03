@@ -2,6 +2,7 @@
 // media/music/, and the sound effects in assets/sfx/. The API key needs the Text
 // to Speech, Voices (read), Music and Sound Effects permissions.
 import { loadEnv } from "./env.mjs";
+import { addCredits } from "./ledger.mjs";
 
 export const VOICE_MODEL = "eleven_v4";
 const env = loadEnv();
@@ -32,11 +33,13 @@ export async function speak({ text, previousText, nextText, previousRequestIds =
     const message = typeof detail === "string" ? detail : (detail?.message ?? JSON.stringify(json));
     throw new Error(`ElevenLabs ${res.status}${detail?.status ? ` (${detail.status})` : ""}: ${message}`);
   }
+  const credits = Number(res.headers.get("character-cost")) || text.length;
+  addCredits(credits, { estimated: !res.headers.get("character-cost") });
   return {
     audio: Buffer.from(json.audio_base64, "base64"),
     alignment: json.alignment,
     requestId: res.headers.get("request-id"),
-    credits: Number(res.headers.get("character-cost")) || text.length,
+    credits,
   };
 }
 
@@ -58,6 +61,8 @@ export async function compose({ prompt, seconds }) {
     const message = typeof detail === "string" ? detail : (detail?.message ?? JSON.stringify(json));
     throw new Error(`ElevenLabs ${res.status}${detail?.status ? ` (${detail.status})` : ""}: ${message}`);
   }
+  const charged = Number(res.headers.get("character-cost"));
+  if (charged) addCredits(charged);
   return { audio: Buffer.from(await res.arrayBuffer()), songId: res.headers.get("song-id") };
 }
 
@@ -77,5 +82,8 @@ export async function soundEffect({ text, seconds, influence = 0.6 }) {
     const message = typeof detail === "string" ? detail : (detail?.message ?? JSON.stringify(json));
     throw new Error(`ElevenLabs ${res.status}${detail?.status ? ` (${detail.status})` : ""}: ${message}`);
   }
+  // About 20 credits a second when ElevenLabs doesn't say.
+  const charged = Number(res.headers.get("character-cost"));
+  addCredits(charged || Math.ceil(seconds * 20), { estimated: !charged });
   return Buffer.from(await res.arrayBuffer());
 }

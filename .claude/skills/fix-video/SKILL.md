@@ -1,0 +1,74 @@
+---
+name: fix-video
+description: How to change a planned or rendered Everyday Case Study video by hand without the next pipeline run undoing it, and how to log each fix so repeats get fixed at the source. Use when applying a review's fixes, changing narration, swapping a shot, moving or dropping a tag, pinning a site, or any hand edit to media/<slug>/ files.
+argument-hint: "[title words]"
+---
+
+# Fix a video
+
+Each pipeline file is rebuilt from something upstream, so a hand edit in the wrong place is silently lost on the next run. Find the fix below, make it where it says, and log it.
+
+## Before you start
+
+- Back up every file you'll touch to `earlier/` as `<file>-<stamp>-before-<what>` (say `-before-review-5-fixes`).
+- Do scene and narration fixes first, then tags: changing shots or narration makes the render plan the tags again.
+- Batch the fixes, then render once.
+
+## Where each fix goes
+
+**Narration wording** (costs credits, so ask first):
+- Change it in three places: the Notion page's Script (`editMarkdown` in `src/notion.mjs`), `narration.txt`, and `scenes.json` (each affected scene's `narration` and `sentences`).
+- Then run `npm run voice`. Only changed paragraphs are paid for, and it refuses if `narration.txt` and `scenes.json` don't match.
+- One-off edit scripts go in `media/.cache/fix-narration-N.mjs`.
+
+**Cutting a sentence without re-voicing:**
+- Add it to `edits.json`: `{ "cuts": [{ "from": "first words", "through": "last words" }] }`. The render splices it out of the voiced narration.
+- Cut the sentences that only set it up too, and check the takeaway for anything that pointed back to it.
+- Leave the text on the Notion page with a note saying it was cut.
+
+**Restructuring scenes** (merge, split, change a scene's kind):
+- Keep scene ids. Merge by moving `sentences`, and give a new scene the next free id.
+- Check that every sentence is covered exactly once. Write it as `media/.cache/restructure-N.mjs`.
+- Zero-length scenes are dropped at render.
+
+**Footage:**
+- `npm run footage -- "<words>" --redo=19,28` picks those scenes again.
+- To set a pick by hand, copy an alternate into the entry's `pick`, and set the entry's `key` to the scene's current key: `JSON.stringify([visual, search, ...(change ? [change] : []), ...(photos ? [photos] : [])])`. Otherwise the next footage run re-picks it.
+
+**An aerial site the map doesn't know** (a campus still being built):
+- Set `site: { label, lat, lon }` on the scene, then `--redo=<id>`. The zoom ends on the coordinates and circles them.
+
+**A chart bar the narration rounds** ("4.4 million" for 4.36):
+- Give the point `cue`, words copied from the narration, so it lights when they're said.
+
+**Tags, labels and logos over shots (`beats.json`):**
+- Edit `raw` (`shot`, `kind`, `text`, `note`, `brand`, `cue`), never `beats`. Every render rebuilds `beats` from `raw`.
+- A tag's number must be said in its shot, or it needs a `cue`. Photo sets take tags, not labels.
+- Claude plans `raw` again whenever `input` (a hash of the shots, narration and prompt) changes. If a fix of yours triggers that, keep the curated `raw` and the new `input`.
+- `--beats` forces a new plan.
+
+**Page captures:**
+- Recapture with `--redo`. Clutter rules (ads, chat boxes, tickers) are `hideClutter` in `src/website.mjs`.
+
+**Meeting clips:**
+- Use the `add-clip` skill.
+
+## After the fixes
+
+1. Render, then run `npm run review`. Look at the frames for each fix in `review/frames/` and `review/sheets/` before saying it's fixed.
+2. Ask the reviewer to re-check only what failed.
+3. You can't hear, so list the times for the owner to listen to.
+
+## Log every fix
+
+Append one line per fix to `media/<slug>/fixes.md` (start it with a heading if it's new):
+
+```
+- 2026-12-02 | review 4 | beats | hand | dropped the "1 YES" tag at 0:30 | repeated 0:04 and covered a label
+```
+
+The fields are: date | round | the stage that should have caught it | `hand` or `code: <file>` | what changed | why.
+
+The stage is one of: brief, script, scenes, photos, clips, footage, aerial, website, beats, render, package.
+
+Before logging, search the other videos' `fixes.md` (`grep -h "| <stage> |" media/*/fixes.md`). If the same problem is already there, mark the new line `(REPEAT: …)`. Then propose to the owner a prompt or code change that would stop it, naming the file. A repeated hand fix is a pipeline bug.

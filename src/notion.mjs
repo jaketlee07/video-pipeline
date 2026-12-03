@@ -63,6 +63,18 @@ function readVideo(page) {
   };
 }
 
+// Every row in the Videos table (up to 100), newest first, with the YouTube link
+// from Notes where there is one.
+export async function allVideos() {
+  const { results } = await notion("POST", `data_sources/${env.NOTION_DATA_SOURCE_ID}/query`, {
+    sorts: [{ timestamp: "created_time", direction: "descending" }],
+    page_size: 100,
+  });
+  return results.map(readVideo).map((v) => ({ ...v, link: youtubeLink(v.notes) }));
+}
+
+const youtubeLink = (notes) => notes.match(/https?:\/\/(?:youtu\.be|(?:www\.)?youtube\.com)\/\S+/)?.[0] ?? null;
+
 // Videos already on YouTube (Status Published or Scheduled), with the link from
 // their Notes, newest row first.
 export async function publishedVideos() {
@@ -72,7 +84,7 @@ export async function publishedVideos() {
     sorts: [{ timestamp: "created_time", direction: "descending" }],
     page_size: 20,
   });
-  return results.map(readVideo).map((v) => ({ ...v, link: v.notes.match(/https?:\/\/(?:youtu\.be|(?:www\.)?youtube\.com)\/\S+/)?.[0] ?? null }));
+  return results.map(readVideo).map((v) => ({ ...v, link: youtubeLink(v.notes) }));
 }
 
 // Finds the row to work on: by page link or ID, by words in its title, or, with

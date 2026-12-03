@@ -7,6 +7,13 @@
 //   npm run performance     a snapshot into media/channel/performance/<date>/
 //                           (performance.json and report.md), compared with the
 //                           snapshots before it
+//   npm run performance -- --start-reach-reports
+//                           once: asks YouTube to start the daily reach reports
+//                           (thumbnail impressions and click-through rate), which
+//                           only come as bulk reports from the YouTube Reporting
+//                           API. Enable that API in the Google Cloud project first.
+//                           YouTube makes the first ones within 48 hours, plus the
+//                           30 days before; each is kept in performance/reach/.
 //
 // Signed in to Google (npm run youtube:auth), it reads YouTube Analytics. Without
 // the sign-in it falls back to public views, likes and comments (YOUTUBE_API_KEY)
@@ -19,7 +26,7 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { googleGet, hasGoogleSignIn } from "./google-auth.mjs";
+import { googleDownload, googleGet, googlePost, hasGoogleSignIn } from "./google-auth.mjs";
 import { publishedVideos } from "./notion.mjs";
 import { keepEarlier } from "./paths.mjs";
 import { hasYouTubeKey, seconds as isoSeconds, youtube } from "./youtube.mjs";
@@ -27,6 +34,9 @@ import { hasYouTubeKey, seconds as isoSeconds, youtube } from "./youtube.mjs";
 const MEDIA = fileURLToPath(new URL("../media/", import.meta.url));
 export const PERFORMANCE_DIR = join(MEDIA, "channel", "performance");
 const ANALYTICS = "https://youtubeanalytics.googleapis.com/v2/reports";
+const REPORTING = "https://youtubereporting.googleapis.com/v1";
+const REACH_TYPE = "channel_reach_basic_a1";
+const REACH_DIR = join(PERFORMANCE_DIR, "reach");
 const DATA = "https://www.googleapis.com/youtube/v3";
 // A channel review older than this, or one from before the newest upload, doesn't
 // count when a new video is drafted.
@@ -239,6 +249,82 @@ async function gatherVideos(missing) {
   };
 }
 
+// Thumbnail impressions and click-through rate per video, summed over every daily
+// reach report YouTube has made (the Reporting API's channel_reach_basic_a1; the
+// Analytics API doesn't offer them). Downloaded reports are kept in
+// performance/reach/ and never fetched twice. When a day was re-issued, the newest
+// version counts. Returns a Map of video id → { impressions, clickRate } with a
+// `days` field ({ first, last, count }), empty with a note in `missing` if there
+// are no reports yet.
+async function reachByVideo(ids, missing) {
+  const result = new Map();
+  const what = "impressions and click-through rate";
+  let job;
+  try {
+    job = ((await googleGet(`${REPORTING}/jobs`)).jobs ?? []).find((j) => j.reportTypeId === REACH_TYPE);
+  } catch (err) {
+    const off = /has not been used|is disabled|SERVICE_DISABLED/i.test(err.message);
+    missing.push(`${what}: ${off ? "the YouTube Reporting API isn't enabled in the Google Cloud project yet (APIs & Services → Library → YouTube Reporting API → Enable), then run npm run performance -- --start-reach-reports once." : err.message}`);
+    return result;
+  }
+  if (!job) {
+    missing.push(`${what}: YouTube only gives these as daily bulk reports, and they haven't been started. Run npm run performance -- --start-reach-reports once.`);
+    return result;
+  }
+  const reports = [];
+  let pageToken;
+  do {
+    const page = await googleGet(`${REPORTING}/jobs/${job.id}/reports`, pageToken ? { pageToken } : {});
+    reports.push(...(page.reports ?? []));
+    pageToken = page.nextPageToken;
+  } while (pageToken);
+  if (!reports.length) {
+    missing.push(`${what}: the daily reports were started on ${job.createTime.slice(0, 10)}, and YouTube hasn't made the first one yet (it takes up to 48 hours, then fills in the 30 days before).`);
+    return result;
+  }
+  const newest = new Map();
+  for (const r of reports) {
+    const day = r.startTime.slice(0, 10);
+    if (!newest.has(day) || r.createTime > newest.get(day).createTime) newest.set(day, r);
+  }
+  mkdirSync(REACH_DIR, { recursive: true });
+  const wanted = new Set(ids);
+  const sums = new Map();
+  const days = [...newest.keys()].sort();
+  for (const day of days) {
+    const r = newest.get(day);
+    const file = join(REACH_DIR, `${day}-${r.id}.csv`);
+    if (!existsSync(file)) writeFileSync(file, await googleDownload(r.downloadUrl));
+    const [header, ...rows] = readFileSync(file, "utf8").trim().split("\n");
+    const col = Object.fromEntries(header.split(",").map((name, i) => [name.trim(), i]));
+    for (const row of rows) {
+      const cells = row.split(",");
+      const id = cells[col.video_id];
+      if (!wanted.has(id)) continue;
+      const impressions = Number(cells[col.video_thumbnail_impressions]) || 0;
+      // A percentage in YouTube's docs (clicks ÷ impressions). Check the scale
+      // against Studio the first time real numbers come in.
+      const ctr = Number(cells[col.video_thumbnail_impressions_ctr]) || 0;
+      const sum = sums.get(id) ?? { impressions: 0, clicks: 0 };
+      sum.impressions += impressions;
+      sum.clicks += impressions * (ctr / 100);
+      sums.set(id, sum);
+    }
+  }
+  for (const [id, { impressions, clicks }] of sums) result.set(id, { impressions, clickRate: impressions ? clicks / impressions : null });
+  result.days = { first: days[0], last: days.at(-1), count: days.length };
+  return result;
+}
+
+// Once: asks YouTube to start making the daily reach reports for this channel.
+async function startReachReports() {
+  const jobs = (await googleGet(`${REPORTING}/jobs`)).jobs ?? [];
+  const existing = jobs.find((j) => j.reportTypeId === REACH_TYPE);
+  if (existing) return console.log(`The daily reach reports were already started on ${existing.createTime.slice(0, 10)}.`);
+  const job = await googlePost(`${REPORTING}/jobs`, { reportTypeId: REACH_TYPE, name: "Video pipeline reach" });
+  console.log(`Started the daily reach reports (${job.id}). YouTube makes the first within 48 hours, then the 30 days before; npm run performance reads them from then on.`);
+}
+
 // YouTube Analytics for each video (signed in only). Anything YouTube refuses is
 // noted in `missing` and the rest carries on.
 async function addAnalytics(snapshot, missing) {
@@ -265,17 +351,8 @@ async function addAnalytics(snapshot, missing) {
       maxResults: "200",
     }),
   );
-  const reach = byVideo(
-    await tryReport("impressions and click-through rate", {
-      startDate: start,
-      endDate: end,
-      dimensions: "video",
-      metrics: "videoThumbnailImpressions,videoThumbnailImpressionsClickRate",
-      filters: `video==${ids.join(",")}`,
-      sort: "-videoThumbnailImpressions",
-      maxResults: "200",
-    }),
-  );
+  const reach = await reachByVideo(ids, missing);
+  if (reach.size) snapshot.reachDays = reach.days;
   for (const v of snapshot.videos) {
     const t = totals.get(v.id);
     const r = reach.get(v.id);
@@ -287,8 +364,8 @@ async function addAnalytics(snapshot, missing) {
       subscribersGained: t?.subscribersGained ?? null,
       subscribersLost: t?.subscribersLost ?? null,
       shares: t?.shares ?? null,
-      impressions: r?.videoThumbnailImpressions ?? null,
-      clickRate: r?.videoThumbnailImpressionsClickRate == null ? null : r.videoThumbnailImpressionsClickRate / 100,
+      impressions: r?.impressions ?? null,
+      clickRate: r?.clickRate ?? null,
     };
     const traffic = await tryReport(`where "${v.title}"'s views came from`, {
       startDate: v.published.slice(0, 10),
@@ -367,6 +444,7 @@ function reportMarkdown(snapshot, history) {
       : "Public numbers only (not signed in to Google): no impressions, click-through rate, average view, retention or traffic sources. Run `npm run youtube:auth` once to get them.",
     "",
   );
+  if (snapshot.reachDays) lines.push(`Impressions and click rate: summed from ${snapshot.reachDays.count} daily reach reports, ${snapshot.reachDays.first} to ${snapshot.reachDays.last} (Pacific days).`, "");
   const c = snapshot.channel;
   if (c) {
     lines.push("## Channel", "", `- ${c.title}: ${num(c.subscribers)} subscribers, ${num(c.views)} views, ${num(c.videos)} videos`);
@@ -427,6 +505,10 @@ function reportMarkdown(snapshot, history) {
 
 async function main() {
   const signedIn = hasGoogleSignIn();
+  if (process.argv.includes("--start-reach-reports")) {
+    if (!signedIn) throw new Error("Sign in first: npm run youtube:auth");
+    return startReachReports();
+  }
   if (!signedIn && !hasYouTubeKey()) throw new Error("Neither a Google sign-in (npm run youtube:auth) nor a YOUTUBE_API_KEY in .env, so there's nothing to read the channel with.");
   const missing = [];
   console.log(signedIn ? "Reading the channel from YouTube Analytics..." : "Not signed in to Google, so reading public numbers only (npm run youtube:auth gets the rest)...");

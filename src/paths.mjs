@@ -1,10 +1,13 @@
 import { existsSync, mkdirSync, renameSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { attachVideo } from "./ledger.mjs";
 
 // media/<slug>/ holds everything generated for one video. It's gitignored and
-// mounted into n8n at /files.
+// mounted into n8n at /files. The run is logged against this video
+// (src/ledger.mjs).
 export function videoDir(slug) {
+  attachVideo(slug);
   const dir = fileURLToPath(new URL(`../media/${slug}/`, import.meta.url));
   mkdirSync(dir, { recursive: true });
   return dir;

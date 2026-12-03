@@ -15,3 +15,6 @@ npm-debug.log*
 .DS_Store
 .vscode/*
 !.vscode/extensions.json
+
+# Private words the commit guard keeps out of the repo (scripts/commit-guard.mjs)
+.commit-guard

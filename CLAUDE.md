@@ -1,0 +1,25 @@
+# Everyday Case Study video pipeline
+
+A faceless YouTube channel's videos, made by a chain of npm commands (README, "How a video moves"). Generated files live in `media/<slug>/`, which is gitignored. This repo is public.
+
+## Start here
+
+- `npm run status` (skill `video-status`): where every video is and what's next.
+- Skills for the common jobs, in `.claude/skills/`:
+  - `new-video`: run the stages, stopping at the owner's checkpoints.
+  - `fix-video`: hand edits that survive the next run, and the fix log.
+  - `add-clip`: meeting clips from official recordings.
+  - `publish`: the upload package, and the Notion row afterwards.
+  - `channel-review`: performance snapshot and lessons before each new video.
+- `.claude/agents/youtube-reviewer.md`: the video review after each render and the channel review before each draft.
+- `docs/YouTube-Automation-Guide-Book.md` explains why things are the way they are.
+
+## Rules
+
+- The owner decides the topic, approves the script (checkpoint 1), watches the render (checkpoint 2) and uploads. Never set those Notion statuses yourself.
+- Ask before spending ElevenLabs credits or downloading recordings and photos. Say the cost first.
+- Keep every version: copy a file to `earlier/` before changing it by hand.
+- Nothing private in git: keys, the channel's own analytics figures, anything in `.commit-guard`. The pre-commit hook (`scripts/commit-guard.mjs`, turned on with `git config core.hooksPath .githooks`) checks. Never skip it with `--no-verify`.
+- Commit only when the owner asks.
+- You can't hear audio. List the times for the owner to listen to.
+- Log each hand fix in `media/<slug>/fixes.md` (`fix-video` skill).
