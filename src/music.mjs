@@ -109,7 +109,7 @@ export function scanLibrary(root = LIBRARY) {
 // ---- Which mood where -------------------------------------------------------
 
 async function chooseMoods(video, parts, moods, cached) {
-  const instructions = prompt("music", { title: video.title, moods: moods.join(", "), parts: "" });
+  const instructions = prompt("music", { title: video.title, moods: moods.join(", "), parts: "" }, { lessons: false });
   const key = hash([parts.map((p) => [p.name, p.text]), moods, instructions]);
   if (cached?.key === key) return { key, moods: cached.moods, fresh: false };
   const listing = parts.map((p, i) => `## Part ${i + 1}: ${p.name} (${clock(p.start)} to ${clock(p.end)})\n${p.text}`).join("\n\n");

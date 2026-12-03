@@ -138,7 +138,7 @@ export async function planBeats({ video, dir, plan, timing, scenes, pickOf, forc
     })
     .join("\n\n");
   // Planned again when the shots, the narration or the instructions change.
-  const input = createHash("sha1").update(`${video.title}\n${listing}\n${prompt("beats", { title: "", shots: "" })}`).digest("hex");
+  const input = createHash("sha1").update(`${video.title}\n${listing}\n${prompt("beats", { title: "", shots: "" }, { lessons: false })}`).digest("hex");
   const path = join(dir, "beats.json");
   const before = existsSync(path) ? JSON.parse(readFileSync(path, "utf8")) : null;
 

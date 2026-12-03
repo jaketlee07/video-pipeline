@@ -14,12 +14,19 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { readRuns } from "./ledger.mjs";
 import { allVideos } from "./notion.mjs";
-import { channelReviewStatus } from "./performance.mjs";
+import { channelReviewStatus, snapshots } from "./performance.mjs";
 
 const MEDIA = fileURLToPath(new URL("../media/", import.meta.url));
 const ORDER = ["Idea", "Go", "Script Ready", "Approved", "Rendering", "Review", "Scheduled", "Published"];
 const UP = ["Scheduled", "Published"];
 const RECENT_UP = 2; // published videos shown in the overview
+// The checks after upload (npm run checkup): each is due from `from` days old and
+// can still be made until `until`.
+const CHECKS = [
+  { label: "48h", from: 2, until: 3.5 },
+  { label: "7d", from: 7, until: 10 },
+  { label: "28d", from: 28, until: 35 },
+];
 
 const when = (ms) => new Date(ms).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
 const clock = (s) => `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, "0")}`;
@@ -205,7 +212,27 @@ function stages(video, dir, titles) {
       add(packaged ? "✓" : t.upload ? "!" : "·", "Package", packaged ? when(t.upload) : t.upload ? "made before the latest render" : "not made", !packaged && { who: "Claude", what: `npm run package -- ${words} (about $0.15)` });
     }
   }
-  if (UP.includes(video.status)) add("✓", "On YouTube", `${video.status}${video.link ? ` · ${video.link}` : ""}`);
+  if (UP.includes(video.status)) {
+    add("✓", "On YouTube", `${video.status}${video.link ? ` · ${video.link}` : ""}`);
+    const id = video.link?.match(/(?:youtu\.be\/|v=)([\w-]{11})/)?.[1];
+    const published = id && snapshots().at(-1)?.snapshot.videos.find((v) => v.id === id)?.published;
+    if (published) {
+      const age = (Date.now() - Date.parse(published)) / 86400000;
+      const parts = CHECKS.map((c) => {
+        if (existsSync(join(dir, "checks", `${c.label}.md`))) return { c, state: "done", text: `${c.label} ✓` };
+        if (age >= c.from && age <= c.until) return { c, state: "due", text: `${c.label} due now` };
+        if (age > c.until) return { c, state: "missed", text: `${c.label} missed` };
+        return { c, state: "later", text: `${c.label} on ${when(Date.parse(published) + c.from * 86400000).split(",")[0]}` };
+      });
+      const dueNow = parts.find((x) => x.state === "due");
+      const allDone = parts.every((x) => x.state === "done" || x.state === "missed");
+      const check = dueNow && { who: "Claude", what: `npm run checkup -- ${words}, then the checkup skill (comments, replies to draft, tests to grade)` };
+      add(dueNow ? "·" : allDone ? "✓" : "–", "Checks after upload", parts.map((x) => x.text).join(" · "), check);
+      // Once a video is up, only its checks are next steps; files changed since
+      // (a test on its render, say) don't call for a new render.
+      next = check || null;
+    }
+  }
   else if (status >= 3 && t.upload) add("·", "On YouTube", "not uploaded", { who: "You", what: "Upload from package/upload.txt, then send Claude the link for the Notion row." });
 
   return { rows, next };
@@ -233,7 +260,6 @@ async function detail(video, titles) {
 
 async function overview(videos) {
   const active = videos.filter((v) => v.status && !["Idea", ...UP].includes(v.status));
-  const up = videos.filter((v) => UP.includes(v.status)).slice(0, RECENT_UP);
   const ideas = videos.filter((v) => v.status === "Idea").length;
   const review = await channelReviewStatus().catch((err) => ({ ok: false, message: err.message }));
 
@@ -245,8 +271,15 @@ async function overview(videos) {
     console.log(`  ${v.title}  ·  ${v.status}`);
     console.log(`    next (${next?.who ?? "-"}): ${next?.what ?? "nothing"}`);
   }
-  console.log(`\nLatest on YouTube:`);
-  for (const v of up) console.log(`  ${v.title}  ·  ${v.status}${v.link ? `  ·  ${v.link}` : ""}`);
+  // Every video on YouTube with a check due, plus the latest ones.
+  const titles = videos.map((x) => x.title);
+  const onYouTube = videos.filter((v) => UP.includes(v.status)).map((v) => ({ v, next: stages(v, join(MEDIA, v.slug), titles).next }));
+  const shown = onYouTube.filter((x, i) => i < RECENT_UP || x.next);
+  console.log(`\nOn YouTube (${onYouTube.length}; the latest ${RECENT_UP}, and any with a check due):`);
+  for (const { v, next } of shown) {
+    console.log(`  ${v.title}  ·  ${v.status}${v.link ? `  ·  ${v.link}` : ""}`);
+    if (next) console.log(`    next (${next.who}): ${next.what}`);
+  }
   console.log(`\nIdeas waiting in Notion: ${ideas}`);
   console.log(`\nOne video in detail: npm run status -- "<title words>"`);
 }

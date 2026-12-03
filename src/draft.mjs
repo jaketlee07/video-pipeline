@@ -23,6 +23,7 @@
 import { existsSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { ask, extractTag, prompt, totalSpent } from "./claude.mjs";
+import { lessonsFor } from "./lessons.mjs";
 import { findVideo, getMarkdown, pageSections, setMarkdown, unescapeMarkdown, updateVideo } from "./notion.mjs";
 import { videoDir } from "./paths.mjs";
 import { channelReviewStatus } from "./performance.mjs";
@@ -78,26 +79,6 @@ function keepDraftFile(dir) {
 
 const longDate = (date) => date.toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" });
 
-// What the channel's own numbers have taught so far (src/prompts/lessons.md, kept
-// up to date by the channel review). A prompt with a {{lessons}} placeholder gets
-// them there; any other gets them as a section at the end.
-const LESSONS_PATH = new URL("./prompts/lessons.md", import.meta.url);
-const lessons = existsSync(LESSONS_PATH) ? readFileSync(LESSONS_PATH, "utf8").trim() : "";
-function withLessons(name, vars) {
-  const text = readFileSync(new URL(`./prompts/${name}.md`, import.meta.url), "utf8");
-  if (text.includes("{{lessons}}")) return prompt(name, { ...vars, lessons: lessons || "None yet." });
-  if (!lessons) return prompt(name, vars);
-  return `${prompt(name, vars)}
-
-## Lessons from this channel's own numbers
-
-These come from the latest channel review: what viewers of the videos already up actually did. Follow them unless the brief gives a clear reason not to.
-
-<lessons>
-${lessons}
-</lessons>`;
-}
-
 async function main() {
   const video = await findVideo(query, scriptOnly ? "Script Ready" : "Go");
   const dir = videoDir(video.slug);
@@ -130,11 +111,11 @@ async function main() {
     // Each new video starts from a fresh look at how the last ones did.
     const review = await channelReviewStatus();
     if (!review.ok && !skipReview) throw new Error(`${review.message}\nOr add --skip-review to draft without it.`);
-    console.log(`Drafting "${video.title}"\n  ${review.ok ? review.message : "Without a recent channel review (--skip-review)."}${lessons ? " Following the lessons in src/prompts/lessons.md." : ""}\n\n1/2 Researching the brief (web search, a few minutes)...`);
+    console.log(`Drafting "${video.title}"\n  ${review.ok ? review.message : "Without a recent channel review (--skip-review)."}${lessonsFor("brief") ? " Following the lessons in src/prompts/lessons.md." : ""}\n\n1/2 Researching the brief (web search, a few minutes)...`);
     const research = await ask({
       label: "brief",
       system,
-      user: withLessons("brief", vars),
+      user: prompt("brief", vars),
       tools: [{ type: "web_search_20260209", name: "web_search", max_uses: 20 }],
     });
     brief = briefOnPage = demoteHeadings(extractTag(research, "brief"));
@@ -152,7 +133,7 @@ async function main() {
     pinned = section("pinned comment");
     hooks = section("other hooks");
   } else {
-    const reply = await ask({ label: "script", system, user: withLessons("script", { ...vars, brief }) });
+    const reply = await ask({ label: "script", system, user: prompt("script", { ...vars, brief }) });
     script = demoteHeadings(extractTag(reply, "script"));
     pinned = reply.includes("</pinned_comment>") ? extractTag(reply, "pinned_comment") : "";
     if (reply.includes("</hooks>")) {

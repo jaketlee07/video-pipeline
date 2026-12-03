@@ -14,7 +14,7 @@
 //                                  research step reads. No new searches or Claude.
 //
 // Each run is saved to media/ideas/<date>.md (and .json, for --add). Edit CHANNELS
-// to change who's compared.
+// in src/niche.mjs to change who's compared.
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { betaZodOutputFormat } from "@anthropic-ai/sdk/helpers/beta/zod";
@@ -22,15 +22,9 @@ import { z } from "zod";
 import { ask, prompt, totalSpent } from "./claude.mjs";
 import { loadEnv } from "./env.mjs";
 import { notion } from "./notion.mjs";
+import { CHANNELS } from "./niche.mjs";
 import { channelUploads, hasYouTubeKey } from "./youtube.mjs";
 
-// Independent explainer channels in our niche (business, cities, tech, news), by @handle.
-const CHANNELS = [
-  "ModernMBA", "Micro-Econ-YT", "Wendoverproductions", "HowMoneyWorks", "EconomicsExplained",
-  "halfasinteresting", "PolyMatter", "LogicallyAnswered", "MagnatesMedia", "BusinessCasual",
-  "TLDRBusiness", "EconomyMedia", "WallStreetMillennial", "RetailArchaeology", "CityBeautiful",
-  "CityNerd", "Asianometry", "ColdFusion",
-];
 const UPLOADS = 150; // latest uploads read per channel
 const MIN_SECONDS = 181; // Shorts run up to 3 minutes
 const MIN_AGE_DAYS = 21; // younger videos are still gathering views

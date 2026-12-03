@@ -43,6 +43,10 @@ export function seconds(isoDuration = "") {
   return Number(h) * 3600 + Number(m) * 60 + Number(s);
 }
 
+// The largest thumbnail YouTube lists (maxres is 1280×720; standard and high are
+// 4:3 with the 16:9 picture letterboxed inside).
+export const bestThumbnail = (t = {}) => (t.maxres ?? t.standard ?? t.high ?? t.medium ?? t.default)?.url ?? null;
+
 // A channel (by @handle) and its latest `count` uploads, newest first, with views,
 // length and publish date. Null if the handle doesn't exist.
 export async function channelUploads(handle, count) {
@@ -76,6 +80,7 @@ export async function channelUploads(handle, count) {
         seconds: seconds(v.contentDetails.duration),
         views: Number(v.statistics.viewCount ?? 0),
         live: Boolean(v.liveStreamingDetails),
+        thumbnail: bestThumbnail(v.snippet.thumbnails),
       });
     }
   }

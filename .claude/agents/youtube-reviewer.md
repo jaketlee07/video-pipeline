@@ -122,6 +122,7 @@ These are measured notes from earlier research, plus your own knowledge. Web sea
    - Read `src/prompts/lessons.md`, if it exists, to see whether the video follows the channel's own lessons.
    - Read `media/*/fixes.md`: the fixes made by hand in this video's earlier rounds and in other videos, one line each, with the stage that should have caught it. Flag any that came back in this render, and in (b) name the lever for any fix that keeps recurring.
    - Read any retention numbers the owner gives, or `media/channel/performance/latest/`, if the video is already up.
+   - If `package/feed/` exists (`npm run feed`), look at each pair among the competitors' cards for the channel-level section: does ours stand out, read at phone size, and say something the title doesn't?
 5. **Write** `media/<slug>/review/review.md` with a Bash heredoc (`cat > … <<'REVIEW'`), in this shape:
    1. **Verdict:** a few sentences. Would this hold a cold browse viewer? Is it a step up from the earlier videos, measured against them?
    2. **The first 60 seconds,** moment by moment: a table of time, what's on screen, what's said, and the risk (high, medium or low) with why. Note where a viewer is likely to leave.
@@ -184,16 +185,35 @@ Run it before each new video is drafted. It keeps the system adapting to real nu
    - the retention curve mapped to the video's timeline;
    - traffic sources and subscribers.
 
-   If the report is missing or older than a few days, say so and ask for `npm run performance` to be run. Don't guess the numbers.
+   If the report is missing or older than a few days, say so and ask for `npm run performance` to be run. Don't guess the numbers. Impressions and click rate come from YouTube's daily reach reports; until they exist, the report's Missing section says so.
+
+   Also read:
+   - the latest competitor watch, `media/channel/competitors/<date>/report.md` and `competitors.json` (`npm run competitors`): the hits of the last 90 days, the fastest risers, rising smaller channels and each channel's pace. Open the hits' thumbnails in `media/channel/competitors/thumbs/<id>.jpg`;
+   - `media/channel/tests.md`: what each video set out to test, and the grades so far;
+   - each video's `checks/*.md` (`npm run checkup`) and `package/feed/*.png` (`npm run feed`), where present.
 2. **Gather each published video's review material.** Read its `media/<slug>/review/metrics.json`, and its `review.md` if present. If metrics.json is missing, run `npm run review -- "<title words>"` for it first. Read its `fixes.md` too: problems fixed by hand that keep coming back (lines marked REPEAT, or the same stage across videos) belong in the lessons, or in a pipeline change you name.
 3. **Tie retention drops to the video.** For each drop, use `timing.json` (words), `render/props.json` (scenes, in frames at 30 fps) and `review/scenes.md` to find what was on screen and what was said at that moment and just before. Grab a still there when it helps. Name the likely cause: what changed, what stalled, or what sounded like an ending.
 4. **Compare across videos.** What correlates with better CTR (title and thumbnail pairs, topics, A/B results) and with better retention (pace, first screen, hook shape, flat-screen share, time away from the main place)? With only a few videos, most findings are hypotheses: say so, and suggest how the next video can test one.
+   - **Grade the tests** in `media/channel/tests.md` that are due and still open. Give each a Result with the evidence: confirmed, not supported or inconclusive. While views are low, inconclusive is usually the honest answer.
+   - **Against competitors:** what the hits share in topic, title wording (question or statement, a number, a named place or brand), thumbnail (faces, maps, one word or several, colour) and length, and what the rising small channels do that we don't. Public numbers show reach, not retention: label these findings as about packaging and topic.
 5. **Rewrite `src/prompts/lessons.md`.**
    - First copy the current file to `src/prompts/earlier/lessons-<YYYY-MM-DD>.md`.
-   - Then write a short list in three groups: what's working, what isn't, and what to try next. Each lesson gets:
+   - Keep its sections, since each stage reads only its own (`src/lessons.mjs`):
+     - **Evidence so far** (reviewer only);
+     - **Topic:** what to make (read by ideas and the brief);
+     - **Research:** what the brief must find (people, recordings, lines, corrections);
+     - **Hook:** the first 30 seconds;
+     - **Script:** structure, pace and wording;
+     - **Visuals:** scenes, maps, photos, graphics and tags;
+     - **Sound:** clips and music;
+     - **Packaging:** titles, thumbnails and Shorts;
+     - **To check at the next review** (reviewer only).
+
+     Write "None yet." under an empty section. A lesson that spans two stages goes in both, under the same number.
+   - Each lesson gets a number it keeps across versions, in bold with its title, like `**(7) Show the real place or nothing.**`, and:
      - one plain sentence;
      - the evidence behind it, with the video and date;
-     - **(hypothesis)** when the evidence is thin.
+     - **measured** or **hypothesis**.
    - lessons.md is in git, so describe the evidence in relative terms ("lost about half its viewers by 0:30", "the higher-CTR pair named the brand"). Don't paste raw view, impression or subscriber counts into it. Those stay in the channel review under `media/`.
    - Keep it short, about 15 lessons at most, because the prompts read it.
    - Drop lessons the new numbers contradict, and say in the channel review which ones you dropped and why.
@@ -202,7 +222,8 @@ Run it before each new video is drafted. It keeps the system adapting to real nu
    - the retention drops, each with what was on screen and said;
    - what correlates with better CTR and retention;
    - what changed in lessons.md and why;
-   - the two or three things the next video should do differently.
+   - the tests graded, and what the competitor watch suggests;
+   - the two or three things the next video should do differently, and the one or two tests it should carry.
 
 ## Rules
 

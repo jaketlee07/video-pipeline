@@ -206,6 +206,17 @@ Real voices come from official meeting recordings (`npm run clips`):
 - **Hand fixes to tags (`beats.json`):** edit its `raw` list (`shot`, `kind`, `text`, `note`, `cue`), never `beats`. Every render rebuilds `beats` from `raw`, checking and timing each tag against the narration. Claude plans `raw` again whenever the shots or the narration change, so make tag fixes after the scene and narration fixes. Photo sets take tags too (numbers, or a word on its cue like "NDA"), not labels, since each print is already named.
 - **In the render:** a scene that ends with a clip cuts to the next one on the clip's last frame, so the picture behind the clip never flashes back. Side-by-side panels nobody names land together. A page's source tag sits in the bottom corner, and a push in on a page keeps the starts of the lines on screen.
 
+### The learning loop
+
+The channel should get better at what works, from evidence rather than guesses:
+- **Our numbers:** `npm run performance` reads YouTube Analytics. It covers retention lined up with the narration, traffic sources, and impressions and click rate from the daily reach reports.
+- **Competitors:** `npm run competitors` reads public numbers for channels like ours: what's beating its channel's usual right now, what's rising fast, and which smaller channels are breaking out on our kind of story. Public data shows reach, not retention, so it teaches topics and packaging. Pace is studied from videos the owner points at.
+- **Tests:** each video carries one or two deliberate changes, listed in `media/channel/tests.md`. The checks after upload (`npm run checkup` at 48 hours, 7 days and 28 days) grade them, alongside the comments and YouTube's own A/B test.
+- **Lessons by stage:** the channel review writes `src/prompts/lessons.md` in sections (Topic, Research, Hook, Script, Visuals, Sound, Packaging), and each stage's prompt gets only its own. A packaging lesson changes the next thumbnail, and a visual lesson changes the next scene plan.
+- **Before upload:** `npm run feed` shows the thumbnails among real competitors' at phone and desktop size.
+
+With a few dozen views a video, differences between our own videos are mostly chance. Until views grow, competitor hits and the A/B tests are the stronger evidence, and every lesson says whether it's measured or a hypothesis.
+
 ### Finding your way, and fixing at the source
 
 - **Status:** `npm run status` says where each video is, what's next and who does it, and what it has cost. Every stage run is logged with its Claude and ElevenLabs spend (`runs.jsonl`).

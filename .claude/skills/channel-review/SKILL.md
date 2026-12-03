@@ -5,17 +5,21 @@ description: Reviews how the Everyday Case Study channel is doing and updates th
 
 # Channel review
 
-1. **Snapshot:** `npm run performance` (free, read-only). It writes `media/channel/performance/<date>/` (`performance.json`, `report.md`).
+1. **Snapshots:**
+   - `npm run performance` (free, read-only) writes `media/channel/performance/<date>/` (`performance.json`, `report.md`).
+   - Impressions and click-through rate come from the daily reach reports, once YouTube has made them; the report's Missing section says if not.
+   - `npm run competitors` (free, about 600 of the 10,000 daily quota units) writes `media/channel/competitors/<date>/`. That's the hits from the last 90 days, the fastest risers, rising smaller channels and each channel's pace, with thumbnails in `competitors/thumbs/`.
    - If it says the Google sign-in is missing, it only has public views, likes and comments: no retention, click-through or traffic sources.
    - Tell the owner to run `! npm run youtube:auth`. Signing in is theirs to do; never ask for the code or keys in chat.
 2. **Review:** launch the **youtube-reviewer** agent in channel-review mode. Tell it:
    - "channel review";
    - the snapshot's folder;
    - any retention numbers the owner has shared;
-   - to read every video's `fixes.md` for repeated problems.
+   - to read every video's `fixes.md` for repeated problems;
+   - to read the competitor snapshot and `media/channel/tests.md`.
 
    It writes `channel-review.md` beside the snapshot and rewrites `src/prompts/lessons.md`. The old one is kept in `src/prompts/earlier/`.
-3. **Check the new lessons:**
+3. **Check the new lessons.** `lessons.md` keeps its `## ` sections (Evidence so far, Topic, Research, Hook, Script, Visuals, Sound, Packaging, To check at the next review). Each stage reads only its own (`src/lessons.mjs`), so a lesson in the wrong section never reaches the step it's about.
    - Each one has a date and its evidence, and is marked as a guess or as measured.
    - None goes against the owner's rules.
    - No exact figures from the channel's own analytics. The repo is public; `npm run guard` stops them at commit.

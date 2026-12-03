@@ -32,7 +32,10 @@
     "performance": "node src/performance.mjs",
     "youtube:auth": "node src/google-auth.mjs",
     "status": "node src/status.mjs",
-    "guard": "node scripts/commit-guard.mjs"
+    "guard": "node scripts/commit-guard.mjs",
+    "competitors": "node src/competitors.mjs",
+    "checkup": "node src/checkup.mjs",
+    "feed": "node src/feed.mjs"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.136.0",

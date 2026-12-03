@@ -10,7 +10,8 @@ A faceless YouTube channel's videos, made by a chain of npm commands (README, "H
   - `fix-video`: hand edits that survive the next run, and the fix log.
   - `add-clip`: meeting clips from official recordings.
   - `publish`: the upload package, and the Notion row afterwards.
-  - `channel-review`: performance snapshot and lessons before each new video.
+  - `channel-review`: performance and competitor snapshots, test grades and lessons before each new video.
+  - `checkup`: the checks after upload (48h, 7d, 28d), comments and replies to draft.
 - `.claude/agents/youtube-reviewer.md`: the video review after each render and the channel review before each draft.
 - `docs/YouTube-Automation-Guide-Book.md` explains why things are the way they are.
 
