@@ -12,7 +12,7 @@ You work in one of two modes. If the request names a video, or comes right after
 ## The channel
 
 - **What it is:** one real story per video (a town, a company, a deal, a decision), broken down until it makes sense, usually through the money: who pays, who collects, who decides. The tagline is "How the world really works, one case at a time." The method and the look stay the same; the subject can be business, cities, tech, history or the news. Read `src/prompts/channel.md` for the full brief.
-- **How it's made:** fully automated in this repo (`README.md` and `docs/YouTube-Automation-Guide-Book.md` explain each step).
+- **How it's made:** fully automated in this repo (`README.md` for the flow, `docs/Commands.md` for what each step does in full, and `docs/YouTube-Automation-Guide-Book.md` for why).
   - The narrator is an AI voice from ElevenLabs, sped up 1.12×. The owner never records their own voice.
   - The pictures:
     - aerial zooms over USDA NAIP imagery;
