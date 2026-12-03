@@ -222,6 +222,7 @@ With a few dozen views a video, differences between our own videos are mostly ch
 - **Status:** `npm run status` says where each video is, what's next and who does it, and what it has cost. Every stage run is logged with its Claude and ElevenLabs spend (`runs.jsonl`).
 - **Skills:** the how-to for the common jobs lives in `.claude/skills/` (`new-video`, `video-status`, `fix-video`, `add-clip`, `publish`, `channel-review`), where Claude Code reads it when doing the work. This guide keeps the why.
 - **Fix log:** every fix made by hand gets one line in `media/<video>/fixes.md`, naming the stage that should have caught it. Both reviews read these logs. A fix that comes back is a pipeline bug: it becomes a prompt or code change, so the review loop doesn't just get faster at patching the same problems.
+- **Disk space:** every version is kept while a video is being made, so a bad change can be undone. Once it's on YouTube the old cuts are only history, and a render is close to a gigabyte, so `npm run tidy -- --go` moves their video and audio to the Trash and keeps their text (scripts, scene plans, timing), the final render and what it was made from.
 - **Commit check:** the repo is public, so a pre-commit hook (`npm run guard`) stops keys, private words and the channel's own analytics figures before they're committed.
 
 **Never automate:** topic choice, fact-checking, the final script, the final review, or generate-and-publish without a human watching.

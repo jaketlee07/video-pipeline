@@ -19,7 +19,7 @@ A faceless YouTube channel's videos, made by a chain of npm commands (README, "H
 
 - The owner decides the topic, approves the script (checkpoint 1), watches the render (checkpoint 2) and uploads. Never set those Notion statuses yourself.
 - Ask before spending ElevenLabs credits or downloading recordings and photos. Say the cost first.
-- Keep every version: copy a file to `earlier/` before changing it by hand.
+- Keep every version while a video is being made: copy a file to `earlier/` before changing it by hand. Once it's on YouTube, `npm run tidy -- --go` moves its old cuts (video and audio only) to the Trash; their text stays.
 - Nothing private in git: keys, the channel's own analytics figures, anything in `.commit-guard`. The pre-commit hook (`scripts/commit-guard.mjs`, turned on with `git config core.hooksPath .githooks`) checks. Never skip it with `--no-verify`.
 - Commit only when the owner asks.
 - You can't hear audio. List the times for the owner to listen to.

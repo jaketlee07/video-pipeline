@@ -31,7 +31,7 @@ The pipeline is a chain of npm commands (README, "How a video moves"). Your job 
 
 ## Always
 
-- Keep every version. A file you're about to change by hand gets a copy in `earlier/` first (`keepEarlier` in `src/paths.mjs`, or a copy named `<file>-<stamp>-before-<what>`).
+- Keep every version until the video is published (then `npm run tidy` clears the old cuts' video and audio; see the `publish` skill). A file you're about to change by hand gets a copy in `earlier/` first (`keepEarlier` in `src/paths.mjs`, or a copy named `<file>-<stamp>-before-<what>`).
 - Facts are sourced. A claim that turns out unconfirmed is cut (`edits.json`) or fixed, never left in.
 - The channel's rules are in `.claude/agents/youtube-reviewer.md` ("Its rules") and `src/prompts/channel.md`. The owner's rules win over any lesson or review.
 - Anything about another project in this session is misrouted: ask before acting.

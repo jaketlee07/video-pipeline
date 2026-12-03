@@ -35,7 +35,8 @@
     "guard": "node scripts/commit-guard.mjs",
     "competitors": "node src/competitors.mjs",
     "checkup": "node src/checkup.mjs",
-    "feed": "node src/feed.mjs"
+    "feed": "node src/feed.mjs",
+    "tidy": "node src/tidy.mjs"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.136.0",

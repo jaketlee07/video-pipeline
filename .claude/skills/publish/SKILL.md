@@ -30,7 +30,8 @@ argument-hint: "[title words or YouTube link]"
 2. Set the Notion row's Status to **Published** (or **Scheduled**) and put `YouTube: <link>` at the **top** of Notes, keeping the rest of Notes as it is. Rebuild the rich text from each piece's `plain_text`, with the link line first (`notion()` in `src/notion.mjs`; `npm run status` and the channel review read the link from there).
 3. Confirm with `npm run status -- "<words>"`, which should show On YouTube with the link.
 4. Add the video's tests to `media/channel/tests.md`, one `## <slug> · <name>` block each (Declared, Change, Expect, Grade at, Result: open). These are what the video does differently on purpose, plus its title-and-thumbnail A/B pairs.
-5. Remind the owner of what follows:
+5. **Free the disk:** `npm run tidy -- --go` (the owner asked for this after every upload, 2026-12-03). For every video on YouTube it moves to the macOS Trash the earlier full renders, preview renders, old shorts, the old version folders' footage and narration takes, `render/public/`, the full meeting recordings, and the shared Commons preview copies. It keeps each final render, the package, footage, narration, music, clips, shorts and every version's text, and lists what went in `tidied.txt`. Tell the owner how much it freed and that emptying the Trash gets the space back.
+6. Remind the owner of what follows:
    - the checks after upload at 48 hours, 7 days and 28 days (the `checkup` skill; `npm run status` says when each is due);
    - the channel review once the video has about 100 views;
    - any dated item for the pinned comment.
