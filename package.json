@@ -41,7 +41,8 @@
     "feed": "node src/feed.mjs",
     "tidy": "node src/tidy.mjs",
     "test": "node --test test/*.test.mjs",
-    "test:render": "node src/reference-render.mjs"
+    "test:render": "node src/reference-render.mjs",
+    "weekly": "node src/weekly.mjs"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.136.0",

@@ -5,6 +5,7 @@ A faceless YouTube channel's videos, made by a chain of npm commands (README, "H
 ## Start here
 
 - `npm run status` (skill `video-status`): where every video is and what's next.
+- `npm run weekly`: the snapshots and any due checks, run by hand once a week (no scheduled job, by the owner's choice).
 - Skills for the common jobs, in `.claude/skills/`:
   - `new-video`: run the stages, stopping at the owner's checkpoints.
   - `fix-video`: hand edits that survive the next run, and the fix log.
