@@ -15,6 +15,10 @@ export const SECTIONS = ["Topic", "Research", "Hook", "Script", "Visuals", "Soun
 
 export const READS = {
   ideas: ["Topic"],
+  "pitch-material": ["Research", "Visuals"],
+  pitch: ["Topic", "Hook", "Packaging"],
+  hooks: ["Hook"],
+  "hook-critic": ["Hook", "Packaging"],
   brief: ["Topic", "Research", "Hook", "Script", "Visuals"],
   script: ["Hook", "Script"],
   scenes: ["Hook", "Script", "Visuals"],

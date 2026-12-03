@@ -7,6 +7,10 @@ Sub-format: {{subFormat}}
 {{brief}}
 </brief>
 
+<hook>
+{{hook}}
+</hook>
+
 ## Structure
 
 Let the brief decide the length. The narrator reads about 170 words a minute. A brief with several real cases and a long timeline can carry 2,800 to 3,800 words (about 16 to 22 minutes). A thinner one should stay around 2,000 to 2,400 (12 to 14 minutes). Never pad.
@@ -21,14 +25,8 @@ Tell it as a story, not a list of facts.
    - When the story reaches the viewer's own life (their power bill, their taxes), say so in the hook in one clause, not minutes later.
    - End on the wider stake, what this place's fight means for everyone else, or on the question the video answers, never on an expectation nobody really holds. Then one sentence that leaves a thread open about a later turn in the main case ("And the vote turned out to be the easy part."), and the story begins.
 
-   Before writing the script, write five different hooks, one with each of these openings, each told as that chain of turns:
-   - a scene: one real place at one moment, told in concrete detail, with the stake in the first sentence ("When the Walmart in Fairfield, Alabama locked its doors in January 2016, the city lost a third or more of its sales tax overnight.")
-   - someone in a real place: what an ordinary person there runs into, step by step
-   - the thing that should have happened but didn't: state the obvious expectation, then that reality went the other way
-   - a number with a twist: a surprising statistic, then the short sentence that reframes it
-   - a golden age: how good it was, in sensory detail, before the turn
+   The Hook is already written: a round of four openings, ranked by a critic, chose the one below. Use it as the script's Hook word for word. Only its last sentence may change, so it flows into the first chapter.
 
-   Then pick the one a viewer who just clicked would be least able to leave: its first sentence alone would keep them watching, it proves the title's promise within two sentences, the stake is concrete and felt, it leaves a question the viewer needs answered, and every fact in it is in the brief. The script's Hook is that one, smoothed to flow into the first chapter.
 2. Straight into the story: after the hook, go back to where the main case begins and tell it forward. There's no separate setup and no general explainer between the hook and the story; viewers who leave early leave during one. Why this matters to the viewer, and the video's argument in one plain sentence, come inside the first chapter in a few sentences at most, as part of the story. Never announce it ("here's the argument of this video"), and don't list the places or chapters coming up.
 3. How the money works: the first time the story needs it, usually in the first chapter and never before the story starts, walk through who pays whom with one concrete example from the brief's money flows, step by step, so a diagram can follow along.
 4. Four to six chapters that move forward in time or through the event, each built around named people, companies or places and a turn where something changes. Follow one main case through the video, with two or three others for contrast; a place mentioned once in passing confuses more than it adds. Stay with the main case: each other case gets about 45 seconds at most and ties back to it, and the story is never more than about two minutes away from it, since the screen follows the narration and viewers drift once the main place has been gone a while. Pay off one of the hook's threads near the halfway mark, and save the main case's biggest turn for the second half. Each lands one reveal backed by a number, a real case, or a quote from the brief's Quotes and documents. Open each chapter with a fresh question or an unresolved thread that pulls the viewer forward ("But the store closing wasn't what nearly bankrupted the city."), and pay it off before the chapter ends.
@@ -81,8 +79,6 @@ The script should be complete and ready to read as it stands. Give it an editori
 Pick the question in this video that viewers are most likely to argue about: a judgment call the evidence leaves open, with good arguments on both sides, that the takeaway doesn't settle. Have the narrator put it to viewers in one or two sentences in the takeaway, just before the final line, and ask them to say what they think in the comments, without answering it or leaning it toward one side. Never ask it mid-video: there it sounds like the ending, and viewers leave. Ask only once in the script.
 
 ## Format
-
-First, inside <hooks> tags, the five hooks, each under a "### " heading naming its opening (like "### A scene"), written as narration ready to read. Then, inside <hook_choice> tags, the heading of the one you picked, a colon, and one sentence on why it beats the others.
 
 Inside <script> tags, write markdown. Give each part a ### heading: ### Hook, a short name for each chapter (the money explainer counts as one) and ### Takeaway. Under each heading, write the narration as plain paragraphs, with no bullet points, bold or links. Keep paragraphs to two to five sentences.
 

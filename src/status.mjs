@@ -17,6 +17,16 @@ import { allVideos } from "./notion.mjs";
 import { channelReviewStatus, snapshots } from "./performance.mjs";
 
 const MEDIA = fileURLToPath(new URL("../media/", import.meta.url));
+
+const readJson = (path) => (existsSync(path) ? JSON.parse(readFileSync(path, "utf8")) : null);
+// The pitch (npm run pitch) and the claims log (npm run claims), when there are any.
+const pitchOf = (dir) => readJson(join(dir, "pitch", "pitch.json"));
+function claimsOf(dir) {
+  const log = readJson(join(dir, "claims.json"));
+  if (!log) return null;
+  const all = log.paragraphs.flatMap((p) => p.claims);
+  return { all: all.length, blocking: all.filter((c) => ["mismatch", "unsourced"].includes(c.status)).length, uncertain: all.filter((c) => c.status === "uncertain").length };
+}
 const ORDER = ["Idea", "Go", "Script Ready", "Approved", "Rendering", "Review", "Scheduled", "Published"];
 const UP = ["Scheduled", "Published"];
 const RECENT_UP = 2; // published videos shown in the overview
@@ -132,10 +142,21 @@ function stages(video, dir, titles) {
   const status = ORDER.indexOf(video.status);
 
   // Topic and script, from Notion.
-  if (status <= 0) add("·", "Topic", "an Idea in Notion", { who: "You", what: "Mark the row Go in Notion when you pick it." });
+  if (status <= 1) {
+    const pitch = pitchOf(dir);
+    if (pitch) add("✓", "Pitch", `${pitch.verdict}: "${pitch.titles[0]?.title}"`);
+    else add("·", "Pitch", "no material check, titles or thumbnails yet", { who: "Claude", what: `npm run pitch -- ${words} (about $0.75)` });
+  }
+  if (status <= 0) add("·", "Topic", "an Idea in Notion", { who: "You", what: "Read the Pitch on its Notion page, and mark the row Go if it's worth making." });
   else add("✓", "Topic", "marked Go");
   if (status <= 1) add("·", "Brief and script", "not drafted", { who: "Claude", what: `npm run draft -- ${words} (needs a channel review from the last 7 days)` });
   else add("✓", "Brief and script", t.script ? when(t.script) : "on the Notion page");
+  if (status === 2 || (status === 3 && !t.narration)) {
+    const claims = claimsOf(dir);
+    if (!claims) add("·", "Claims log", "not checked", { who: "Claude", what: `npm run claims -- ${words} (cents to a dollar)` });
+    else if (claims.blocking) add("!", "Claims log", `${claims.blocking} of ${claims.all} claims ❌`, { who: "You", what: "Fix the ❌ claims (Claims on the Notion page), then npm run claims, which checks only what changed." });
+    else add("✓", "Claims log", `${claims.all} claims, none ❌${claims.uncertain ? `, ${claims.uncertain} ⚠️ to look at` : ""}`);
+  }
   if (status === 2) add("·", "Your approval", "script waiting in Notion", { who: "You", what: "Fact-check the brief, read the script, and set the row to Approved (checkpoint 1)." });
   else if (status > 2) add("✓", "Your approval", "Approved");
 
@@ -260,7 +281,8 @@ async function detail(video, titles) {
 
 async function overview(videos) {
   const active = videos.filter((v) => v.status && !["Idea", ...UP].includes(v.status));
-  const ideas = videos.filter((v) => v.status === "Idea").length;
+  const ideaRows = videos.filter((v) => v.status === "Idea");
+  const ideas = `${ideaRows.length}${ideaRows.length ? ` (${ideaRows.filter((v) => pitchOf(join(MEDIA, v.slug))).length} pitched)` : ""}`;
   const review = await channelReviewStatus().catch((err) => ({ ok: false, message: err.message }));
 
   console.log(`\nChannel review: ${review.ok ? "✓" : "!"} ${review.message}`);

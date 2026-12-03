@@ -17,12 +17,20 @@
 // the youtube-reviewer agent's channel review; see src/performance.mjs), and the
 // brief and script follow its lessons in src/prompts/lessons.md.
 //
+// The research reads the page's Pitch section (npm run pitch), so it backs the
+// promise the titles and thumbnails make. Then the hook round (src/hooks.mjs):
+// four openings, ranked by a separate critic, and the script is written around
+// the winner. Last, the claims log (src/claims.mjs): every number, quote and
+// decision in the script checked against the brief, on the page for checkpoint 1.
+//
 // A new script never throws the old one away: the script on the page, with your
 // edits and its pinned comment, moves to an "Earlier script, draft N" section at
 // the bottom of the page. Only the section called "Script" is narrated.
 import { existsSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { checkClaims, claimsSection } from "./claims.mjs";
 import { ask, extractTag, prompt, totalSpent } from "./claude.mjs";
+import { hookRound } from "./hooks.mjs";
 import { lessonsFor } from "./lessons.mjs";
 import { findVideo, getMarkdown, pageSections, setMarkdown, unescapeMarkdown, updateVideo } from "./notion.mjs";
 import { videoDir } from "./paths.mjs";
@@ -85,7 +93,13 @@ async function main() {
   const markdown = await getMarkdown(video.id);
   const sections = pageSections(markdown);
   const section = (name) => sections.find((s) => s.name?.toLowerCase() === name)?.body ?? "";
-  const vars = { title: video.title, subFormat: video.subFormat ?? "not set; pick the best fit", notes: video.notes?.trim() || "none" };
+  const pitch = section("pitch") ? unescapeMarkdown(section("pitch")) : "";
+  const vars = {
+    title: video.title,
+    subFormat: video.subFormat ?? "not set; pick the best fit",
+    notes: video.notes?.trim() || "none",
+    pitch: pitch || "No pitch was made for this video (npm run pitch), so there's no package to back yet.",
+  };
   const system = prompt("channel");
   let brief;
   let briefOnPage;
@@ -103,7 +117,7 @@ async function main() {
       throw new Error(`"${video.title}" is "${video.status}", not "Go". Set it to Go in Notion, or add --force.`);
     }
     // Notion marks the empty line a fresh page gets as <empty-block/>.
-    if (markdown.replace(/<empty-block\/>/g, "").trim() && !force) {
+    if (sections.some((s) => s.name?.toLowerCase() !== "pitch") && !force) {
       throw new Error(
         `"${video.title}" already has content on its Notion page. Add --force to redo the brief and script (the current script is kept on the page as an earlier draft), or use --script-only to keep the brief.`,
       );
@@ -111,7 +125,7 @@ async function main() {
     // Each new video starts from a fresh look at how the last ones did.
     const review = await channelReviewStatus();
     if (!review.ok && !skipReview) throw new Error(`${review.message}\nOr add --skip-review to draft without it.`);
-    console.log(`Drafting "${video.title}"\n  ${review.ok ? review.message : "Without a recent channel review (--skip-review)."}${lessonsFor("brief") ? " Following the lessons in src/prompts/lessons.md." : ""}\n\n1/2 Researching the brief (web search, a few minutes)...`);
+    console.log(`Drafting "${video.title}"\n  ${review.ok ? review.message : "Without a recent channel review (--skip-review)."}${lessonsFor("brief") ? " Following the lessons in src/prompts/lessons.md." : ""}\n\n1/4 Researching the brief (web search, a few minutes)${pitch ? ", backing the pitch" : ""}...`);
     const research = await ask({
       label: "brief",
       system,
@@ -120,7 +134,6 @@ async function main() {
     });
     brief = briefOnPage = demoteHeadings(extractTag(research, "brief"));
     writeFileSync(join(dir, "brief.md"), `${brief}\n`);
-    console.log("\n2/2 Writing the script...");
   }
 
   let script;
@@ -133,19 +146,20 @@ async function main() {
     pinned = section("pinned comment");
     hooks = section("other hooks");
   } else {
-    const reply = await ask({ label: "script", system, user: prompt("script", { ...vars, brief }) });
+    console.log("\n2/4 The hook round: four openings, ranked by a critic...");
+    // The hooks need the promise, not the material notes under it.
+    const round = await hookRound({ title: video.title, brief, pitch: pitch.split(/^#{3,4}\s*Material found/m)[0].trim(), system });
+    hookChoice = round.choice;
+    hooks = round.section;
+    console.log("\n3/4 Writing the script around the chosen hook...");
+    const reply = await ask({ label: "script", system, user: prompt("script", { ...vars, brief, hook: round.final }) });
     script = demoteHeadings(extractTag(reply, "script"));
     pinned = reply.includes("</pinned_comment>") ? extractTag(reply, "pinned_comment") : "";
-    if (reply.includes("</hooks>")) {
-      hookChoice = reply.includes("</hook_choice>") ? extractTag(reply, "hook_choice").trim() : "";
-      const used = hookChoice.split(":")[0].replace(/^#+\s*/, "").trim().toLowerCase();
-      const options = extractTag(reply, "hooks")
-        .trim()
-        .replace(/^#{1,4}\s*(.+)$/gm, (line, name) => `### ${name.trim()}${used && name.trim().toLowerCase() === used ? " (narrated)" : ""}`);
-      const why = hookChoice.includes(":") ? ` ${hookChoice.replace(/^[^:]*:\s*/, "").replace(/\.?$/, ".")}` : "";
-      hooks = [`> Not narrated. The draft wrote five openings and narrates the one marked (narrated).${why} To try another, paste it over the Hook part of the Script.`, options].join("\n\n");
-    }
   }
+
+  // Every number, quote and decision in the script, against the brief.
+  console.log("\n4/4 Checking every claim in the script against the brief...");
+  const claims = await checkClaims({ dir, brief, paragraphs: parseScript(script), system });
 
   // The script already on the page becomes an earlier draft.
   const oldScript = section("script");
@@ -159,7 +173,7 @@ async function main() {
   writeFileSync(draftPath, `${script}\n`);
 
   // Any other sections on the page (earlier drafts, your own notes) stay as they are.
-  const ours = new Set(["brief", "script", "pinned comment", "other hooks"]);
+  const ours = new Set(["brief", "script", "pinned comment", "claims", "other hooks"]);
   const others = sections.filter((s) => s.name !== null && !ours.has(s.name.toLowerCase())).map((s) => `## ${s.name}\n\n${s.body}`);
   const preamble = sections.find((s) => s.name === null)?.body;
   await setMarkdown(
@@ -172,6 +186,8 @@ async function main() {
       checkpointNote(draftNumber, draftNumber > 1),
       script,
       ...(pinned ? ["## Pinned comment", pinned] : []),
+      "## Claims",
+      claimsSection(claims),
       ...(hooks ? ["## Other hooks", hooks] : []),
       ...others,
       ...(keepOld ? [earlierSection(archived, oldScript, section("pinned comment"), writtenOn)] : []),
@@ -198,6 +214,7 @@ async function main() {
 Done: "${video.title}" is now Script Ready.
   Script: draft ${draftNumber}, ${words.toLocaleString("en-US")} words, about ${minutes.toFixed(1)} minutes
   Hook: ${hookChoice || "one opening (no alternatives written)"}${hooks ? ", the others are under Other hooks" : ""}
+  Claims: ${claims.paragraphs.reduce((n, p) => n + p.claims.length, 0)} checked against the brief, ${claims.paragraphs.flatMap((p) => p.claims).filter((c) => c.status !== "sourced").length} to look at first (Claims on the page)
   Question for viewers: ${viewerQuestion ? viewerQuestion.text : "none found; add one on the page if you want it"}
   Pinned comment: ${pinned ? "after the script" : "none written; add one on the page if you want it"}
   Earlier script: ${keepOld ? `kept at the bottom of the page as "Earlier script, draft ${archived}", edits and all` : "none"}

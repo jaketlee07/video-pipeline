@@ -6,6 +6,11 @@ Sub-format: {{subFormat}}
 Notes on the idea, from the row's Notes (a starting point: the angle, the news that prompted it, sources to begin with; check every fact, since news moves, and follow the evidence where it leads):
 {{notes}}
 
+The pitch the owner picked this topic from: the titles and thumbnails viewers will be shown, the first 15 seconds, and the material a quick search found. The video has to pay that promise off with evidence, so research what backs it, starting from the material listed.
+<pitch>
+{{pitch}}
+</pitch>
+
 Use web search to build a research brief. Jake should be able to fact-check it in about an hour, and a script will be written from it. Look for the surprising, concrete material that makes the video worth watching: real numbers, named places and companies, dated events, studies and what they found, and the mechanism that connects them. Find at least one specific real case the video can follow, such as a named town, store or company. Find the history too: how things got this way, in dated steps, and the people, companies and funds whose decisions drove it. Also find the non-obvious conclusion the evidence actually supports, which becomes the video's twist.
 
 The video puts its evidence on screen, so look for primary documents worth showing: court records, company filings and announcements, deeds, laws, studies and local news reports, and the exact words in them that matter.
@@ -13,6 +18,8 @@ The video puts its evidence on screen, so look for primary documents worth showi
 Write the brief in markdown inside <brief> tags. Start with this line, before any heading:
 
 **Angle:** one or two sentences giving the video's thesis and why it's surprising.
+
+**Package check:** one or two sentences saying whether the evidence backs the pitch's titles, thumbnails and first 15 seconds. Where it doesn't (a number is off, the twist doesn't hold), say what has to change.
 
 Then these sections, each with a ### heading:
 

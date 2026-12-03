@@ -150,6 +150,14 @@ Code assembles the video; you only check the script and the final render. Two hu
 
 **One-time build (1 to 2 weekends):** Remotion scene components (stock clip with Ken Burns motion, bar and line charts, map zoom, big number, title card, captions, intro/outro), a vertical Shorts template, the Pexels fetch script, and the n8n flow.
 
+### The front of the pipeline: pitch, hook round, claims
+
+Three checks come before any money is spent on a video.
+
+- **The pitch, before Go** (`npm run pitch`). Most views are won or lost on the title and thumbnail, and Walmart's click-through rate said that's where ours lose them. So the package comes first: three titles, three thumbnail ideas and the first 15 seconds, judged against what's working for competitors right now. With them comes a check of the real material: meeting recordings, documents, photos of the people and the places from above. The data center video worked because Fargo's recordings existed, and stock footage of somewhere else, the reviewer's most frequent complaint, fills in when real material is thin. A topic that can't produce a strong package or real material isn't made.
+- **The hook round, inside the draft.** Four openings, each a different way in, are ranked by a separate critic. A writer picking its own favourite is the weakest judge. The critic holds each hook to the pitch's promise, the brief and what our own retention curves taught (the Hook lessons).
+- **The claims log, before voicing** (`npm run claims`). Every number, quote and stated decision in the script is matched to its source in the brief. The data center video's 326-versus-325 count and Fargo's half-annexation were caught after voicing, which cost credits and made the cuts workaround necessary. Voicing now stops while any claim doesn't match the brief or has no source there.
+
 ### Channel review (stage 0, before each new video)
 
 Run `npm run performance`. It saves a snapshot of the channel in `media/channel/performance/<date>/`: for every upload, views, impressions and click-through rate, average view, subscribers, traffic sources and the retention curve, lined up against the video's own narration and scenes, so each big drop shows what was said and on screen at that moment. It needs a one-time Google sign-in (`npm run youtube:auth`); without it, only public views, likes and comments are read. Then ask Claude Code for the **youtube-reviewer** agent's channel review. It compares the videos, ties retention drops to their causes, and rewrites `src/prompts/lessons.md`: a short list of lessons, each with its evidence and date, marked as a hypothesis while the evidence is thin, with the old version kept in `src/prompts/earlier/`. `npm run draft` adds those lessons to the brief and script prompts, and won't start a new video without a review from the last 7 days that covers every published video (`--skip-review` overrides it). Exact numbers stay in `media/`, out of git, since the repo is public.

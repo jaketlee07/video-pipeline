@@ -318,7 +318,15 @@ async function main() {
     console.log(`Packaging "${video.title}": titles, thumbnails, description...`);
     const facts = brief.split(/^###?\s*Key facts\s*$/m)[1]?.split(/^###?\s/m)[0]?.trim() ?? "";
     const listing = parts.map((p, i) => `### Part ${i + 1}: ${p.name} (${clock(p.start)})\n${p.text}`).join("\n\n");
-    const content = [{ type: "text", text: prompt("package", { title: video.title, parts: listing, facts }) }];
+    // The pitch made before the script (npm run pitch), as edited on the page.
+    let pitch = "No pitch was made for this video.";
+    try {
+      const section = pageSection(await getMarkdown(video.id), "Pitch");
+      if (section) pitch = unescapeMarkdown(section).split(/^#{3,4}\s*Material found/m)[0].trim();
+    } catch (err) {
+      console.log(`  (Couldn't read the pitch from Notion: ${err.message})`);
+    }
+    const content = [{ type: "text", text: prompt("package", { title: video.title, parts: listing, facts, pitch }) }];
     for (const [i, bg] of images.entries()) {
       content.push({ type: "text", text: `Image ${i + 1}: ${bg.about}` });
       content.push({ type: "image", source: { type: "base64", media_type: "image/jpeg", data: small(join(dir, bg.file)) } });

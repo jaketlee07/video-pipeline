@@ -10,8 +10,8 @@ The pipeline is a chain of npm commands (README, "How a video moves"). Your job 
 
 ## The owner decides (never do these yourself)
 
-- **The topic.** The owner marks a Notion row Go. You can suggest from `npm run ideas`.
-- **Checkpoint 1.** After the draft, the owner fact-checks the brief, reads the script and sets the row to Approved.
+- **The topic.** The owner marks a Notion row Go, after reading its pitch. You can suggest from `npm run ideas` and pitch the ones the owner names.
+- **Checkpoint 1.** After the draft, the owner checks the claims log, fact-checks the brief, reads the script and sets the row to Approved.
 - **Checkpoint 2.** The owner watches the render with the review beside them.
 - **Spending.** Before anything that spends ElevenLabs credits (`voice`, `sfx`, `music:library`), say what it will cost and wait for a yes. About 1 credit per character of narration; a re-voice only pays for changed paragraphs. Claude API steps are fine as part of a stage the owner asked for; say what they cost afterwards (status adds it up).
 - **Downloads** of recordings or photos: name the file, the source and the size, and ask, unless the owner has already delegated the choice for this video.
@@ -19,15 +19,17 @@ The pipeline is a chain of npm commands (README, "How a video moves"). Your job 
 
 ## Stages
 
-1. **Channel review first.** `npm run draft` refuses to start without a recent one. If status says it's missing or stale, use the `channel-review` skill.
-2. **Draft:** `npm run draft -- "<words>"` (row on Go). Writes the brief and script into the Notion page and sets Script Ready. Then stop: checkpoint 1.
-3. **Scenes:** `npm run scenes -- "<words>"` (row on Approved). Writes `scenes.json` and `narration.txt`.
-4. **Voice:** ask first (credits), then `npm run voice -- "<words>"`. It ends with the narration check (`npm run listen`): list the flagged moments with their times for the owner to hear. You can't hear audio, so never say the narration sounds right.
-5. **Real people and voices,** when the story has them: approved photos in `photos/sources.json`, then `npm run library`; meeting clips with the `add-clip` skill.
-6. **Footage:** `npm run footage -- "<words>"` (about $0.90). Optional Earth Studio flyovers: `npm run earth` (the owner renders the project in Earth Studio).
-7. **Render:** `npm run render -- "<words>"`, 20 to 30 minutes, so run it in the background. `--preview 120` renders 30 s from 2:00 to check one spot.
-8. **Review:** `npm run review -- "<words>"`, then the **youtube-reviewer** agent (video review). Fix what it lists with the `fix-video` skill, render again, and have the reviewer re-check what failed. Then checkpoint 2.
-9. **Publish:** the `publish` skill.
+1. **Pitch:** `npm run pitch -- "<words>"` (an Idea row, about $0.75). The material check and the package before the script. Tell the owner the verdict, the material ratings, the titles and the first 15 seconds, and what to check before Go. Then stop: the owner decides whether to mark it Go. A weak verdict is a reason to skip the topic, so say so plainly.
+2. **Channel review.** `npm run draft` refuses to start without a recent one. If status says it's missing or stale, use the `channel-review` skill.
+3. **Draft:** `npm run draft -- "<words>"` (row on Go; the hook round and claims log add about $1). The brief backs the pitch, the hook round picks the opening, and the claims log goes on the page. Tell the owner the brief's **Package check** line (if the evidence doesn't back the pitch, the titles must change), the hook the critic chose, and every ❌ claim. Then stop: checkpoint 1.
+   - After the owner edits the script, `npm run claims -- "<words>"` checks only the changed paragraphs.
+4. **Scenes:** `npm run scenes -- "<words>"` (row on Approved). Writes `scenes.json` and `narration.txt`.
+5. **Voice:** ask first (credits), then `npm run voice -- "<words>"`. It first brings the claims log up to date and stops while any claim is ❌: show the owner those claims, and never add `--skip-claims` unless the owner says they've checked them. It ends with the narration check (`npm run listen`): list the flagged moments with their times for the owner to hear. You can't hear audio, so never say the narration sounds right.
+6. **Real people and voices,** when the story has them: approved photos in `photos/sources.json`, then `npm run library`; meeting clips with the `add-clip` skill.
+7. **Footage:** `npm run footage -- "<words>"` (about $0.90). Optional Earth Studio flyovers: `npm run earth` (the owner renders the project in Earth Studio).
+8. **Render:** `npm run render -- "<words>"`, 20 to 30 minutes, so run it in the background. `--preview 120` renders 30 s from 2:00 to check one spot.
+9. **Review:** `npm run review -- "<words>"`, then the **youtube-reviewer** agent (video review). Fix what it lists with the `fix-video` skill, render again, and have the reviewer re-check what failed. Then checkpoint 2.
+10. **Publish:** the `publish` skill.
 
 ## Always
 

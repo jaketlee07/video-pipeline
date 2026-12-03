@@ -157,5 +157,32 @@ export function pageSection(markdown, name) {
   return pageSections(markdown).find((s) => s.name?.toLowerCase() === name.toLowerCase())?.body ?? null;
 }
 
+// The exact text of a "## <name>" section in the page's markdown, heading included,
+// up to the next "## " heading, or null.
+function sectionText(markdown, name) {
+  const lines = markdown.split("\n");
+  const start = lines.findIndex((l) => l.trim().toLowerCase() === `## ${name.toLowerCase()}`);
+  if (start < 0) return null;
+  let end = lines.findIndex((l, i) => i > start && /^##\s/.test(l.trim()));
+  if (end < 0) end = lines.length;
+  return lines.slice(start, end).join("\n").replace(/\s+$/, "");
+}
+
+// Writes one "## <name>" section without touching the rest of the page: replaces
+// it where it is, or adds it after the first of `after` that the page has, or at
+// the top.
+export async function setSection(pageId, name, body, { after = [] } = {}) {
+  const markdown = await getMarkdown(pageId);
+  const fresh = `## ${name}\n\n${body.trim()}`;
+  const current = sectionText(markdown, name);
+  if (current) return editMarkdown(pageId, [{ from: current, to: fresh }]);
+  for (const other of after) {
+    const anchor = sectionText(markdown, other);
+    if (anchor) return editMarkdown(pageId, [{ from: anchor, to: `${anchor}\n\n${fresh}` }]);
+  }
+  const rest = markdown.replace(/<empty-block\/>/g, "").trim();
+  return setMarkdown(pageId, rest ? `${fresh}\n\n${markdown}` : fresh);
+}
+
 // Notion's markdown escapes punctuation (\$, \[, \~); this undoes it.
 export const unescapeMarkdown = (text) => text.replace(/\\([\\`*_{}[\]()#+\-.!$~|<>&"'])/g, "$1");

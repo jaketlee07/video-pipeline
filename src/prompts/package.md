@@ -30,6 +30,12 @@ Then a chapter title for every part of the script below, two to six words, the w
 
 Up to twelve searches people would type to find this video: the places, companies and topics.
 
+## The pitch
+
+Before research, the video was pitched with these titles and thumbnails, and its opening was written to pay them off. Start from them: keep a promise the narration pays off, sharpen its wording, and drop any the narration doesn't support.
+
+{{pitch}}
+
 ## The script, part by part
 
 {{parts}}

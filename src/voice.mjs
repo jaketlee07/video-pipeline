@@ -6,6 +6,13 @@
 //   npm run voice                      the row with Status "Approved"
 //   npm run voice -- walmart           the row with "walmart" in its title
 //   npm run voice -- walmart --sample  just the first three paragraphs, to sample.wav
+//   npm run voice -- walmart --skip-claims
+//                                      voice even with claims the log marks ❌, once
+//                                      you've checked them yourself
+//
+// First it brings the claims log up to date (src/claims.mjs: only paragraphs
+// changed since the last check go to Claude, cents) and stops while any claim
+// is a mismatch or unsourced, so a wrong number never costs credits.
 //
 // Each paragraph's audio is kept in media/<slug>/voice/, so a rerun only pays for
 // paragraphs that are new or changed.
@@ -16,13 +23,16 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { VOICE_MODEL, speak, voiceId } from "./elevenlabs.mjs";
 import { checkNarration } from "./listen.mjs";
-import { APPROVED, findVideo, getMarkdown, pageSection } from "./notion.mjs";
+import { blockingClaims, briefFor, checkClaims, CLAIMS_AFTER, claimsSection, describeClaim } from "./claims.mjs";
+import { prompt, totalSpent } from "./claude.mjs";
+import { APPROVED, findVideo, getMarkdown, pageSection, setSection } from "./notion.mjs";
 import { videoDir } from "./paths.mjs";
 import { parseScript, splitSentences } from "./script.mjs";
 
 const args = process.argv.slice(2);
 const force = args.includes("--force");
 const sample = args.includes("--sample");
+const skipClaims = args.includes("--skip-claims");
 const query = args.filter((a) => !a.startsWith("--")).join(" ") || undefined;
 
 const SAMPLE_RATE = 44100;
@@ -99,10 +109,27 @@ async function main() {
   if (sentences.map((s) => s.text).join("\n") !== plan.sentences.map((s) => s.text).join("\n")) {
     throw new Error("narration.txt and scenes.json don't match. Run npm run scenes again.");
   }
-  const page = parseScript(pageSection(await getMarkdown(video.id), "Script") ?? "");
+  const markdown = await getMarkdown(video.id);
+  const page = parseScript(pageSection(markdown, "Script") ?? "");
   const onPage = page.map((p) => p.text);
   if (onPage.join("\n") !== paragraphs.join("\n")) {
     throw new Error("The script on the Notion page changed after its scenes were planned. Run npm run scenes again, then this.");
+  }
+
+  // Every claim checked against the brief before any credits are spent.
+  if (!sample && !skipClaims) {
+    const claims = await checkClaims({ dir, brief: briefFor(markdown, dir), paragraphs: page, system: prompt("channel") });
+    if (claims.checked) {
+      await setSection(video.id, "Claims", claimsSection(claims), { after: CLAIMS_AFTER });
+      console.log(`Claims log: checked ${claims.checked} new or changed paragraph${claims.checked === 1 ? "" : "s"} (Claude, about $${totalSpent().toFixed(2)}).`);
+    }
+    const blocking = blockingClaims(claims);
+    if (blocking.length) {
+      const one = blocking.length === 1;
+      throw new Error(
+        `Not voicing: ${blocking.length} claim${one ? "" : "s"} in the script ${one ? "doesn't" : "don't"} match the brief or ${one ? "has" : "have"} no source there:\n${blocking.map((c) => `  ${describeClaim(c)}`).join("\n")}\nFix the script on the page (or the Brief, if it was wrong), then run this again. Or check them yourself and add --skip-claims.`,
+      );
+    }
   }
 
   const voiceDir = join(dir, "voice");
