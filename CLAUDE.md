@@ -13,6 +13,7 @@ A faceless YouTube channel's videos, made by a chain of npm commands (README, "H
   - `channel-review`: performance and competitor snapshots, test grades and lessons before each new video.
   - `checkup`: the checks after upload (48h, 7d, 28d), comments and replies to draft.
 - `.claude/agents/youtube-reviewer.md`: the video review after each render and the channel review before each draft.
+- `.claude/workflows/review-fix.js`: one round of review, fix and check after each full render, when the owner asks for the loop.
 - `docs/YouTube-Automation-Guide-Book.md` explains why things are the way they are.
 
 ## Rules
@@ -24,3 +25,4 @@ A faceless YouTube channel's videos, made by a chain of npm commands (README, "H
 - Commit only when the owner asks.
 - You can't hear audio. List the times for the owner to listen to.
 - Log each hand fix in `media/<slug>/fixes.md` (`fix-video` skill).
+- After changing timing code (`src/inserts.mjs`, `src/beats.mjs`, `src/script.mjs`), run `npm test`. After changing anything in `remotion/`, run `npm run test:render` (`--update` only when the change was meant).

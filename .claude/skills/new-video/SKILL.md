@@ -29,6 +29,7 @@ The pipeline is a chain of npm commands (README, "How a video moves"). Your job 
 7. **Footage:** `npm run footage -- "<words>"` (about $0.90). Optional Earth Studio flyovers: `npm run earth` (the owner renders the project in Earth Studio).
 8. **Render:** `npm run render -- "<words>"`, 20 to 30 minutes, so run it in the background. `--preview 120` renders 30 s from 2:00 to check one spot.
 9. **Review:** `npm run review -- "<words>"`, then the **youtube-reviewer** agent (video review). Fix what it lists with the `fix-video` skill, render again, and have the reviewer re-check what failed. Then checkpoint 2.
+   - When the owner asks for the loop, run the saved **review-fix** workflow instead, with args `{ video: "<words>", round: N }`. It does one round: review, fix what needs nothing, check each fix. Render in full between rounds (in the background), and stop after three rounds or when nothing doable is left. Bring the owner its waiting list (credits, ears, downloads, decisions) and its cost.
 10. **Publish:** the `publish` skill.
 
 ## Always

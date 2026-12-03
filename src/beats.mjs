@@ -44,11 +44,11 @@ const LABEL_AT = 0.35;
 const plainWord = (text) => text.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "");
 
 // The words said in a scene, in seconds from its start.
-const spokenIn = (words, start, end) =>
+export const spokenIn = (words, start, end) =>
   words.filter((w) => w.start >= start - 0.05 && w.start < end).map((w) => ({ at: Math.max(0, w.start - start), text: w.text, word: plainWord(w.text) }));
 
 // When a cue (a few words copied from the narration) is said, or null.
-function cueAt(said, cue) {
+export function cueAt(said, cue) {
   const want = (cue ?? "").split(/\s+/).map(plainWord).filter(Boolean);
   if (!want.length) return null;
   const i = said.findIndex((_, k) => want.every((c, j) => said[k + j]?.word === c));
@@ -75,7 +75,7 @@ const ONE_WORDS = new Set(["one", "a", "an", "single", "once", "only"]);
 
 // When the narrator says that number, at any scale ("12.7" in "12.7 million"),
 // or in words; null if it isn't said.
-function numberAt(said, value) {
+export function numberAt(said, value) {
   if (value === 0) return said.find((w) => ZERO_WORDS.has(w.word))?.at ?? null;
   if (value === 1) return said.find((w) => ONE_WORDS.has(w.word))?.at ?? null;
   for (const w of said) {
