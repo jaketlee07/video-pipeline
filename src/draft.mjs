@@ -52,7 +52,7 @@ const EARLIER = /^Earlier script, draft (\d+)$/i;
 const OWN_NOTE = /^>\s*(Checkpoint 1:|Not narrated:)/;
 
 const checkpointNote = (draft, hasEarlier) =>
-  "> Checkpoint 1: fact-check the numbers in the brief's Fact-check list and read the script through, editing anything you like, including the question for viewers and the pinned comment at the end. Then set Status to Approved." +
+  "> Checkpoint 1: fact-check the numbers in the brief's Fact-check list and read the script through, editing anything you like, including the question for viewers and the pinned comment at the end. Then set Status to Approved (or type ! npm run approve in Claude Code)." +
   (hasEarlier ? ` This is draft ${draft}; the earlier drafts are kept at the bottom of the page.` : "");
 
 const quoted = (markdown) =>

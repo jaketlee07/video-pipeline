@@ -42,7 +42,12 @@
     "tidy": "node src/tidy.mjs",
     "test": "node --test test/*.test.mjs",
     "test:render": "node src/reference-render.mjs",
-    "weekly": "node src/weekly.mjs"
+    "weekly": "node src/weekly.mjs",
+    "show": "node src/show.mjs",
+    "go": "node src/checkpoint.mjs go",
+    "approve": "node src/checkpoint.mjs approve",
+    "hear": "node src/hear.mjs",
+    "watch": "node src/watch.mjs"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.136.0",

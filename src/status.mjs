@@ -147,17 +147,17 @@ function stages(video, dir, titles) {
     if (pitch) add("✓", "Pitch", `${pitch.verdict}: "${pitch.titles[0]?.title}"`);
     else add("·", "Pitch", "no material check, titles or thumbnails yet", { who: "Claude", what: `npm run pitch -- ${words} (about $0.75)` });
   }
-  if (status <= 0) add("·", "Topic", "an Idea in Notion", { who: "You", what: "Read the Pitch on its Notion page, and mark the row Go if it's worth making." });
+  if (status <= 0) add("·", "Topic", "an Idea in Notion", { who: "You", what: `Read the Pitch (Notion, or npm run show -- ${words} pitch), and mark the row Go if it's worth making (Notion, or ! npm run go -- ${words}).` });
   else add("✓", "Topic", "marked Go");
   if (status <= 1) add("·", "Brief and script", "not drafted", { who: "Claude", what: `npm run draft -- ${words} (needs a channel review from the last 7 days)` });
   else add("✓", "Brief and script", t.script ? when(t.script) : "on the Notion page");
   if (status === 2 || (status === 3 && !t.narration)) {
     const claims = claimsOf(dir);
     if (!claims) add("·", "Claims log", "not checked", { who: "Claude", what: `npm run claims -- ${words} (cents to a dollar)` });
-    else if (claims.blocking) add("!", "Claims log", `${claims.blocking} of ${claims.all} claims ❌`, { who: "You", what: "Fix the ❌ claims (Claims on the Notion page), then npm run claims, which checks only what changed." });
+    else if (claims.blocking) add("!", "Claims log", `${claims.blocking} of ${claims.all} claims ❌`, { who: "You", what: `Fix the ❌ claims (Claims on the Notion page, or npm run show -- ${words} claims), then npm run claims -- ${words}, which checks only what changed.` });
     else add("✓", "Claims log", `${claims.all} claims, none ❌${claims.uncertain ? `, ${claims.uncertain} ⚠️ to look at` : ""}`);
   }
-  if (status === 2) add("·", "Your approval", "script waiting in Notion", { who: "You", what: "Fact-check the brief, read the script, and set the row to Approved (checkpoint 1)." });
+  if (status === 2) add("·", "Your approval", "script waiting in Notion", { who: "You", what: `Fact-check the brief, read the script, and set the row to Approved: checkpoint 1 (Notion, or ! npm run approve -- ${words}).` });
   else if (status > 2) add("✓", "Your approval", "Approved");
 
   if (status >= 3) {
@@ -226,7 +226,7 @@ function stages(video, dir, titles) {
         const detail = last ? `not run on this render (last: ${when(last.at)}${lastChecks ? `, ${lastChecks.failed.length} of ${lastChecks.total} failed` : ""})` : "not run";
         add(UP.includes(video.status) ? "–" : "·", "Reviewer", detail, measured && { who: "Claude", what: "Ask Claude Code for the youtube-reviewer agent's review of this render." });
       }
-      if (!UP.includes(video.status)) add("·", "Your watch", "checkpoint 2", { who: "You", what: "Watch the render with the review beside you." });
+      if (!UP.includes(video.status)) add("·", "Your watch", "checkpoint 2", { who: "You", what: `Watch the render with the review beside you (npm run watch -- ${words}).` });
       else add("✓", "Your watch", "done");
     }
 

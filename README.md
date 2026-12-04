@@ -14,15 +14,16 @@ A Notion table is the control panel: each video is a row, and its Status says wh
 - **`npm run status`** shows where every video is, what comes next and who does it.
 - **In Claude Code**, the skills do the common jobs: `/new-video`, `/video-status`, `/checkup`, `/publish`, `/channel-review`, `/fix-video` and `/add-clip`. They're listed [below](#working-in-claude-code).
 - **Once a week,** run `npm run weekly`.
+- **Without leaving Claude Code:** `npm run show` prints the pitch, claims or script, you set the checkpoints with `! npm run go` and `! npm run approve`, `npm run hear` plays the narration moments to check, and `npm run watch` opens the render. Only the upload and the comment replies happen in YouTube Studio.
 
 ## How a video moves
 
 ```mermaid
 flowchart TD
   idea["Idea in Notion"] --> pitch["npm run pitch<br/>material check, titles, thumbnails, first 15 s"]
-  pitch --> go{{"You: mark it Go"}}
+  pitch --> go{{"You: mark it Go<br/>in Notion, or ! npm run go"}}
   go --> draft["npm run draft<br/>brief, hook round, script, claims log"]
-  draft --> approve{{"You: check the claims, edit, approve<br/>checkpoint 1"}}
+  draft --> approve{{"You: check the claims, edit, approve<br/>checkpoint 1: in Notion, or ! npm run approve"}}
   approve --> scenes["npm run scenes<br/>creative director, then the scene plan"]
   scenes --> voice["npm run voice<br/>credits, with your OK"]
   voice --> footage["npm run footage"]
@@ -35,7 +36,7 @@ flowchart TD
 ```
 
 0. **Before each new video:** `npm run weekly` (or `npm run performance` and `npm run competitors`), then the channel review (`/channel-review`). It grades the last videos' tests and rewrites `src/prompts/lessons.md`, whose sections each stage reads. `npm run draft` won't start without a recent review.
-1. **Pitch:** `npm run pitch -- "<title words>"` on an idea. Read the **Pitch** on its Notion page: the material found, three titles and thumbnails, the first 15 seconds, and a verdict. If it's worth making, set the row to **Go**.
+1. **Pitch:** `npm run pitch -- "<title words>"` on an idea. Read the **Pitch** on its Notion page: the material found, three titles and thumbnails, the first 15 seconds, and a verdict. If it's worth making, set the row to **Go**. From Claude Code: `npm run show -- "<title words>" pitch` prints the Pitch, and you type `! npm run go -- "<title words>"`.
 2. **Draft:** `npm run draft`. The research backs the pitch, a critic picks the best of four hooks, and the script and its claims log go on the page.
 3. **Checkpoint 1:** on the page, start with **Claims** (every ❌ and ⚠️, with what the brief says). Fact-check the brief's key numbers and quotes, and edit the script freely.
    - A paragraph starting `[pause]` gets a beat of silence.
@@ -43,12 +44,13 @@ flowchart TD
    - `npm run claims` re-checks what you changed. Then set the row to **Approved**.
    - A new take from the brief: `npm run draft -- "<title words>" --script-only` (about $0.50). The old script is kept on the page as an earlier draft.
    - A script edited outside Notion: `--from-file=edited.md`.
+   - From Claude Code: `npm run show -- "<title words>" claims` (or `script`, `brief`, `hooks`) prints that part of the page; `npm run show -- "<title words>" script --save` writes the script to `script-edit.md` for Claude Code to edit with you, and `npm run draft -- "<title words>" --from-file=media/<video>/script-edit.md` puts it back. Then type `! npm run approve -- "<title words>"`. It lists any ❌ claims left first.
 4. **Scenes:** `npm run scenes`. The creative director writes `direction.md` first; read it and edit anything. A new visual device it proposes gets built before the render, with your OK.
-5. **Voice:** `npm run voice`, which spends ElevenLabs credits (Claude Code asks you before running it). Then play the moments the narration check lists. To fix a misread, respell the word in the script and run `scenes` and `voice` again; only that paragraph is paid for.
+5. **Voice:** `npm run voice`, which spends ElevenLabs credits (Claude Code asks you before running it). Then play the moments the narration check lists (`npm run hear` plays them). To fix a misread, respell the word in the script and run `scenes` and `voice` again; only that paragraph is paid for.
 6. **Real people and voices,** when the story has them: approved photos with `npm run library`, and meeting clips with `npm run clips`.
 7. **Footage and render:** `npm run footage` (about $0.90), then `npm run render` (20 to 30 minutes).
 8. **Review:** `npm run review` and the youtube-reviewer agent, or the **review-fix** workflow for up to three rounds of review, fix and check. Fixes that need credits, your ears or your judgment come back to you as a list.
-9. **Checkpoint 2:** watch the render with the review beside you.
+9. **Checkpoint 2:** watch the render with the review beside you. `npm run watch` opens it in QuickTime (`--at=2:13` to jump), and `npm run hear -- "<title words>" --at=2:13` plays a moment's sound.
 10. **Package:** `npm run package`, then `npm run feed` to see the thumbnails among real ones. Upload by hand, following `package/upload.txt` top to bottom.
 11. **After upload:** `/publish` records the link in Notion and adds the video's tests. `npm run tidy -- --go` frees the disk, and the checks run at 48 hours, 7 days and 28 days (`npm run weekly` or `/checkup`).
 
@@ -71,6 +73,7 @@ One line each here. Each command links to [everything it does](docs/Commands.md)
 | --- | --- | --- |
 | [`npm run ideas`](docs/Commands.md#npm-run-ideas) | Topics from the videos that beat their own channel's usual; `--add` puts them in Notion as Idea rows. | Claude, about $0.10 |
 | [`npm run pitch`](docs/Commands.md#npm-run-pitch) | Before Go: is the real material there, and can it win the click? Titles, thumbnails, the first 15 seconds and a verdict. | Claude, about $0.75 |
+| [`npm run go`](docs/Commands.md#npm-run-go--npm-run-approve) | You mark the topic Go from a terminal (typed with `!` in Claude Code), after it shows the pitch's verdict. | Free |
 
 ### The script (checkpoint 1)
 
@@ -78,6 +81,8 @@ One line each here. Each command links to [everything it does](docs/Commands.md)
 | --- | --- | --- |
 | [`npm run draft`](docs/Commands.md#npm-run-draft) | The brief (backing the pitch), the hook round, the script and the claims log, on the row's Notion page. | Claude; the hook round and claims add about $1 |
 | [`npm run claims`](docs/Commands.md#npm-run-claims) | Every number, quote and decision in the script checked against the brief. Voicing stops on a ❌. | Claude, about $0.50, then cents |
+| [`npm run show`](docs/Commands.md#npm-run-show) | Prints a part of the Notion page (pitch, brief, script, claims, hooks), the direction or the review; `--save` puts the script in a file to edit. | Free |
+| [`npm run approve`](docs/Commands.md#npm-run-go--npm-run-approve) | You approve the script from a terminal (checkpoint 1, typed with `!`), after it lists any ❌ claims left. | Free |
 
 ### Planning, voice and pictures
 
@@ -88,6 +93,7 @@ One line each here. Each command links to [everything it does](docs/Commands.md)
 | [`npm run photos`](docs/Commands.md#npm-run-photos) | Adds photo sets to a plan: a person with name and role, two side by side, prints, a sequence. | Claude |
 | [`npm run voice`](docs/Commands.md#npm-run-voice) | The narrator reads the script, with the timing of every word. Checks the claims log first. | ElevenLabs, about 1 credit a character |
 | [`npm run listen`](docs/Commands.md#npm-run-listen) | Checks the narration says what the script says, and lists the moments to hear. | Claude, about $0.03 |
+| [`npm run hear`](docs/Commands.md#npm-run-hear) | Plays the moments the narration check flagged, or any time of the render, through your speakers. | Free |
 | [`npm run library`](docs/Commands.md#npm-run-library) | A video's own real photos (approved by hand), for people and events no free library has. | Free |
 | [`npm run clips`](docs/Commands.md#npm-run-clips) | Real voices from official meeting recordings: transcribe, suggest, cut, caption. | Free; Claude for `--suggest` |
 | [`npm run footage`](docs/Commands.md#npm-run-footage) | Finds every picture: real places from above, maps, documents, web pages, photos and stock. | Claude, about $0.90 |
@@ -107,6 +113,7 @@ One line each here. Each command links to [everything it does](docs/Commands.md)
 | --- | --- | --- |
 | [`npm run render`](docs/Commands.md#npm-run-render) | Remotion assembles the video: pictures, tags, clips, music, sound effects, captions and the end screen. | Claude, about $0.20 (tags); 20 to 30 minutes |
 | [`npm run review`](docs/Commands.md#npm-run-review) | Stills, contact sheets and measurements for the youtube-reviewer agent. | Free |
+| [`npm run watch`](docs/Commands.md#npm-run-watch) | Opens the render in QuickTime Player, at a time if you give one. | Free |
 
 ### Upload and after
 

@@ -6,6 +6,7 @@ A faceless YouTube channel's videos, made by a chain of npm commands (README, "H
 
 - `npm run status` (skill `video-status`): where every video is and what's next.
 - `npm run weekly`: the snapshots and any due checks, run by hand once a week (no scheduled job, by the owner's choice).
+- A whole video can be made from Claude Code: `npm run show` reads the Notion page, the owner sets the checkpoints with `! npm run go` and `! npm run approve`, `npm run hear` plays narration moments and `npm run watch` opens the render. Only the upload and the comment replies happen in YouTube Studio, by the owner.
 - Skills for the common jobs, in `.claude/skills/`:
   - `new-video`: run the stages, stopping at the owner's checkpoints.
   - `fix-video`: hand edits that survive the next run, and the fix log.
@@ -19,7 +20,7 @@ A faceless YouTube channel's videos, made by a chain of npm commands (README, "H
 
 ## Rules
 
-- The owner decides the topic, approves the script (checkpoint 1), watches the render (checkpoint 2) and uploads. Never set those Notion statuses yourself.
+- The owner decides the topic, approves the script (checkpoint 1), watches the render (checkpoint 2) and uploads. Never set those Notion statuses yourself, and never run `npm run go` or `npm run approve`: the owner types those, with `!`.
 - Ask before spending ElevenLabs credits or downloading recordings and photos. Say the cost first.
 - Keep every version while a video is being made: copy a file to `earlier/` before changing it by hand. Once it's on YouTube, `npm run tidy -- --go` moves its old cuts (video and audio only) to the Trash; their text stays.
 - Nothing private in git: keys, the channel's own analytics figures, anything in `.commit-guard`. The pre-commit hook (`scripts/commit-guard.mjs`, turned on with `git config core.hooksPath .githooks`) checks. Never skip it with `--no-verify`.

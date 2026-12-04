@@ -30,6 +30,10 @@ Finds topics. Reads the latest uploads of about 18 explainer channels in our nic
 
 Before a topic is picked, for an **Idea** row: is the real material there, and can the video win the click? A material check (web search) looks for the real case, official recordings of the meetings, documents to show, photos of the people, the places from above (any US site) and the numbers, rating each strong, some or thin. Then, from that material, three titles, three thumbnail ideas, the first 15 seconds for the best pair, and a verdict (strong, possible or weak) judged against the latest competitor hits. It goes in a **Pitch** section on the row's page and in `media/<video>/pitch/`; mark the row Go if it's worth making. About $0.75.
 
+### `npm run go` / `npm run approve`
+
+Your two checkpoints, set from a terminal instead of in Notion: `npm run go -- "<title words>"` moves an **Idea** row to **Go**, and `npm run approve -- "<title words>"` moves a **Script Ready** row to **Approved** (checkpoint 1). In Claude Code, type them yourself with the `!` prefix; Claude never runs them. Before moving the row, each says what's still open: for Go, the pitch's verdict (or that there's no pitch); for Approved, every ❌ claim left, the number of ⚠️ ones, and how many paragraphs changed since the last claims check, from `claims.json` and the page, with no new check. Neither stops you, but voicing still stops on a ❌. A row in any other status is refused (`--force` moves it anyway). Free.
+
 ## The script (checkpoint 1)
 
 ### `npm run draft`
@@ -39,6 +43,10 @@ For the row set to **Go**: Claude researches a sourced brief that backs the page
 ### `npm run claims`
 
 The claims log: every number, quote and stated decision in the page's **Script**, checked against the **Brief** and marked sourced, uncertain ⚠️, mismatched ❌ or unsourced ❌, with its source and date, in a **Claims** section on the page (and `media/<video>/claims.md`). The draft makes it; run it again after editing the script, and only the changed paragraphs are checked (cents). `npm run voice` brings it up to date first and won't spend credits while any claim is ❌ (`--skip-claims` once you've checked them yourself).
+
+### `npm run show`
+
+Reads a video's Notion page in the terminal, for checkpoint 1 in Claude Code: `npm run show -- "<title words>"` lists the page's parts with their length and the row's Status, and `npm run show -- "<title words>" pitch` prints one (also `brief`, `script`, `claims`, `hooks` for the other hooks, `pinned` for the pinned comment), without Notion's escapes. `direction` and `review` print `direction.md` and `review/review.md` from `media/<video>/`. `npm run show -- "<title words>" script --save` writes the Script, minus the pipeline's notes, to `media/<video>/script-edit.md` (an edited copy already there goes to `earlier/` first); after editing it, `npm run draft -- "<title words>" --from-file=media/<video>/script-edit.md` puts it on the page as a new draft, keeps the one before at the bottom, and checks the changed paragraphs' claims again. Read-only apart from `--save`. Run by Claude, the output reaches Claude; to see it yourself, type it with `!`. Free.
 
 ## Planning, voice and pictures
 
@@ -61,6 +69,10 @@ For the **Approved** row with scenes: the narrator reads `narration.txt` (Eleven
 ### `npm run listen`
 
 Checks the narration says what the script says: Whisper (`brew install whisper-cpp`; its 574 MB model downloads on first use) transcribes `narration.wav` on this Mac in about 35 seconds, the transcript is lined up against the script word by word, and Claude (about $0.03) sorts the differences into misreads (a wrong number, a skipped or added word, an abbreviation read out wrong) and ones that are only Whisper spelling a word its own way. Prints what to listen to, with times, and saves a 7-second clip of each to `media/<video>/listen/`. Results in `listen.json`.
+
+### `npm run hear`
+
+Plays sound through this Mac's speakers (`afplay`), so the listening can start from Claude Code. `npm run hear -- "<title words>"` plays each moment the narration check flagged (`listen.json`), with what the script says and what Whisper heard; `--only=2` plays just the second. `--at=2:13` plays 8 seconds of the render from 2:13, music and clips included, since the review's times are render times (`--for=15` for longer; `--narration` for the narration alone, at narration times, which is also what plays before there's a render). It warns when the narration is newer than its check. It plays out loud, so Claude runs it only when you ask. Free.
 
 ### `npm run library`
 
@@ -101,6 +113,10 @@ For a row with narration and footage: Remotion (`remotion/`) assembles the video
 ### `npm run review`
 
 For a rendered row (the one in **Review**, or name it): the material for the youtube-reviewer agent, in `media/<video>/review/`, with no Claude calls: a still every second for the first 90 s and every 15 s after, contact sheets (the first minute every 3 s, the whole video every 20 s, key screens at phone width), `scenes.md` (every scene's time, kind, picture source, beats and narration) and `metrics.md` (words a minute, sentence lengths, how often something changes by stretch, the longest stretches with no change, no number tag or no mention of the main place, screen time by kind and the share of flat screens, maps, where the comment question sits, loudness, and what the narration check flagged), beside the channel's earlier videos. Skipped when it's up to date with the render (`--force` makes it again); an earlier run moves to `review/earlier/`. Then ask Claude Code for the **youtube-reviewer** agent (`.claude/agents/youtube-reviewer.md`), a YouTube strategist for this niche, which writes `review/review.md`: the first minute moment by moment, where attention sags, visuals, competitors, packaging, hard pass/fail checks, and fixes before upload and for the pipeline.
+
+### `npm run watch`
+
+Opens a video's latest full render in QuickTime Player (`--preview` for the last preview). `--at=2:13` jumps there and plays: that drives QuickTime with AppleScript, and the first time macOS asks whether your terminal may control QuickTime Player (System Settings, Privacy & Security, Automation). Without that, the file still opens and the time to go to is printed. It points to the review to keep beside it (`npm run show -- "<title words>" review`). Free.
 
 ## Upload and after
 

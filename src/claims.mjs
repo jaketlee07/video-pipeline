@@ -104,6 +104,24 @@ export function claimsSection(result) {
 
 export const CLAIMS_AFTER = ["Pinned comment", "Script"];
 
+// Where the claims log stands against the Script on the page now, without a new
+// check: the ❌ and ⚠️ claims in paragraphs that haven't changed since the last
+// check, and how many paragraphs have changed (or are new) since.
+export function claimsStanding(markdown, dir) {
+  const path = join(dir, "claims.json");
+  if (!existsSync(path)) return { logged: false, blocking: [], uncertain: [], unchecked: 0 };
+  const log = JSON.parse(readFileSync(path, "utf8"));
+  const now = new Set(parseScript(pageSection(markdown, "Script") ?? "").map((p) => hash(p.text)));
+  const current = { paragraphs: log.paragraphs.filter((p) => now.has(p.hash)) };
+  const logged = new Set(log.paragraphs.map((p) => p.hash));
+  return {
+    logged: true,
+    blocking: blockingClaims(current),
+    uncertain: all(current).filter((c) => c.status === "uncertain"),
+    unchecked: [...now].filter((h) => !logged.has(h)).length,
+  };
+}
+
 async function main() {
   const query = process.argv.slice(2).filter((a) => !a.startsWith("--")).join(" ") || undefined;
   const video = await findVideo(query, "Script Ready");
