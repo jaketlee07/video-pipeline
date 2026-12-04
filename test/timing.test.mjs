@@ -1,6 +1,8 @@
 // Checks for the timing code that has broken quietly before: where meeting clips
 // sit and what moves after them, cuts, tag cues, sentences and scenes, and the
-// labels of the checks after upload. Plain code, no network, no Claude:
+// labels of the checks after upload. Also the checks the channel reviews asked
+// for: a script that strays from its main place, a tag over a name on a map, and
+// how the performance report reads drops and reach. Plain code, no network, no Claude:
 //
 //   npm test
 //
@@ -8,10 +10,11 @@
 // render compared frame by frame with a saved reference).
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { cueAt, numberAt, spokenIn } from "../src/beats.mjs";
+import { cueAt, numberAt, spokenIn, tagPlace } from "../src/beats.mjs";
 import { labelFor } from "../src/checkup.mjs";
 import { fitClips } from "../src/inserts.mjs";
-import { fitToSentences, parseScript, splitSentences } from "../src/script.mjs";
+import { mapRetention, reachCoverage } from "../src/performance.mjs";
+import { fitToSentences, parseScript, placeGaps, splitSentences, WORDS_PER_SECOND } from "../src/script.mjs";
 
 const BREATH = 0.35; // src/inserts.mjs
 const near = (a, b, message) => assert.ok(Math.abs(a - b) < 1e-9, `${message ?? ""} expected ${b}, got ${a}`);
@@ -164,4 +167,64 @@ test("checks after upload are labeled by the video's age", () => {
     [0.7, 2, 4, 7, 12, 28, 40].map(labelFor),
     ["day-1", "48h", "day-4", "7d", "day-12", "28d", "day-40"],
   );
+});
+
+// A paragraph of n words with no place in it.
+const filler = (n) => Array.from({ length: n }, (_, i) => (i % 10 === 9 ? "away." : "away")).join(" ");
+
+test("a script that goes more than two minutes without its main place is caught, and one that doesn't isn't", () => {
+  const minute = Math.round(60 * WORDS_PER_SECOND);
+  const away = parseScript(`### Hook\nHarwood said yes.\n\n${filler(3 * minute)}\n\nBack in Harwood, it was done.`);
+  const gaps = placeGaps(away, ["Harwood"]);
+  assert.equal(gaps.length, 1);
+  assert.ok(gaps[0].seconds > 170 && gaps[0].seconds < 190, `about three minutes, got ${gaps[0].seconds}`);
+  assert.equal(gaps[0].first.text.split(" ")[0], "away");
+  const near = parseScript(`Harwood said yes.\n\n${filler(minute)}\n\nHarwood's school, the Harwood site.\n\n${filler(minute)}\n\nIn Harwood, done.`);
+  assert.deepEqual(placeGaps(near, ["Harwood"]), []);
+  // Another name for it counts too.
+  assert.deepEqual(placeGaps(parseScript(`${filler(3 * minute)} the site.`), ["Harwood", "the site"]).length, 0);
+});
+
+// A flat satellite map (no zoom, no tilt room to spare) with one pin.
+const satMap = (pin) => ({
+  move: "map",
+  startMpp: 10,
+  endMpp: 10,
+  levels: [{ mpp: 10, width: 3840, height: 2160 }],
+  pins: [{ label: "Harwood Elementary", note: null, x: 0, y: 0, ...pin }],
+  areas: [],
+  context: [],
+});
+
+test("a tag that would cover a name on the map moves to the top, or is left out", () => {
+  const tag = { text: "1 YES", note: "one town", at: 2, until: 4 };
+  const frames = 150;
+  // A pin well above the middle: the tag stays at the bottom.
+  assert.deepEqual(tagPlace(tag, { ground: satMap({ y: 2000 }), frames }), { place: "bottom" });
+  // A pin low in the frame, where the tag goes: it moves to the top.
+  assert.deepEqual(tagPlace(tag, { ground: satMap({ y: -2400 }), frames }), { place: "top" });
+  // ...unless the top is taken (a place's name at the top left, a logo at the top right).
+  assert.deepEqual(tagPlace(tag, { ground: satMap({ y: -2400 }), frames, topLeft: true, topRight: true }), { place: null, covers: "Harwood Elementary" });
+  // Not a map: nothing to cover.
+  assert.deepEqual(tagPlace(tag, { ground: null, frames }), { place: "bottom" });
+});
+
+test("a drop over two steps of the retention curve is one drop", () => {
+  // 100 viewers; 15 leave from 0:10 to 0:20 and 22 more by 0:30, then a slow leak.
+  const watch = [1, 1, 0.85, 0.63, 0.6, 0.57, 0.54, 0.51, 0.48, 0.45, 0.42];
+  const curve = watch.map((w, i) => ({ ratio: i / 10, watch: w }));
+  const { drops, still } = mapRetention(curve, 100, null);
+  near(drops[0].from, 10);
+  near(drops[0].to, 30);
+  assert.ok(Math.abs(drops[0].lost - 0.37) < 1e-9, `lost ${drops[0].lost}`);
+  assert.equal(still["0:30"], 0.63);
+});
+
+test("reach days count the video's full Pacific days the reports cover", () => {
+  // Up on Nov 24 (Pacific), seen on the morning of Dec 3: Nov 24 to Dec 2 is 9 days.
+  assert.deepEqual(reachCoverage("2026-11-24T15:00:00Z", ["2026-11-29", "2026-12-02"], new Date("2026-12-03T18:00:00Z")), { covered: 2, of: 9 });
+  // Up yesterday afternoon: its one day so far.
+  assert.deepEqual(reachCoverage("2026-12-02T18:00:00Z", ["2026-12-02"], new Date("2026-12-03T18:00:00Z")), { covered: 1, of: 1 });
+  // Up today: nothing to cover yet.
+  assert.deepEqual(reachCoverage("2026-12-03T17:00:00Z", ["2026-12-02"], new Date("2026-12-03T18:00:00Z")), { covered: 0, of: 0 });
 });

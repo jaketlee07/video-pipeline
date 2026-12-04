@@ -97,3 +97,49 @@ export function fitToSentences(scenes, count) {
 
 // Narrator pace once sped up in the voice step (SPEED): about 170 words a minute.
 export const WORDS_PER_SECOND = 2.83;
+
+// The longest a script should go without naming its main place (lesson 6): the
+// screen follows the narration, and viewers drift once the place has been gone a
+// while. Every published video broke it, the data center's in four cuts running,
+// so the draft is checked for it rather than the review.
+export const PLACE_GAP_SECONDS = 120;
+
+const escapeRegExp = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+/**
+ * Stretches of a script that go more than `limit` seconds, at the narrator's
+ * pace, without naming the main place. `names` are the ways the narration names
+ * it ("Harwood", "the Harwood site"). Returns them longest first, each as
+ * { from, to, seconds, first, last }: times in seconds from the start, and the
+ * sentences that open and close the stretch.
+ */
+export function placeGaps(paragraphs, names, limit = PLACE_GAP_SECONDS) {
+  const patterns = names
+    .map((n) => n.trim())
+    .filter(Boolean)
+    .map((n) => new RegExp(`(?<![\\p{L}\\p{N}])${escapeRegExp(n)}(?![\\p{L}\\p{N}])`, "iu"));
+  if (!patterns.length) return [];
+  let clock = 0;
+  const timed = splitSentences(paragraphs).map((s) => {
+    const start = clock;
+    clock += s.words / WORDS_PER_SECOND;
+    return { ...s, start, end: clock, names: patterns.some((p) => p.test(s.text)) };
+  });
+  const gaps = [];
+  let since = 0;
+  let stretch = [];
+  const close = (to) => {
+    if (stretch.length && to - since > limit) gaps.push({ from: since, to, seconds: to - since, first: stretch[0], last: stretch.at(-1) });
+  };
+  for (const s of timed) {
+    if (!s.names) {
+      stretch.push(s);
+      continue;
+    }
+    close(s.start);
+    since = s.end;
+    stretch = [];
+  }
+  close(clock);
+  return gaps.sort((a, b) => b.seconds - a.seconds);
+}

@@ -7,8 +7,10 @@
 // Claude picks them (src/prompts/beats.md, about $0.20). Every one is checked
 // against the narration: a tag's number must be said in its shot, a cue must be
 // words the narrator really says, and a label goes only on a photo whose source
-// title names it. Kept in media/<slug>/beats.json and planned again only when the
-// shots or the narration change (or with npm run render -- <video> --beats).
+// title names it. A tag over a map never covers a name drawn on it (a pin, an
+// area, a nearby city): it moves to the top of the frame, or is left out. Kept in
+// media/<slug>/beats.json and planned again only when the shots or the narration
+// change (or with npm run render -- <video> --beats).
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -18,6 +20,7 @@ import { ask, prompt } from "./claude.mjs";
 import { directionFor } from "./direction.mjs";
 import { prepareLogos } from "./logos.mjs";
 import { clock } from "./parts.mjs";
+import { groundNames, overlaps, tagBox, W } from "../remotion/screen.js";
 
 const Plan = z.object({
   beats: z.array(
@@ -89,6 +92,33 @@ export function numberAt(said, value) {
 // A year on its own ("AROUND 2021") isn't worth a tag.
 const isYear = (text, value) => Number.isInteger(value) && value >= 1900 && value <= 2100 && !/[$%,]/.test(text) && (text.match(/\d+/g) ?? []).length === 1;
 
+// The map or aerial a shot draws names on (pins, areas, nearby cities), or null.
+const groundOf = (scene) => scene.map?.sat ?? (scene.kind === "footage" && scene.media?.kind === "aerial" && !scene.media.earth ? scene.media : null);
+
+/**
+ * Where a tag can sit over a shot without covering a name drawn on its map:
+ * { place: "bottom" }, { place: "top" }, or { place: null, covers } with the name
+ * it would cover in both. `tag` has `at` and `until` in seconds from the shot's
+ * start; `shot` its map or aerial (`ground`), its length in frames, whether it's
+ * a flyover (`high`) and what sits in the top corners already (a place's name or
+ * a label at the top left, a logo at the top right).
+ */
+export function tagPlace(tag, { ground, frames, high = false, topLeft = false, topRight = false }) {
+  if (!ground) return { place: "bottom" };
+  // The camera keeps moving, so check a few moments while the tag is up.
+  const names = [0, 0.25, 0.5, 0.75, 1].flatMap((k) => {
+    const seconds = tag.at + (tag.until - tag.at) * k;
+    return groundNames(ground, Math.min(1, (seconds * FPS) / Math.max(1, frames - 1)), frames);
+  });
+  const covered = (box) => names.find((n) => overlaps(box, n));
+  const bottom = covered(tagBox(tag, "bottom", high));
+  if (!bottom) return { place: "bottom" };
+  const top = tagBox(tag, "top");
+  const corners = [...(topLeft ? [{ x0: 40, y0: 40, x1: 820, y1: 190, text: "the name at the top left" }] : []), ...(topRight ? [{ x0: W - 480, y0: 40, x1: W - 40, y1: 240, text: "the logo" }] : [])];
+  if (!covered(top) && !corners.some((c) => overlaps(top, c))) return { place: "top" };
+  return { place: null, covers: bottom.text };
+}
+
 // What's in a shot, for the prompt, and whether a label may name it.
 function describe(scene, pick) {
   // Real photos as prints, each already named by its own caption: tags only.
@@ -128,7 +158,10 @@ export async function planBeats({ video, dir, plan, timing, scenes, pickOf, forc
     .map((s) => {
       const { start, end } = times.get(s.id);
       const p = planned.get(s.id);
-      return { id: s.id, start, end, part: p.part, narration: p.narration, line: s.line, ...describe(s, pickOf(s.id)) };
+      const ground = groundOf(s);
+      // An aerial's own name sits at the top left while it plays (Aerial.jsx's PlaceLabel).
+      const placeLabel = Boolean(ground && s.media === ground && ground.label && ground.intro !== false);
+      return { id: s.id, start, end, part: p.part, narration: p.narration, line: s.line, ground, frames: s.frames, high: Boolean(s.media?.earth), placeLabel, ...describe(s, pickOf(s.id)) };
     });
   if (!shots.length) return new Map();
 
@@ -256,6 +289,15 @@ export async function planBeats({ video, dir, plan, timing, scenes, pickOf, forc
         const l = logoOf.get(b.brand);
         b.logo = { src: l.file, width: l.width, height: l.height, light: Boolean(l.light) };
       }
+    }
+    // Never over a name on the map: at the top instead, or left out.
+    const corners = { topLeft: shot.placeLabel || out.some((x) => x.kind === "label"), topRight: out.some((x) => x.kind === "logo") };
+    for (const b of out.filter((x) => x.kind === "tag")) {
+      const where = tagPlace(b, { ...shot, ...corners });
+      if (where.place === "top") b.place = "top";
+      if (where.place) continue;
+      dropped.push(`tag "${b.text}" in scene ${shot.id}: it would cover "${where.covers}" on the map, and the top is taken`);
+      out.splice(out.indexOf(b), 1);
     }
     if (out.length) result.set(shot.id, out);
   }

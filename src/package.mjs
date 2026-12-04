@@ -66,7 +66,7 @@ const Picture = z.object({
   label: z
     .object({
       big: z.string().describe("A number or one or two words, at most 8 characters: '33%+', '<1%', 'BANKRUPT'"),
-      small: z.string().describe("What it is, at most 26 characters: 'of the city's sales tax'"),
+      small: z.string().describe("Empty, unless the number would mislead without it; then what it is in about three words, at most 26 characters: 'of sales tax'"),
       tone: z.enum(["amber", "red", "light"]).describe("amber for the number that matters, red for a loss, light for the plain side of a contrast"),
     })
     .nullable()
@@ -76,7 +76,7 @@ const Package = z.object({
   titles: z.array(z.object({ title: z.string(), why: z.string() })),
   thumbnails: z.array(
     z.object({
-      kicker: z.string().describe("A few small words above the headline, or empty"),
+      kicker: z.string().describe("Leave empty: no small words above the headline"),
       headline: z.string().describe("Two to four words that hook (a twist, a conflict or a stake) and name the subject, at most 22 characters"),
       accent: z.string().describe("The one headline word to color: the one carrying the twist"),
       pictures: z.array(Picture).describe("One picture filling the frame, or two side by side"),

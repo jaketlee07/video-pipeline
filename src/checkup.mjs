@@ -22,7 +22,7 @@ import { fileURLToPath } from "node:url";
 import { googleGet } from "./google-auth.mjs";
 import { allVideos } from "./notion.mjs";
 import { keepEarlier } from "./paths.mjs";
-import { snapshots } from "./performance.mjs";
+import { clickRateOf, snapshots } from "./performance.mjs";
 import { hasYouTubeKey, youtube } from "./youtube.mjs";
 
 const MEDIA = fileURLToPath(new URL("../media/", import.meta.url));
@@ -105,7 +105,7 @@ function atSameAge(id, age, history) {
 const row = (name, v, age) => {
   const a = v.analytics ?? {};
   const still = v.retention?.still ?? {};
-  return `| ${name} | ${age.toFixed(1)} d | ${num(a.views ?? v.views)} | ${a.impressions == null ? "?" : num(a.impressions)} | ${pct(a.clickRate, 1)} | ${clock(a.averageViewSeconds)} (${pct(a.averageViewPercent)}) | ${pct(still["0:30"])} | ${pct(still["1:00"])} |`;
+  return `| ${name} | ${age.toFixed(1)} d | ${num(a.views ?? v.views)} | ${a.impressions == null ? "?" : num(a.impressions)} | ${pct(clickRateOf(a), 1)} | ${clock(a.averageViewSeconds)} (${pct(a.averageViewPercent)}) | ${pct(still["0:30"])} | ${pct(still["1:00"])} |`;
 };
 
 async function main() {
