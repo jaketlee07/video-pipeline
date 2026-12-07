@@ -56,11 +56,22 @@ export function sfxEvents(scenes, fps, clips = []) {
     if (frame == null || !Number.isFinite(frame)) return;
     events.push({ name, from: Math.max(0, Math.round(frame)), volume });
   };
+  // Where a meeting clip ends: the speaker's last words get a quiet beat, not a
+  // whoosh, so the cut to the next picture there is silent (the owner, Dec 5, 2026:
+  // the whoosh made the end of a clip feel rushed, as if it cut the speaker off).
+  const clipEnds = clips.map((c) => c.from + c.frames);
+  const afterClip = (frame) => clipEnds.some((end) => Math.abs(frame - end) <= 3);
   for (const s of scenes) {
     if (s.kind === "end") continue;
     const at = (f) => s.from + f;
     // A cut to a new picture, just ahead of it.
-    if (s.cut && s.from > 0) add("whoosh", s.from - 3);
+    if (s.cut && s.from > 0 && !afterClip(s.from)) add("whoosh", s.from - 3);
+    // A map before the scene's own shot (render.mjs, `lead`): the odd one out
+    // singled out, then the cut into the shot.
+    if (s.lead) {
+      if (s.lead.map.oneAt != null) add("pop", at(s.lead.map.oneAt));
+      add("whoosh", at(s.lead.frames - 3));
+    }
     // Words over a shot, a number card, and a key line partway through.
     if (s.kind === "title" && s.title?.style !== "question") add("rise", at(4));
     if (s.kind === "number") {
@@ -126,11 +137,9 @@ export function sfxEvents(scenes, fps, clips = []) {
     // A quote highlighted on a document card (Document.jsx).
     if (s.kind === "document" && s.document?.highlight) add("pen", at(0.9 * fps));
   }
-  // A clip from a meeting recording (Clip.jsx) cuts in and out with a whoosh.
-  for (const c of clips) {
-    add("whoosh", c.from - 3);
-    add("whoosh", c.from + c.frames - 3, VOLUME.whoosh * 0.7);
-  }
+  // A clip from a meeting recording (Clip.jsx) comes in with a whoosh and ends
+  // without one.
+  for (const c of clips) add("whoosh", c.from - 3);
   // In order, nothing on top of anything else, versions taken in turn.
   events.sort((a, b) => a.from - b.from);
   // One whoosh per edge: a clip ending right where the next scene cuts in gets one, not two.

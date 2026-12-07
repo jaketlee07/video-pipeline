@@ -385,7 +385,15 @@ async function main() {
 
   // The description keeps to the story, chapters and credits; every source from
   // the brief goes in sources.txt instead.
-  const sources = sourcesOf(brief);
+  // Plus the figures on a map before a scene's own shot (render.mjs, `lead`): each
+  // place's source, and the map's own (where the list of places comes from).
+  const sources = [
+    ...sourcesOf(brief),
+    ...plan.scenes.flatMap((s) => [
+      ...(s.lead?.map?.sources ?? []),
+      ...(s.lead?.map?.places ?? []).filter((p) => p.url).map((p) => ({ text: `Opening map, ${p.label}${p.rating ? `: ${p.rating}` : ""}`, url: p.url })),
+    ]),
+  ];
   const chapters = chapterList(parts, words.chapters);
   const description = describe(words, chapters, credits);
   for (const name of ["upload.txt", "sources.txt", "description.txt", "pinned-comment.txt"]) keepEarlier(join(out, name));

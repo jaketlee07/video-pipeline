@@ -102,8 +102,9 @@ async function makeClip(dir, photoFile, frames, seed, file) {
   if (!(frames >= 1)) throw new Error(`a clip needs at least one frame, not ${frames}`);
   mkdirSync(join(dir, "footage/parallax"), { recursive: true });
   const move = camera(seed);
-  const color = loadColor(join(dir, photoFile));
-  const depth = prepareDepth(await loadDepth(dir, photoFile), move);
+  const source = opaque(dir, photoFile);
+  const color = loadColor(join(dir, source));
+  const depth = prepareDepth(await loadDepth(dir, photoFile, source), move);
   const part = join(dir, file.replace(/\.mp4$/, ".part.mp4"));
   try {
     await encode(part, frames, color, depth, (f) => frameMove(move, f / frames));
@@ -159,6 +160,20 @@ function frameMove({ pushIn, vx, vy }, t) {
 
 // ---------- the photo and its depth ----------
 
+// A photo with transparency (a PNG cut-out) is flattened onto black first: read
+// as plain RGB, its transparent pixels show whatever colours they still hold, as
+// streaks across the frame. Returns the file to read, relative to `dir`.
+const ALPHA = /^(rgba|bgra|argb|abgr|ya|yuva|gbrap|pal8)/;
+function opaque(dir, photoFile) {
+  const format = execFileSync("ffprobe", ["-v", "error", "-select_streams", "v:0", "-show_entries", "stream=pix_fmt", "-of", "csv=p=0", join(dir, photoFile)], { encoding: "utf8" }).trim();
+  if (!ALPHA.test(format)) return photoFile;
+  const flat = `footage/parallax/${basename(photoFile, extname(photoFile))}.flat.png`;
+  if (!existsSync(join(dir, flat))) {
+    execFileSync("ffmpeg", ["-v", "error", "-y", "-i", join(dir, photoFile), "-vf", "format=rgba,premultiply=inplace=1,format=rgb24", "-frames:v", "1", join(dir, flat)]);
+  }
+  return flat;
+}
+
 function loadColor(path) {
   const filter = `scale=${W}:${H}:force_original_aspect_ratio=increase:flags=lanczos,crop=${W}:${H}`;
   let raw;
@@ -174,7 +189,7 @@ function loadColor(path) {
 let estimator;
 
 // The model's depth for the whole photo, 0 to 1 with 1 nearest, kept as a 16-bit PNG.
-async function loadDepth(dir, photoFile) {
+async function loadDepth(dir, photoFile, source = photoFile) {
   const cached = join(dir, "footage/parallax", `${basename(photoFile, extname(photoFile))}.depth.png`);
   if (!existsSync(cached)) {
     estimator ??= (async () => {
@@ -185,7 +200,7 @@ async function loadDepth(dir, photoFile) {
       estimator = undefined;
       throw err;
     });
-    const result = await (await estimator)(join(dir, photoFile));
+    const result = await (await estimator)(join(dir, source));
     const { dims, data } = (Array.isArray(result) ? result[0] : result).predicted_depth;
     const [height, width] = dims.slice(-2);
     let lo = Infinity, hi = -Infinity;

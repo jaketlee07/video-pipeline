@@ -183,7 +183,13 @@ async function mapData(spec, dir) {
 // A US map with a dot for every place in a set (every local vote on one question,
 // say), coloured by how it went: { dots, counts }. Places come from the scene's
 // own `map` (planned from the brief), with coordinates or a place to look up.
-async function tallyMap(spec) {
+//
+// A ratings map (`kind: "ratings"`) is the same map for a set of places that each
+// carry a credit rating (`rating`, like "AA+"): the dots are coloured by rating
+// group (AAA, AA, A, BBB…), counted by group, and the odd one out is the place
+// marked `odd`. `source` names where the ratings come from, shown under the count.
+export async function tallyMap(spec) {
+  const ratings = spec.kind === "ratings";
   const dots = [];
   for (const p of spec.places) {
     const at = p.lat != null && p.lon != null ? p : await geocode(p.query ?? `${p.label}, ${p.state}`);
@@ -192,7 +198,13 @@ async function tallyMap(spec) {
       console.log(`  Tally map: couldn't place ${p.label}, ${p.state}; it's counted but not drawn.`);
       continue;
     }
-    dots.push({ label: p.label, state: p.state, result: p.result, x: Math.round(xy[0] * 10) / 10, y: Math.round(xy[1] * 10) / 10 });
+    const rated = ratings ? { rating: p.rating, group: ratingGroup(p.rating), odd: Boolean(p.odd) } : {};
+    dots.push({ label: p.label, state: p.state, result: p.result ?? null, ...rated, x: Math.round(xy[0] * 10) / 10, y: Math.round(xy[1] * 10) / 10 });
+  }
+  if (ratings) {
+    const groups = [...new Set(dots.map((d) => d.group))].sort((a, b) => RATING_GROUPS.indexOf(a) - RATING_GROUPS.indexOf(b));
+    const counts = Object.fromEntries(groups.map((g) => [g, dots.filter((d) => d.group === g).length]));
+    return { style: "tally", kind: "ratings", dots, counts, total: spec.places.length, title: spec.title ?? null, source: spec.source ?? null, replay: false, countAs: null };
   }
   // Places that share a point (several measures in one town) sit in a small ring
   // around it, so each shows.
@@ -212,6 +224,15 @@ async function tallyMap(spec) {
   // count) starts with every dot already there.
   const replay = Boolean(spec.replay ?? (spec.restCue && !spec.countCue));
   return { style: "tally", dots, counts, total: spec.places.length, title: spec.title ?? null, replay, countAs: spec.countAs ?? null };
+}
+
+// Credit rating groups, best first: "AA+" and "AA-" are both AA. Moody's style
+// ("Aa2", "Baa3") is read the same way.
+const RATING_GROUPS = ["AAA", "AA", "A", "BBB", "BB", "B"];
+function ratingGroup(rating) {
+  const moodys = { Aaa: "AAA", Aa: "AA", A: "A", Baa: "BBB", Ba: "BB", B: "B" };
+  const letters = String(rating ?? "").replace(/[^A-Za-z]/g, "");
+  return moodys[letters] ?? letters.toUpperCase();
 }
 
 // Is a point inside a ring (both in the same units)?

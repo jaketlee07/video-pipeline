@@ -37,7 +37,9 @@ const Scene = z.object({
   place: z.string().nullable().describe("For map and aerial scenes, the real place (e.g. 'Kimball, West Virginia'), otherwise null"),
   chart: z
     .object({
-      kind: z.enum(["bar", "line"]),
+      kind: z
+        .enum(["bar", "line", "ladder"])
+        .describe("ladder: credit ratings against the line where junk begins; each point is an agency, value is how many notches above junk it rates the debt (BBB-/Baa3 is 1, BB+/Ba1 is 0, lower is negative), display is its rating as the brief gives it"),
       headline: z.string().describe("One or two words naming what the data shows, like 'BURNOUT'"),
       title: z.string().describe("What's plotted, plainly"),
       unit: z.string(),

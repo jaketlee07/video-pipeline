@@ -46,9 +46,12 @@ export async function shortLink(url) {
   return url;
 }
 
-// Wikimedia Commons is the default source, so only other sources are named.
+// Wikimedia Commons is the default source, so only other sources are named. A
+// long aside in brackets after the name ("Mr. Matté (if there is an issue with this
+// image, contact me…)") is dropped, since cutting it at 60 characters left half of it.
+const authorName = (author) => (author ?? "unknown").replace(/\s*\([^)]{20,}(\)|$).*$/s, "").slice(0, 60);
 const creditLine = async (what, c) =>
-  `${what}: ${(c.author ?? "unknown").slice(0, 60)}, ${c.license}${c.source === "Wikimedia Commons" ? "" : `, ${c.source}`}: ${await shortLink(c.pageURL)}`;
+  `${what}: ${authorName(c.author)}, ${c.license}${c.source === "Wikimedia Commons" ? "" : `, ${c.source}`}: ${await shortLink(c.pageURL)}`;
 
 // The credit lines for the scenes in `sceneIds` (all of them when it's null), plus
 // any `extraPicks` (a thumbnail's backgrounds). A scene can hold the shot of the one
@@ -112,6 +115,9 @@ export async function creditsFor({ dir, plan, footage, sceneIds = null, extraPic
   const earthPath = join(dir, "earth.json");
   const flown = existsSync(earthPath) ? Object.keys(JSON.parse(readFileSync(earthPath, "utf8")).clips ?? {}) : [];
   if (flown.some((id) => shown(Number(id)))) credits.push("3D flyovers: Google Earth Studio (imagery attribution shown on screen)");
+  // A map before a scene's own shot (render.mjs, `lead`) names where its figures
+  // come from (each place's own source goes in sources.txt).
+  for (const s of plan.scenes.filter((x) => shown(x.id) && x.lead?.map?.credit)) credits.push(s.lead.map.credit);
   // Outlines of towns and buildings, and the places on maps, come from OpenStreetMap,
   // whose license (ODbL) asks for this credit.
   if (scenes.some((e) => ["aerial", "change"].includes(e.pick?.kind)) || plan.scenes.some((s) => shown(s.id) && s.type === "map")) {

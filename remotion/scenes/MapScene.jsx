@@ -57,6 +57,9 @@ function SatelliteMap({ map }) {
 
 // The colour of each result on a tally map.
 const RESULT = { against: colors.danger, for: colors.accent2, pending: colors.muted };
+// And of each credit rating group on a ratings map: the safest in teal, through
+// amber, to red for the group just above junk.
+const RATING = { AAA: colors.accent2, AA: "#5B9FD6", A: colors.accent, BBB: colors.danger, BB: colors.danger, B: colors.danger };
 
 // A dot for every place in a set (every local vote on one question), lighting up
 // west to east as the narrator gives the total (`countAt`, in frames), counted at
@@ -65,14 +68,18 @@ const RESULT = { against: colors.danger, for: colors.accent2, pending: colors.mu
 // `restAt` the others pulse instead ("what was everyone else voting on?").
 // `zoomOut` frames before the end, the camera closes in on the odd one out,
 // leading into the next shot of it.
+// A ratings map (`kind` "ratings") has every dot there from the first frame,
+// coloured by rating group, and singles out the place marked `odd` with its rating.
 function TallyMap({ map }) {
   const frame = useCurrentFrame();
   const { fps, durationInFrames } = useVideoConfig();
   const clamp = { extrapolateLeft: "clamp", extrapolateRight: "clamp" };
-  const odd = map.dots.find((d) => d.result === "for");
+  const ratings = map.kind === "ratings";
+  const odd = ratings ? map.dots.find((d) => d.odd) : map.dots.find((d) => d.result === "for");
   const order = [...map.dots].sort((a, b) => a.x - b.x);
-  const countAt = map.replay ? 0 : (map.countAt ?? 8);
-  const spread = map.replay ? 0 : Math.min(2.2 * fps, Math.max(fps, (map.oneAt ?? durationInFrames * 0.6) - countAt - 8));
+  // Already there on the first frame, the muted preview in the feed.
+  const countAt = ratings ? -30 : map.replay ? 0 : (map.countAt ?? 8);
+  const spread = map.replay || ratings ? 0 : Math.min(2.2 * fps, Math.max(fps, (map.oneAt ?? durationInFrames * 0.6) - countAt - 8));
   const shownAt = (d) => countAt + (order.indexOf(d) / Math.max(1, order.length - 1)) * spread;
   const oneAt = map.oneAt ?? (map.replay ? 0 : countAt + spread + 10);
   const one = map.replay ? 1 : interpolate(frame, [oneAt, oneAt + 12], [0, 1], clamp);
@@ -112,9 +119,11 @@ function TallyMap({ map }) {
           const isOdd = d === odd;
           const pulse = restAt != null && !isOdd ? 1 + 0.35 * Math.max(0, Math.sin(((frame - restAt - i * 1.5) / fps) * Math.PI * 2)) * interpolate(frame, [restAt, restAt + 6], [0, 1], clamp) : 1;
           // Until the reveal, the odd one out looks like the rest.
-          const fill = isOdd ? (one > 0.5 ? RESULT.for : RESULT.against) : RESULT[d.result] ?? colors.muted;
-          const r = (isOdd ? 11 + 9 * one : 11) * s * pulse;
-          const dim = isOdd ? 1 : 1 - 0.45 * one * (restAt != null && frame >= restAt ? 0 : 1);
+          const fill = ratings ? (RATING[d.group] ?? colors.muted) : isOdd ? (one > 0.5 ? RESULT.for : RESULT.against) : RESULT[d.result] ?? colors.muted;
+          // A ratings map has few dots (the biggest cities), so they can be bigger.
+          const size = ratings ? 15 : 11;
+          const r = (isOdd ? size + (ratings ? 11 : 9) * one : size) * s * pulse;
+          const dim = isOdd ? 1 : 1 - (ratings ? 0.3 : 0.45) * one * (restAt != null && frame >= restAt ? 0 : 1);
           return (
             <g key={i} opacity={dim}>
               <circle cx={x} cy={y} r={r * 2.1} fill={fill} opacity={0.22} />
@@ -127,9 +136,11 @@ function TallyMap({ map }) {
           const ring = interpolate((frame - oneAt) % 30, [0, 30], [0, 1], clamp);
           return (
             <g opacity={1 - z}>
-              <circle cx={x} cy={y} r={20 + 50 * ring} fill="none" stroke={RESULT.for} strokeWidth={4} opacity={(1 - ring) * one} />
-              <text x={x + 38} y={y + 16} fontFamily={fonts.display} fontWeight={800} fontSize={58} letterSpacing={1} fill={colors.text} stroke={colors.background} strokeWidth={9} paintOrder="stroke" opacity={one} style={{ textTransform: "uppercase" }}>
-                {`${odd.label}, ${STATE_ABBR[odd.state] ?? odd.state}`}
+              <circle cx={x} cy={y} r={20 + 50 * ring} fill="none" stroke={ratings ? (RATING[odd.group] ?? colors.text) : RESULT.for} strokeWidth={4} opacity={(1 - ring) * one} />
+              {/* A ratings map names it on the left, clear of the East Coast's dots. */}
+              <text x={ratings ? x - 38 : x + 38} y={y + 16} textAnchor={ratings ? "end" : "start"} fontFamily={fonts.display} fontWeight={800} fontSize={58} letterSpacing={1} fill={colors.text} stroke={colors.background} strokeWidth={9} paintOrder="stroke" opacity={one} style={{ textTransform: "uppercase" }}>
+                {ratings ? odd.label : `${odd.label}, ${STATE_ABBR[odd.state] ?? odd.state}`}
+                {ratings && <tspan fill={RATING[odd.group] ?? colors.text}>{` · ${odd.rating}`}</tspan>}
               </text>
             </g>
           );
@@ -141,6 +152,16 @@ function TallyMap({ map }) {
           {counted}
           <span style={{ fontSize: 44, marginLeft: 16, letterSpacing: 2, color: colors.muted, textTransform: "uppercase" }}>{map.title ?? "local votes"}</span>
         </div>
+        {ratings ? (
+          <>
+            <div style={{ marginTop: 14, display: "flex", gap: 30, fontFamily: fonts.display, fontWeight: 800, fontSize: 52 }}>
+              {Object.entries(map.counts).map(([group, n]) => (
+                <span key={group} style={{ color: RATING[group] ?? colors.muted }}>{`${n} ${group}`}</span>
+              ))}
+            </div>
+            {map.source && <div style={{ marginTop: 10, fontFamily: fonts.body, fontWeight: 600, fontSize: 26, color: colors.muted }}>{map.source}</div>}
+          </>
+        ) : (
         <div style={{ marginTop: 14, display: "flex", gap: 30, fontFamily: fonts.display, fontWeight: 800, fontSize: 52, opacity: one }}>
           {map.countAs ? (
             <span style={{ color: RESULT.for }}>ONLY {map.counts.for ?? 0} YES</span>
@@ -152,6 +173,7 @@ function TallyMap({ map }) {
             </>
           )}
         </div>
+        )}
       </div>
     </AbsoluteFill>
   );

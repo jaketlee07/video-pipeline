@@ -15,9 +15,21 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 // Public domain, CC0, CC BY and CC BY-SA: free to use in a monetized video with a credit.
 const FREE_LICENSE = /^(pd|cc0|cc-by-\d|cc-by-sa-\d)/i;
 
+// A fetch that waits and tries again when the server says it's busy (429, 503):
+// Wikimedia rate-limits a burst of downloads. It waits as long as Retry-After
+// asks (at most a minute), or 5, 10, 20 and 40 seconds, then gives up.
+export async function politeFetch(url, init = {}) {
+  for (let attempt = 0; ; attempt++) {
+    const res = await fetch(url, { ...init, headers: { "User-Agent": agentFor(url), ...init.headers } });
+    if (![429, 503].includes(res.status) || attempt === 4) return res;
+    const asked = Number(res.headers.get("retry-after"));
+    await new Promise((r) => setTimeout(r, 1000 * (Number.isFinite(asked) && asked > 0 ? Math.min(60, asked) : 5 * 2 ** attempt)));
+  }
+}
+
 async function api(params) {
   const url = `https://commons.wikimedia.org/w/api.php?${new URLSearchParams({ action: "query", format: "json", formatversion: "2", ...params })}`;
-  const res = await fetch(url, { headers: { "User-Agent": USER_AGENT } });
+  const res = await politeFetch(url, { headers: { "User-Agent": USER_AGENT } });
   if (!res.ok) throw new Error(`Wikimedia Commons ${res.status}: ${(await res.text()).slice(0, 200)}`);
   return res.json();
 }

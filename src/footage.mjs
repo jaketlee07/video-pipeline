@@ -27,7 +27,7 @@ import { z } from "zod";
 import { ask, prompt, totalSpent } from "./claude.mjs";
 import { prepareAerials } from "./aerial.mjs";
 import { searchArchive } from "./archive.mjs";
-import { agentFor, photoURL, searchCommons, searchCommonsPeople, searchCommonsVideos } from "./commons.mjs";
+import { agentFor, photoURL, politeFetch, searchCommons, searchCommonsPeople, searchCommonsVideos } from "./commons.mjs";
 import { coverrPage, searchCoverr } from "./coverr.mjs";
 import { prepareLogos } from "./logos.mjs";
 import { captureWebsites, dateOf } from "./website.mjs";
@@ -794,6 +794,23 @@ async function main() {
     const ext = pick.kind === "video" ? ".mp4" : extname(pick.title ?? new URL(pick.url).pathname).toLowerCase();
     pick.file = `footage/${id}-${k === undefined ? "" : `${k + 1}-`}${pick.id}${ext}`;
   }
+  // footage.json, written before the downloads too, so picks that cost Claude
+  // aren't lost when a download fails: the next run keeps them and fetches only
+  // the files still missing.
+  const save = () => {
+    const all = [...scenes.map((s) => entries.get(s.id)), ...webEntries.values()].sort((a, b) => a.id - b.id);
+    const sets = all.filter((e) => e.pick?.kind === "set");
+    const picks = all.filter((e) => e.pick).flatMap((e) => (e.pick.kind === "set" ? e.pick.shots : [e.pick]));
+    // All the aerial zooms share one credit, and all the before-and-afters another.
+    // Public-domain and CC0 picks are listed too, which costs nothing and answers a
+    // copyright claim on them.
+    const creditKey = (p) => ({ aerial: "usgs", change: "naip" })[p.kind] ?? p.id;
+    const credit = (p) => ({ source: p.source, title: p.title, author: p.author, license: p.license, pageURL: p.pageURL });
+    const credits = [...new Map(picks.filter((p) => p.kind !== "website").map((p) => [creditKey(p), credit(p)])).values(), ...logos.filter((l) => l.file).map(credit)];
+    writeFileSync(footagePath, `${JSON.stringify({ title: video.title, slug: video.slug, fetchedAt: new Date().toISOString(), scenes: all, logos, credits }, null, 2)}\n`);
+    return { all, sets, picks, credits };
+  };
+  save();
   const downloads = toFetch.filter(({ pick }) => !pick.local && !existsSync(join(dir, pick.file)));
   let bytes = 0;
   if (downloads.length) console.log(`Downloading ${downloads.length} files...`);
@@ -806,27 +823,21 @@ async function main() {
       return;
     }
     const url = pick.source === "Wikimedia Commons" ? await photoURL(pick.title) : pick.url;
-    const res = await fetch(url, { headers: { "User-Agent": agentFor(url) } });
+    const res = await politeFetch(url);
     if (!res.ok) throw new Error(`Couldn't download the ${pick.source} ${pick.kind} for scene ${id}: HTTP ${res.status}`);
     const data = Buffer.from(await res.arrayBuffer());
     writeFileSync(join(dir, pick.file), data);
     bytes += data.length;
   });
 
-  const all = [...scenes.map((s) => entries.get(s.id)), ...webEntries.values()].sort((a, b) => a.id - b.id);
-  const sets = all.filter((e) => e.pick?.kind === "set");
-  const picks = all.filter((e) => e.pick).flatMap((e) => (e.pick.kind === "set" ? e.pick.shots : [e.pick]));
-  // All the aerial zooms share one credit, and all the before-and-afters another.
-  // Public-domain and CC0 picks are listed too, which costs nothing and answers a
-  // copyright claim on them.
-  const creditKey = (p) => ({ aerial: "usgs", change: "naip" })[p.kind] ?? p.id;
-  const credit = (p) => ({ source: p.source, title: p.title, author: p.author, license: p.license, pageURL: p.pageURL });
-  const credits = [...new Map(picks.filter((p) => p.kind !== "website").map((p) => [creditKey(p), credit(p)])).values(), ...logos.filter((l) => l.file).map(credit)];
-  writeFileSync(footagePath, `${JSON.stringify({ title: video.title, slug: video.slug, fetchedAt: new Date().toISOString(), scenes: all, logos, credits }, null, 2)}\n`);
+  const { all, sets, picks, credits } = save();
 
   // Files no scene uses any more, e.g. after a swap.
   const filesOf = (p) => (p.kind === "aerial" ? p.levels.map((l) => l.file) : p.kind === "change" ? [p.before.file, p.after.file] : p.versions ? p.versions.map((v) => v.file) : [p.file]);
-  const used = new Set([...picks.flatMap(filesOf), ...logos.map((l) => l.file)].filter((f) => f?.startsWith("footage/")).map((f) => f.replace("footage/", "")));
+  // The Earth Studio flyovers (src/earth.mjs) are cut into footage/ too, listed in earth.json.
+  const earthPath = join(dir, "earth.json");
+  const flyovers = existsSync(earthPath) ? Object.values(JSON.parse(readFileSync(earthPath, "utf8")).clips ?? {}).map((c) => c.file) : [];
+  const used = new Set([...picks.flatMap(filesOf), ...logos.map((l) => l.file), ...flyovers].filter((f) => f?.startsWith("footage/")).map((f) => f.replace("footage/", "")));
   // Only files: folders such as parallax/ (the 3D photos' cache) stay.
   const unused = readdirSync(footageDir, { withFileTypes: true }).filter((d) => d.isFile() && !used.has(d.name)).map((d) => d.name);
   for (const f of unused) rmSync(join(footageDir, f));

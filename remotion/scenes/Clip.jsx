@@ -34,7 +34,9 @@ function linesOf(words) {
 export function Clip({ clip }) {
   const frame = useCurrentFrame();
   const { durationInFrames } = useVideoConfig();
-  const fade = interpolate(frame, [0, EDGE, durationInFrames - EDGE, durationInFrames], [0, 1, 1, 0], clamp);
+  // In with a fade, out on a cut: fading out let the scene the clip interrupted
+  // show through again for its last frames, before the next scene came in.
+  const fade = interpolate(frame, [0, EDGE], [0, 1], clamp);
   const labelIn = interpolate(frame, [EDGE, EDGE + 10], [0, 1], clamp);
   const lines = linesOf(clip.words);
   const line = lines.find((l) => frame >= l.start - 2 && frame < Math.min(l.until, l.end + 45));

@@ -12,6 +12,7 @@ Evidence
 - **Website:** the real page in a browser window, scrolling, with words circled. It can also wipe between how the page looked on two or three dates.
 - **Flow:** an animated diagram of money, goods or people moving between two to five named parties, one move at a time, with their logos or seals.
 - **Chart:** an animated bar or line chart.
+- **Ratings ladder:** credit-rating rungs with a red line where junk begins, each agency's marker landing on its rung as the narration names it (a chart of kind ladder).
 - **Number:** one big number over a real shot of what it's about.
 - **Key line:** a short line (ten words at most) over a shot, where a point should stick.
 - **Title card:** only for the question put to viewers.

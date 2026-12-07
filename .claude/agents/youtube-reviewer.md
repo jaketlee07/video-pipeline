@@ -82,6 +82,7 @@ These are measured notes from earlier research, plus your own knowledge. Web sea
 
 **Retention mechanics:**
 - The first frame doubles as the muted autoplay preview in the feed, so it must read with the sound off: a real place, a map, or a striking image, never a white web page.
+- The opening should be the most eye-catching stretch of the video, chosen for this story rather than from a formula, so the viewer is curious about what comes next. If a shot later in the video is more striking than the first ones, say so and suggest moving or echoing it at the start.
 - The stake (what's at risk, for whom) belongs in the first 15 s, and the open question by about 30 s.
 - Every hook sentence should carry one fact and land on its own shot. Repeating the same fact on three cards feels like stalling.
 - Typical drop points:

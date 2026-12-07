@@ -25,6 +25,7 @@ argument-hint: "[title words]"
    - `replace`: the narration's own reading of the same words, skipped when the clip plays, or `null`;
    - `skip: [[a, b]]`: stretches inside the clip to leave out (a dropout, an aside);
    - `snap: false`: keep `to` exactly, instead of moving it into the next quiet;
+   - `crop: [x, y, w, h]`: the part of the frame to keep, as shares of it, when the recording has captions or a logo burned in (ours would sit over them). Keep it 16:9: `[0.06, 0, 0.88, 0.88]` drops the bottom 12%;
    - `captions: [[start, end, "word"], …]`: hand-checked captions in recording seconds, for when Whisper misses words (roll calls).
 4. Cut: `npm run clips -- "<words>"`.
 
@@ -33,7 +34,8 @@ argument-hint: "[title words]"
 - Transcribe the **cut** clip blind (`transcribe` from `src/listen.mjs`) and compare it with what you meant to keep. Stray words at either edge mean the edge is wrong.
 - Place edges and skips in silence. Measure the energy in 10 ms windows with ffmpeg (`astats` with `ametadata=mode=print`; don't pass `-v error`, which hides the output).
 - If a word can't be cut cleanly, keep it and caption it. Change the narration around it (for example, drop a doubled "But") rather than clip a word in half.
-- Every spoken word in the kept audio gets a caption. Keep at least 0.3 s after the last word.
+- Every spoken word in the kept audio gets a caption.
+- End about 0.8 s after the last word, in the quiet before the next one (`snap: false` with `to` set by hand when the snap lands sooner). Less feels like the speaker is cut off (the owner, Dec 5, 2026). When the next word comes sooner, keep what quiet there is.
 
 ## Then
 
