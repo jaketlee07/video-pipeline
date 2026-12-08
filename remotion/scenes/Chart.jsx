@@ -2,6 +2,7 @@ import { AbsoluteFill, interpolate, spring, useCurrentFrame, useVideoConfig } fr
 import { BOTTOM_SPACE, colors, fonts } from "../theme.js";
 import { Backdrop } from "./Backdrop.jsx";
 import { Mark, loopPath, seedOf } from "./Scribble.jsx";
+import { linePlaces, steppedLine, SWEEP_SECONDS } from "../chartTimes.js";
 
 // Decimal places in a value as given (at most two), so 154 never shows as 128.8
 // while its bar grows.
@@ -43,7 +44,8 @@ const BOTTOM = 1080 - BOTTOM_SPACE - 70;
 function Frame({ chart, children }) {
   const frame = useCurrentFrame();
   const { fps } = useVideoConfig();
-  const enter = spring({ frame, fps, config: { damping: 200 } });
+  // A chart carried on from the scene before (`still`) is already there.
+  const enter = chart.still ? 1 : spring({ frame, fps, config: { damping: 200 } });
   return (
     <Backdrop>
       {chart.headline ? (
@@ -124,30 +126,67 @@ function BarChart({ chart }) {
   );
 }
 
-// A line drawn left to right, with each value labelled as the line reaches it.
+// A line drawn left to right, with each value labelled as the line reaches it:
+// in one sweep, or in steps as each value is said (`steps`; ../chartTimes.js).
+// A `marker` draws a dated line across the chart, labelled at the top.
 function LineChart({ chart }) {
   const frame = useCurrentFrame();
   const { fps } = useVideoConfig();
   const values = chart.points.map((p) => p.value);
   const max = Math.max(...values) * 1.15;
   const min = Math.min(0, ...values);
-  const x = (i) => LEFT + 60 + ((WIDTH - 120) * i) / Math.max(1, chart.points.length - 1);
+  const { places, placeOf } = linePlaces(chart);
+  const x = (i) => LEFT + 60 + (WIDTH - 120) * places[i];
   const y = (v) => BOTTOM - 60 - ((BOTTOM - TOP - 60) * (v - min)) / (max - min);
   const xy = chart.points.map((p, i) => [x(i), y(p.value)]);
   const lengths = xy.map((p, i) => (i ? Math.hypot(p[0] - xy[i - 1][0], p[1] - xy[i - 1][1]) : 0));
-  const total = lengths.reduce((a, b) => a + b, 0);
-  const drawn = interpolate(frame, [10, 10 + 1.6 * fps], [0, total], { extrapolateLeft: "clamp", extrapolateRight: "clamp" });
-  let reached = 0;
-  const peak = values.indexOf(Math.max(...values));
+  const steps = chart.steps ? steppedLine(chart, fps) : null;
+  // How much of the line is drawn, how many points it has, and whether point i is reached.
+  const count = steps ? steps.shown : chart.points.length;
+  const total = lengths.slice(0, count).reduce((a, b) => a + b, 0);
+  let drawn;
+  let reachedAt;
+  if (steps) {
+    const progress = (i) => (steps.reach[i] <= steps.from[i] ? (frame >= steps.reach[i] ? 1 : 0) : interpolate(frame, [steps.from[i], steps.reach[i]], [0, 1], clamp));
+    drawn = lengths.slice(0, count).reduce((sum, len, i) => sum + (i ? len * progress(i) : 0), 0);
+    reachedAt = (i) => frame >= steps.reach[i];
+  } else {
+    drawn = interpolate(frame, [10, 10 + SWEEP_SECONDS * fps], [0, total], clamp);
+    let sum = 0;
+    const along = lengths.map((len) => (sum += len));
+    reachedAt = (i) => drawn >= along[i] - 1;
+  }
+  const peak = steps ? steps.circled : values.indexOf(Math.max(...values));
   const peakLabel = format(values[peak], chart.unit, decimalsOf(values[peak]));
-  const circled = circling(frame, fps, 12 + 1.6 * fps, chart.circleAt);
+  const circled = steps ? interpolate(frame, [steps.circleFrame, steps.circleFrame + 18], [0, 1], clamp) : circling(frame, fps, 12 + SWEEP_SECONDS * fps, chart.circleAt);
+  const marker = chart.marker && placeOf(chart.marker.x) != null ? chart.marker : null;
+  let markerView = null;
+  if (marker) {
+    const mx = LEFT + 60 + (WIDTH - 120) * placeOf(marker.x);
+    const mf = steps ? steps.markerFrame : marker.at != null ? Math.round(marker.at * fps) : 12 + SWEEP_SECONDS * fps;
+    const grow = interpolate(frame, [mf, mf + 14], [0, 1], { ...clamp, easing: (t) => 1 - (1 - t) ** 3 });
+    const top = TOP + 4;
+    const left = mx > LEFT + WIDTH * 0.62;
+    markerView = grow > 0 && (
+      <g>
+        <line x1={mx} x2={mx} y1={y(min)} y2={y(min) - (y(min) - top) * grow} stroke={colors.danger} strokeWidth={4} strokeDasharray="14 10" />
+        <text x={mx + (left ? -16 : 16)} y={top + 30} textAnchor={left ? "end" : "start"} fontFamily={fonts.display} fontWeight={800} fontSize={38} letterSpacing={2} fill={colors.danger} opacity={grow}>
+          {marker.label}
+        </text>
+      </g>
+    );
+  }
   return (
     <Frame chart={chart}>
       <svg width={1920} height={1080} style={{ position: "absolute", inset: 0 }}>
         <Mark d={loopPath(xy[peak][0], xy[peak][1] - 34, Math.max(80, textWidth(peakLabel, 44) / 2 + CIRCLE_PAD), 62, seedOf(chart.title))} progress={circled} color={colors.text} width={5} opacity={0.9} />
         <line x1={LEFT} x2={LEFT + WIDTH} y1={y(min)} y2={y(min)} stroke={colors.line} strokeWidth={3} />
+        {markerView}
         <polyline
-          points={xy.map((p) => p.join(",")).join(" ")}
+          points={xy
+            .slice(0, count)
+            .map((p) => p.join(","))
+            .join(" ")}
           fill="none"
           stroke={colors.accent}
           strokeWidth={8}
@@ -156,21 +195,17 @@ function LineChart({ chart }) {
           strokeDasharray={total}
           strokeDashoffset={total - drawn}
         />
-        {chart.points.map((point, i) => {
-          reached += lengths[i];
-          const shown = drawn >= reached - 1;
-          return (
-            <g key={i} opacity={shown ? 1 : 0}>
-              <circle cx={xy[i][0]} cy={xy[i][1]} r={12} fill={colors.accent} stroke={colors.background} strokeWidth={4} />
-              <text x={xy[i][0]} y={xy[i][1] - 30} textAnchor="middle" fontFamily={fonts.display} fontWeight={800} fontSize={44} fill={colors.text}>
-                {format(point.value, chart.unit, decimalsOf(point.value))}
-              </text>
-              <text x={xy[i][0]} y={y(min) + 50} textAnchor="middle" fontFamily={fonts.body} fontWeight={600} fontSize={28} fill={colors.muted}>
-                {point.label}
-              </text>
-            </g>
-          );
-        })}
+        {chart.points.map((point, i) => (
+          <g key={i} opacity={i < count && reachedAt(i) ? 1 : 0}>
+            <circle cx={xy[i][0]} cy={xy[i][1]} r={12} fill={colors.accent} stroke={colors.background} strokeWidth={4} />
+            <text x={xy[i][0]} y={xy[i][1] - 30} textAnchor="middle" fontFamily={fonts.display} fontWeight={800} fontSize={44} fill={colors.text}>
+              {format(point.value, chart.unit, decimalsOf(point.value))}
+            </text>
+            <text x={xy[i][0]} y={y(min) + 50} textAnchor="middle" fontFamily={fonts.body} fontWeight={600} fontSize={28} fill={colors.muted}>
+              {point.label}
+            </text>
+          </g>
+        ))}
       </svg>
     </Frame>
   );

@@ -33,21 +33,34 @@ function YearTag({ year }) {
 // across the frame revealing the year after, and the site gets circled. Both
 // pictures cover exactly the same ground, so nothing moves but what changed.
 // `intro` is false when the shot continues under a later scene, which then stays
-// on the after picture.
+// on the after picture. A continuing scene that knows how far the shot had got
+// (`elapsed`, frames, and `wipeAt`, set by src/render.mjs) carries the wipe and
+// the circle on from there, so a short first scene doesn't skip them: the circle
+// draws on screen, never pops in finished. `was` names the site in the before
+// year ("Randall Park Mall"); the label reads it until the line passes.
 export function Change({ media, dim = false }) {
   const frame = useCurrentFrame();
   const { fps, durationInFrames } = useVideoConfig();
   const t = frame / Math.max(1, durationInFrames - 1);
   const intro = media.intro !== false;
+  const timed = intro || media.elapsed != null;
+  // One clock for the whole shot, across the scenes that hold it.
+  const clock = frame + (intro ? 0 : (media.elapsed ?? 0));
   const { x0, x1, y0, y1 } = media.site;
   const [cx, cy] = [((x0 + x1) / 2) * W, ((y0 + y1) / 2) * H];
   // A slow push in on the site the whole time.
   const push = interpolate(t, [0, 1], intro ? [1, 1.07] : [1.07, 1.1]);
-  const wipeStart = Math.max(1.4 * fps, durationInFrames * 0.32);
-  const wipe = intro ? interpolate(frame, [wipeStart, wipeStart + 1.7 * fps], [0, 1], { ...clamp, easing: Easing.inOut(Easing.cubic) }) : 1;
+  const wipeStart = media.wipeAt ?? Math.max(1.4 * fps, durationInFrames * 0.32);
+  const wipeEnd = wipeStart + 1.7 * fps;
+  const wipe = timed ? interpolate(clock, [wipeStart, wipeEnd], [0, 1], { ...clamp, easing: Easing.inOut(Easing.cubic) }) : 1;
   const line = wipe * W;
-  const drawn = intro ? interpolate(frame, [wipeStart + 1.9 * fps, wipeStart + 2.7 * fps], [0, 1], clamp) : 1;
-  const labelIn = intro ? interpolate(t, [0.03, 0.1], [0, 1], clamp) : 0;
+  const drawn = timed ? interpolate(clock, [wipeStart + 1.9 * fps, wipeStart + 2.7 * fps], [0, 1], clamp) : 1;
+  // The label comes in with the shot; a continuing scene keeps it until the circle
+  // has been up a second, then lets it go.
+  const labelOut = wipeStart + 3.7 * fps;
+  const labelIn = intro ? interpolate(t, [0.03, 0.1], [0, 1], clamp) : timed ? interpolate(clock, [labelOut, labelOut + 0.4 * fps], [1, 0], clamp) : 0;
+  // Before the line passes the middle, the site is what it was.
+  const now = media.was ? interpolate(clock, [wipeStart + 0.35 * 1.7 * fps, wipeStart + 0.65 * 1.7 * fps], [0, 1], clamp) : 1;
   const layer = (shot, clip) => (
     <AbsoluteFill style={{ clipPath: clip }}>
       <AbsoluteFill style={{ transform: `scale(${push})`, transformOrigin: `${cx}px ${cy}px` }}>
@@ -65,10 +78,11 @@ export function Change({ media, dim = false }) {
     <AbsoluteFill style={{ backgroundColor: colors.background, overflow: "hidden" }}>
       {layer(media.before, "none")}
       {wipe > 0 && layer(media.after, `inset(0 ${W - line}px 0 0)`)}
-      {intro && wipe > 0 && wipe < 1 && (
+      {timed && wipe > 0 && wipe < 1 && (
         <div style={{ position: "absolute", top: 0, bottom: 0, left: line - 3, width: 6, background: colors.accent, boxShadow: `0 0 24px ${colors.accent}` }} />
       )}
-      {dim && <AbsoluteFill style={{ background: "radial-gradient(ellipse at 50% 45%, rgba(8, 12, 20, 0.62) 0%, rgba(8, 12, 20, 0.84) 75%)" }} />}
+      {/* Under words, dark; as a side-by-side panel ("light"), the place still reads. */}
+      {dim && <AbsoluteFill style={{ background: dim === "light" ? "radial-gradient(ellipse at 50% 50%, rgba(8, 12, 20, 0.5) 0%, rgba(8, 12, 20, 0.28) 80%)" : "radial-gradient(ellipse at 50% 45%, rgba(8, 12, 20, 0.62) 0%, rgba(8, 12, 20, 0.84) 75%)" }} />}
       {!dim && media.circle && (
         <svg width={W} height={H} style={{ position: "absolute", inset: 0 }}>
           <Mark
@@ -84,8 +98,10 @@ export function Change({ media, dim = false }) {
         <>
           <AbsoluteFill style={{ background: "radial-gradient(ellipse at 0% 0%, rgba(8, 12, 20, 0.7) 0%, rgba(8, 12, 20, 0) 42%)", opacity: labelIn }} />
           <div style={{ position: "absolute", left: 70, top: 58, opacity: labelIn, transform: `translateY(${(1 - labelIn) * -12}px)` }}>
-            <div style={{ fontFamily: fonts.display, fontWeight: 800, fontSize: 58, lineHeight: 1, letterSpacing: 1, textTransform: "uppercase", color: colors.text, textShadow: "0 2px 8px rgba(0, 0, 0, 0.7)" }}>
-              {media.label}
+            <div style={{ position: "relative", fontFamily: fonts.display, fontWeight: 800, fontSize: 58, lineHeight: 1, letterSpacing: 1, textTransform: "uppercase", color: colors.text, textShadow: "0 2px 8px rgba(0, 0, 0, 0.7)" }}>
+              {/* One name goes before the other comes, never both at once. */}
+              <div style={{ opacity: media.was ? Math.max(0, 2 * now - 1) : 1 }}>{media.label}</div>
+              {media.was && now < 0.5 && <div style={{ position: "absolute", left: 0, top: 0, whiteSpace: "nowrap", opacity: 1 - 2 * now }}>{media.was}</div>}
             </div>
             {media.sublabel && (
               <div style={{ marginTop: 8, fontFamily: fonts.body, fontWeight: 600, fontSize: 30, color: colors.text, textShadow: "0 1px 6px rgba(0, 0, 0, 0.8)" }}>{media.sublabel}</div>

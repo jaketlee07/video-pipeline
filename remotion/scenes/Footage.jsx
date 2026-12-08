@@ -1,5 +1,5 @@
 import { Video } from "@remotion/media";
-import { AbsoluteFill, Img, interpolate, staticFile, useCurrentFrame, useVideoConfig } from "remotion";
+import { AbsoluteFill, Easing, Img, interpolate, Sequence, staticFile, useCurrentFrame, useVideoConfig } from "remotion";
 import { colors, fonts } from "../theme.js";
 import { Aerial, PlaceLabel } from "./Aerial.jsx";
 import { Change } from "./Change.jsx";
@@ -16,6 +16,21 @@ const DRIFTS = [
 // place, or a site from above before and after, filling the frame. `dim`
 // darkens it for big words or a number on top.
 export function Footage({ media, seed, dim = false }) {
+  const { durationInFrames } = useVideoConfig();
+  // A long shot cut in two (src/splits.mjs): its second picture from `then.at`.
+  if (media.then) {
+    const { then, ...first } = media;
+    return (
+      <AbsoluteFill>
+        <Sequence durationInFrames={then.at} name="first picture">
+          <Footage media={first} seed={seed} dim={dim} />
+        </Sequence>
+        <Sequence from={then.at} durationInFrames={Math.max(1, durationInFrames - then.at)} name="second picture">
+          <Footage media={then.media} seed={seed + 1} dim={dim} />
+        </Sequence>
+      </AbsoluteFill>
+    );
+  }
   if (media.earth) return <Flyover media={media} />;
   if (media.kind === "aerial") return <Aerial media={media} dim={dim} />;
   if (media.kind === "change") return <Change media={media} dim={dim} />;
@@ -38,7 +53,7 @@ function Flyover({ media }) {
 
 function Shot({ media, seed, dim }) {
   const frame = useCurrentFrame();
-  const { durationInFrames } = useVideoConfig();
+  const { durationInFrames, fps } = useVideoConfig();
   const progress = frame / durationInFrames;
   const zoomIn = seed % 2 === 0;
   const isPhoto = media.kind === "photo";
@@ -46,7 +61,9 @@ function Shot({ media, seed, dim }) {
   // Photos start at 1.08, not 1.05, so the drift never runs past the edge (at 1.05
   // the 36 px drift left a dark strip along the bottom).
   // A 3D photo (src/parallax.mjs) already has its camera move.
-  const scale = isPhoto ? interpolate(progress, [0, 1], zoomIn ? [1.08, 1.18] : [1.18, 1.08]) : media.parallax ? 1 : interpolate(progress, [0, 1], [1, 1.05]);
+  // A long photo with no second picture to cut to pushes in from `pushAt` (src/splits.mjs).
+  const push = media.pushAt == null ? 0 : interpolate(frame, [media.pushAt, media.pushAt + 1.5 * fps], [0, 0.12], { extrapolateLeft: "clamp", extrapolateRight: "clamp", easing: Easing.inOut(Easing.cubic) });
+  const scale = push + (isPhoto ? interpolate(progress, [0, 1], zoomIn ? [1.08, 1.18] : [1.18, 1.08]) : media.parallax ? 1 : interpolate(progress, [0, 1], [1, 1.05]));
   const shift = interpolate(progress, [0, 1], [-1, 1]) * (isPhoto ? 36 : 0);
   return (
     <AbsoluteFill style={{ backgroundColor: colors.background }}>

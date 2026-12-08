@@ -10,11 +10,13 @@
 // render compared frame by frame with a saved reference).
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { carryHandEdits, cueAt, numberAt, spokenIn, tagPlace, tagProblem } from "../src/beats.mjs";
+import { changeNames } from "../src/aerial.mjs";
+import { carryHandEdits, cueAt, namedBy, numberAt, spokenIn, tagPlace, tagProblem } from "../src/beats.mjs";
 import { labelFor } from "../src/checkup.mjs";
 import { fitClips } from "../src/inserts.mjs";
 import { launchDay, launchText, mapRetention, reachCoverage } from "../src/performance.mjs";
 import { fitToSentences, parseScript, placeGaps, splitSentences, WORDS_PER_SECOND } from "../src/script.mjs";
+import { planSplits, repeatedLibrary } from "../src/splits.mjs";
 
 const BREATH = 0.35; // src/inserts.mjs
 const near = (a, b, message) => assert.ok(Math.abs(a - b) < 1e-9, `${message ?? ""} expected ${b}, got ${a}`);
@@ -265,4 +267,102 @@ test("the launch day is the video's first Pacific day, shown as a rate only on e
   assert.equal(launchText(launchDay("2026-12-06T09:00:00Z", days)), "1 of 40");
   assert.equal(launchDay("2026-12-08T12:00:00Z", days), null);
   assert.equal(launchText(null), "?");
+});
+
+test("a before-and-after names what stood there in each year, and keeps a reveal for later", () => {
+  const amazon = "Amazon Fulfillment Center";
+  const mall = { was: "Randall Park Mall", gone: 2015, opened: 2019, hidden: false };
+  // The dead mall, then the warehouse.
+  assert.deepEqual(changeNames(amazon, mall, 2013, 2025), { was: "Randall Park Mall", label: amazon });
+  // Cleared ground is the former site, never the warehouse (the mall video, 5:53).
+  assert.deepEqual(changeNames(amazon, mall, 2013, 2017), { was: "Randall Park Mall", label: "Former Randall Park Mall site" });
+  assert.deepEqual(changeNames(amazon, mall, 2017, 2025), { was: "Former Randall Park Mall site", label: amazon });
+  // Before the narration says who moved in (Akron), the after side is the former site.
+  assert.deepEqual(changeNames(amazon, { ...mall, hidden: true }, 2013, 2025), { was: "Randall Park Mall", label: "Former Randall Park Mall site" });
+  assert.deepEqual(changeNames("Amazon BHM1", { was: null, gone: null, opened: 2020, hidden: true }, 2017, 2023), { was: null, label: "The site" });
+  // Woods that became a warehouse.
+  assert.deepEqual(changeNames("Amazon BHM1", { was: null, gone: null, opened: 2020, hidden: false }, 2017, 2023), { was: "Future Amazon BHM1 site", label: "Amazon BHM1" });
+  // Without the years, as before: the old name, then the new.
+  assert.deepEqual(changeNames(amazon, { was: "Randall Park Mall" }, 2013, 2025), { was: "Randall Park Mall", label: amazon });
+  assert.deepEqual(changeNames(amazon, null, 2013, 2025), { was: null, label: amazon });
+});
+
+test("a tag keeps off a before-and-after's circle once it's drawn", () => {
+  const tag = { text: "3,500+", note: null, at: 5, until: 8 };
+  // A site low in the frame, circled 1.9 s after the wipe starts at 1.4 s.
+  const low = { kind: "change", circle: true, site: { x0: 0.4, x1: 0.6, y0: 0.7, y1: 0.9 }, wipeAt: 42 };
+  assert.deepEqual(tagPlace(tag, { ground: null, change: low, frames: 300 }), { place: "top" });
+  // Before the circle is drawn, the bottom is free.
+  assert.deepEqual(tagPlace({ ...tag, at: 0.5, until: 2.5 }, { ground: null, change: low, frames: 300 }), { place: "bottom" });
+  // A site high in the frame leaves the bottom free.
+  assert.deepEqual(tagPlace(tag, { ground: null, change: { ...low, site: { x0: 0.4, x1: 0.6, y0: 0.1, y1: 0.25 } }, frames: 300 }), { place: "bottom" });
+  // The name at the top left until 4 s: the top is free after it, not before.
+  assert.deepEqual(tagPlace(tag, { ground: null, change: low, frames: 300, topLeft: 4 }), { place: "top" });
+  assert.equal(tagPlace(tag, { ground: null, change: low, frames: 300, topLeft: 6, topRight: true }).place, null);
+});
+
+test("a logo or name waits until the narration has said it", () => {
+  const words = [
+    ["Akron", 0],
+    ["sold", 0.4],
+    ["the", 0.7],
+    ["site.", 0.8],
+    ["It", 40],
+    ["was", 40.2],
+    ["Amazon.", 40.4],
+    ["The", 42],
+    ["ICSC", 42.3],
+    ["counts", 42.8],
+  ].map(([text, start]) => ({ text, start, end: start + 0.3 }));
+  assert.equal(namedBy(words, "Amazon (company)", 2), false);
+  assert.equal(namedBy(words, "Amazon (company)", 41), true);
+  // Initials count, and the generic words of a long name don't.
+  assert.equal(namedBy(words, "International Council of Shopping Centers", 43), true);
+  assert.equal(namedBy(words, "International Council of Shopping Centers", 41), false);
+  assert.equal(namedBy(words, "Akron City Council", 1), true);
+});
+
+test("one picture never stays up much past 8 s: a second picture, a stand-in, or nothing that doesn't fit", () => {
+  const photo = (file, title, extra = {}) => ({ id: `l-${file}`, kind: "photo", file: `photos/${file}.jpg`, title, local: true, source: "Wikimedia Commons", ...extra });
+  const exterior = photo("exterior", "The exterior of the closed Randall Park Mall, North Randall, Ohio, July 25, 2013");
+  const interior = photo("interior", "The mostly empty interior of Randall Park Mall, North Randall, Ohio, June 24, 2008");
+  const court = photo("court", "The closed food court entrance of Randall Park Mall, North Randall, Ohio, July 25, 2013");
+  const scenes = [
+    { id: 1, type: "image", visual: "Randall Park Mall from outside", narration: "Randall Park Mall opened in 1976." },
+    { id: 2, type: "image", visual: "an empty mall corridor", narration: "By 2009, Randall Park Mall was empty." },
+    { id: 3, type: "number", narration: "Twenty stores." },
+    { id: 4, type: "stock", visual: "shoppers in a mall", narration: "Shoppers left for newer malls." },
+    { id: 5, type: "stock", visual: "trucks on a highway", narration: "Trucks came instead." },
+  ];
+  const entries = new Map([
+    [1, { id: 1, type: "image", seconds: 10, pick: exterior }],
+    [2, { id: 2, type: "image", seconds: 6, pick: null }],
+    [4, { id: 4, type: "stock", seconds: 9, pick: { id: "px-1", kind: "video", file: "footage/4-px-1.mp4", title: "Shoppers in a Randall Park mall", source: "Pixabay" } }],
+    [5, { id: 5, type: "stock", seconds: 7, pick: null }],
+  ]);
+  const startOf = new Map([[1, 0], [2, 10], [3, 16], [4, 20], [5, 29]]);
+  const done = planSplits(scenes, entries, startOf, [exterior, interior, court]);
+  // The 10 s photo cuts to the 2008 interior, the best fit after itself.
+  assert.equal(entries.get(1).then.file, "photos/interior.jpg");
+  // The empty scene after it would hold the interior 11 s: it gets the food court,
+  // since the exterior and the interior were both just on screen.
+  assert.equal(entries.get(2).standIn.file, "photos/court.jpg");
+  // Stock is never a stand-in, and a scene its words don't fit gets nothing.
+  assert.equal(entries.get(4).then, undefined);
+  assert.equal(entries.get(5).standIn, undefined);
+  assert.deepEqual(done.map((d) => `${d.id}:${d.kind}`), ["1:then", "2:standIn"]);
+  // A second run starts over rather than piling up.
+  planSplits(scenes, entries, startOf, []);
+  assert.equal(entries.get(1).then, undefined);
+});
+
+test("a library photo picked twice close together stays with the first", () => {
+  const pick = { local: true, file: "photos/a.jpg" };
+  const picks = [
+    { id: 1, start: 0, pick },
+    { id: 2, start: 20, pick },
+    { id: 3, start: 30, pick: { local: false, file: "footage/x.mp4" } },
+    { id: 4, start: 80, pick },
+  ];
+  assert.deepEqual(repeatedLibrary(picks), [2]);
 });

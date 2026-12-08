@@ -20,7 +20,7 @@
 // earlier run move to package/earlier/ rather than being replaced.
 import { execFileSync } from "node:child_process";
 import { existsSync, linkSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { betaZodOutputFormat } from "@anthropic-ai/sdk/helpers/beta/zod";
 import { bundle } from "@remotion/bundler";
@@ -361,6 +361,8 @@ async function main() {
   const used = [];
   for (const p of words.thumbnails.flatMap((t) => t.pictures)) {
     const bg = images.find((b) => b.file === p.file);
+    // Pictures come from footage/ or photos/ (the approved library), so make each one's folder.
+    mkdirSync(dirname(join(publicDir, bg.file)), { recursive: true });
     if (!existsSync(join(publicDir, bg.file))) linkSync(join(dir, bg.file), join(publicDir, bg.file));
     used.push(bg);
   }
@@ -470,7 +472,8 @@ function abTest(pairs) {
   return [
     `Put up ${first.thumbnail.file}, with the title "${first.title}" in the Title box.`,
     `Then click A/B Testing (under the thumbnail), choose "Title and thumbnail" and fill in the rows in this order. If no pair clearly wins, YouTube keeps row 1, so it matches the title and thumbnail above.`,
-    ...pairs.map((p, i) => `  Row ${i + 1}: ${p.thumbnail.file} (${p.thumbnail.words.toUpperCase()})\n         ${p.title}`),
+    // Row 1 is the best pair (package.json's first test): it goes up first and stays if nothing wins.
+    ...pairs.map((p, i) => `  Row ${i + 1}${i === 0 ? " (BEST: our pick, and what YouTube keeps if no pair wins)" : ""}: ${p.thumbnail.file} (${p.thumbnail.words.toUpperCase()})\n         ${p.title}`),
     "Each title goes with a thumbnail that says something different, so the two add up instead of repeating. If Studio offers only \"Thumbnail only\", test the three thumbnails with the row 1 title.",
   ].join("\n");
 }

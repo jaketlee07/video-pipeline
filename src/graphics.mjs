@@ -155,16 +155,27 @@ async function mapData(spec, dir) {
     // until the place is found ("…, US 52, Kimball, …" → "Kimball, …").
     const parts = place.query.split(",").map((p) => p.trim());
     let at = null;
-    for (let i = 0; !at && parts.length - i >= 2; i++) at = await geocode(parts.slice(i).join(", "));
+    let tries = 0;
+    for (; !at && parts.length - tries >= 2; tries++) at = await geocode(parts.slice(tries).join(", "));
     const xy = at && project([at.lon, at.lat]);
     if (!xy) continue;
     points.push({ label: place.label, x: xy[0], y: xy[1] });
-    found.push({ label: place.label, query: place.query, lat: at.lat, lon: at.lon, state });
+    found.push({ label: place.label, query: place.query, lat: at.lat, lon: at.lon, state, exact: tries === 1 });
     boxes.push([xy, xy]);
     if (state) states.add(state.id);
     if (county) counties.add(county.id);
   }
   if (!boxes.length) return null;
+  // A place found only as its town ("Randall Park Mall site, North Randall" as
+  // "North Randall") lands right on the town's own pin, and the two labels print
+  // over each other: one pin stays, with the more specific label.
+  for (const q of found.filter((f) => !f.exact)) {
+    const same = found.find((p) => p !== q && p.exact && Math.abs(p.lat - q.lat) < 1e-4 && Math.abs(p.lon - q.lon) < 1e-4);
+    if (!same) continue;
+    found.splice(found.indexOf(same), 1);
+    points.splice(points.findIndex((p) => p.label === same.label), 1);
+    console.log(`  Map scene ${spec.scene}: "${q.label}" was only found as ${same.label}, so it takes that pin.`);
+  }
   let [x0, y0, x1, y1] = [
     Math.min(...boxes.map((b) => b[0][0])),
     Math.min(...boxes.map((b) => b[0][1])),

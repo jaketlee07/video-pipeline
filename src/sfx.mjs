@@ -11,6 +11,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { steppedLine } from "../remotion/chartTimes.js";
 import { soundEffect } from "./elevenlabs.mjs";
 import { keepEarlier } from "./paths.mjs";
 
@@ -45,12 +46,17 @@ const MIN_GAP_SECONDS = 0.3;
 const versions = (name) => Object.keys(KIT).filter((k) => k === name || k.startsWith(`${name}-`));
 export const kitReady = () => Object.keys(KIT).every((name) => existsSync(join(SFX_DIR, `${name}.mp3`)));
 
+// When an aerial zoom draws its circle, as a share of the scene (remotion/screen.js, markTimes).
+const zoomCircleAt = (media) => (media.move === "map" ? 0.12 : (media.move ?? "in") === "in" ? 0.62 : 0.04);
+
 /**
  * The sound effects for a render's scenes (render.mjs's list, with `from` and
  * `frames`, `cut`, `beats`, `line`, `flow`, `chart` and so on), as
- * [{ sound, from, frames, volume }] in frames.
+ * [{ sound, from, frames, volume }] in frames. `silent` holds the ids of scenes in
+ * a part the direction keeps silent (music mood "none"): there only the
+ * signature moves sound, a before-and-after's wipe and a circle being drawn.
  */
-export function sfxEvents(scenes, fps, clips = []) {
+export function sfxEvents(scenes, fps, clips = [], { silent = new Set() } = {}) {
   const events = [];
   const add = (name, frame, volume = VOLUME[name]) => {
     if (frame == null || !Number.isFinite(frame)) return;
@@ -61,9 +67,23 @@ export function sfxEvents(scenes, fps, clips = []) {
   // the whoosh made the end of a clip feel rushed, as if it cut the speaker off).
   const clipEnds = clips.map((c) => c.from + c.frames);
   const afterClip = (frame) => clipEnds.some((end) => Math.abs(frame - end) <= 3);
-  for (const s of scenes) {
+  for (const [i, s] of scenes.entries()) {
     if (s.kind === "end") continue;
     const at = (f) => s.from + f;
+    // A circle drawn on an aerial gets the pen as it goes round; a before-and-after's
+    // wipe gets a whoosh as the line starts across. Either may land in the next
+    // scene, when that one holds the shot (render.mjs, continueShot), but never
+    // over a different picture.
+    const media = s.kind === "footage" ? s.media : null;
+    const holds = (f) => f < s.frames || (scenes[i + 1]?.media?.kind === media?.kind && scenes[i + 1]?.media?.intro === false && f < s.frames + scenes[i + 1].frames);
+    if (media?.kind === "change" && media.intro !== false && media.wipeAt != null) {
+      if (holds(media.wipeAt)) add("whoosh", at(media.wipeAt), VOLUME.whoosh * 0.8);
+      const circleAt = media.wipeAt + 1.9 * fps;
+      if (media.circle && holds(circleAt)) add("pen", at(circleAt));
+    }
+    if (media?.kind === "aerial" && media.intro !== false && media.circle && media.box && !media.outline?.length) add("pen", at(zoomCircleAt(media) * s.frames));
+    // A silent part keeps only those.
+    if (silent.has(s.id)) continue;
     // A cut to a new picture, just ahead of it.
     if (s.cut && s.from > 0 && !afterClip(s.from)) add("whoosh", s.from - 3);
     // A map before the scene's own shot (render.mjs, `lead`): the odd one out
@@ -105,6 +125,14 @@ export function sfxEvents(scenes, fps, clips = []) {
         points.forEach((p, i) => p.at != null && add("pop", at(Math.max(growFrom(i) + growFor(i), Math.round((p.at - 0.15) * fps))), VOLUME.pop * 0.7));
         const c = s.chart.circled;
         add("pen", at(Math.max(growFrom(c) + growFor(c), s.chart.circleAt == null ? 0 : Math.round(s.chart.circleAt * fps))));
+      } else if (s.chart.steps) {
+        // A line drawn in steps (remotion/chartTimes.js): a pop as it reaches each
+        // value said, and as its marker comes in, then the pen round the last one.
+        const t = steppedLine(s.chart, fps);
+        if (!s.chart.still) add("rise", at(10));
+        points.forEach((p, i) => p.at != null && t.reach[i] !== Infinity && add("pop", at(t.reach[i]), VOLUME.pop * 0.7));
+        if (t.markerFrame) add("pop", at(t.markerFrame), VOLUME.pop * 0.7);
+        add("pen", at(t.circleFrame));
       } else {
         add("rise", at(10));
         add("pen", at(Math.max(12 + 1.6 * fps, s.chart.circleAt == null ? 0 : Math.round(s.chart.circleAt * fps))));
