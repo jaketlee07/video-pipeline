@@ -243,7 +243,10 @@ function useSourceTitles(scenes, brief) {
   const titles = new Map();
   for (const [, text, url] of sources.matchAll(/\[([^\]]+)\]\((https?:[^)\s]+)\)/g)) {
     const parts = text.split(/\s+[—–]\s+/);
-    titles.set(linkKey(url), (parts.length > 1 ? parts.slice(0, -1).join(" — ") : text).trim());
+    // Only a real title: "Chicago Sun-Times, S&P CreditWatch, 2026" (publisher,
+    // topic, year, with no " — ") is a placeholder, and on a card it looked made up
+    // (fixes.md, 2026-12-04).
+    if (parts.length > 1) titles.set(linkKey(url), parts.slice(0, -1).join(" — ").trim());
   }
   const retitled = [];
   for (const [i, scene] of scenes.entries()) {
@@ -367,6 +370,11 @@ async function main() {
   if (sets.size) console.log(`  Photo sets: scenes ${[...sets.keys()].join(", ")}.`);
   const unquoted = checkQuotes(scenes, brief);
   const retitled = useSourceTitles(scenes, brief);
+  // Headings that still read like "Outlet, topic, 2026" rather than a real title.
+  const PLACEHOLDER = /^[^—–:"]{2,60},\s*([^,]{2,60},\s*)?(19|20)\d\d$/;
+  // A full date ("Feb. 25, 2026") marks a speaker-and-date heading, which is fine.
+  const DATED = /\b(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\.?\s+\d{1,2},\s*(19|20)\d\d$/;
+  const placeholders = scenes.flatMap((s, i) => (s.document && PLACEHOLDER.test(s.document.heading.trim()) && !DATED.test(s.document.heading.trim()) ? [`${i + 1} ("${s.document.heading}")`] : []));
 
   const planned = scenes.map((scene, i) => {
     const lines = sentences.slice(scene.first - 1, scene.last);
@@ -414,7 +422,9 @@ Done: ${planned.length} scenes, about ${(totalSeconds / planned.length).toFixed(
     long.length ? `\n  Longer than 10 seconds: scenes ${long.map((s) => s.id).join(", ")}` : ""
   }${repaired ? `\n  Fixed ${repaired} scene boundaries so every sentence is covered once.` : ""}${
     unquoted.length ? `\n  Dropped quotes not found word for word in the brief: scenes ${unquoted.join(", ")}` : ""
-  }${retitled.length ? `\n  Document headings set to the source's real title: scenes ${retitled.join(", ")}` : ""}
+  }${retitled.length ? `\n  Document headings set to the source's real title: scenes ${retitled.join(", ")}` : ""}${
+    placeholders.length ? `\n  ! Headings that aren't a real title (put the article's own headline, or the speaker and date, in scenes.json): scenes ${placeholders.join(", ")}` : ""
+  }
   Claude cost: about $${totalSpent().toFixed(2)}
   Saved: media/${video.slug}/scenes.json and narration.txt`);
 }

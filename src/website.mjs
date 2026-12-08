@@ -25,6 +25,26 @@ import { chromium } from "playwright";
 import { capturePDF } from "./pdf.mjs";
 
 const VIEW = { width: 1440, height: 900 };
+// A capture with less than this share of the picture off its background colour
+// is almost blank: the Chicago video picked a Yahoo page that showed only its
+// header (fixes.md, 2026-12-04). Sparse real pages, a headline and one photo on
+// white, measure about 5%; a page with only its header, under 1%.
+const MIN_INK = 0.02;
+
+// The share of a picture that differs from its most common shade, measured on a
+// small grey copy below the top tenth, so a site's header bar doesn't count.
+export function inkShare(file) {
+  const out = spawnSync("ffmpeg", ["-v", "error", "-i", file, "-vf", "crop=iw:ih*0.9:0:ih*0.1,scale=160:-2,format=gray", "-frames:v", "1", "-f", "rawvideo", "-"], { maxBuffer: 1 << 24 });
+  const raw = out.stdout;
+  if (out.status !== 0 || !raw?.length) return 1;
+  const counts = new Array(256).fill(0);
+  for (const v of raw) counts[v]++;
+  const background = counts.indexOf(Math.max(...counts));
+  let ink = 0;
+  for (const v of raw) if (Math.abs(v - background) > 24) ink++;
+  return ink / raw.length;
+}
+
 // How far down a page the scene can scroll, in screen heights.
 const MAX_SCREENS = 3;
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -444,6 +464,7 @@ async function capturePage(context, { id, url, date, highlight, quote, article =
   if (shot.error && article) return { error: shot.error };
   // A website's words that can't be placed just don't get circled.
   if (shot.error) shot = await shoot(page, `${dir}/${file}`, { focus: null, marks: [] }, wanted);
+  if (!shot.error && inkShare(`${dir}/${file}`) < MIN_INK) return { error: "the capture is almost blank (a page that hadn't drawn, or only its header)" };
   return {
     pick: {
       id: `web-${id}`,

@@ -18,7 +18,7 @@ Before every new video: a snapshot of the channel into `media/channel/performanc
 
 ### `npm run competitors`
 
-The competitor watch, read by the channel review: public numbers for the channels in `src/niche.mjs` (The Invisible Map among them) into `media/channel/competitors/<date>/`. Lists the hits of the last 90 days (2× the channel's usual views, measured against its last four months, or 1.5× while under three weeks old; at most four a channel), the fastest risers since the last snapshot, rising smaller channels (under 200K subscribers, with twice their subscriber count in views on one of our kinds of story, from the searches in `src/niche.mjs`), and each channel's pace. Thumbnails are saved once in `competitors/thumbs/`. No Claude; about 600 of the 10,000 free daily quota units. `--no-search` skips the rising-channel searches.
+The competitor watch, read by the channel review: public numbers for the channels in `src/niche.mjs` (The Invisible Map among them) into `media/channel/competitors/<date>/`. Lists the hits of the last 90 days (2× the channel's usual views, measured against its last four months, or 1.5× while under three weeks old; at most four a channel), the fastest risers since the last snapshot, rising smaller channels (under 200K subscribers, with twice their subscriber count in views on one of our kinds of story, from the searches in `src/niche.mjs`), and each channel's pace. Thumbnails are saved once in `competitors/thumbs/`. No Claude; about 900 of the 10,000 free daily quota units. `--no-search` skips the rising-channel searches.
 
 ## Picking a topic
 

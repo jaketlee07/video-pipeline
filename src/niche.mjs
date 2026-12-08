@@ -18,4 +18,9 @@ export const SEARCHES = [
   "city council vote explained",
   "how one company changed a town",
   "data center town fight",
+  // Business mechanics, a topic type we haven't tried: without these the watch
+  // could only find place stories (channel review 2026-12-07).
+  "business model explained",
+  "why does this company",
+  "how does this company make money",
 ];

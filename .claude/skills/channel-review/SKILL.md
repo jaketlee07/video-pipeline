@@ -8,7 +8,7 @@ description: Reviews how the Everyday Case Study channel is doing and updates th
 1. **Snapshots** (skip any already taken today, for example by `npm run weekly`):
    - `npm run performance` (free, read-only) writes `media/channel/performance/<date>/` (`performance.json`, `report.md`).
    - Impressions and click-through rate come from the daily reach reports, once YouTube has made them; the report's Missing section says if not.
-   - `npm run competitors` (free, about 600 of the 10,000 daily quota units) writes `media/channel/competitors/<date>/`. That's the hits from the last 90 days, the fastest risers, rising smaller channels and each channel's pace, with thumbnails in `competitors/thumbs/`.
+   - `npm run competitors` (free, about 900 of the 10,000 daily quota units) writes `media/channel/competitors/<date>/`. That's the hits from the last 90 days, the fastest risers, rising smaller channels and each channel's pace, with thumbnails in `competitors/thumbs/`.
    - If it says the Google sign-in is missing, it only has public views, likes and comments: no retention, click-through or traffic sources.
    - Tell the owner to run `! npm run youtube:auth`. Signing in is theirs to do; never ask for the code or keys in chat.
 2. **Review:** launch the **youtube-reviewer** agent in channel-review mode. Tell it:

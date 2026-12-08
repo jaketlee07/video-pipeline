@@ -8,9 +8,11 @@
 // against the narration: a tag's number must be said in its shot, a cue must be
 // words the narrator really says, and a label goes only on a photo whose source
 // title names it. A tag over a map never covers a name drawn on it (a pin, an
-// area, a nearby city): it moves to the top of the frame, or is left out. Kept in
-// media/<slug>/beats.json and planned again only when the shots or the narration
-// change (or with npm run render -- <video> --beats).
+// area, a nearby city): it moves to the top of the frame, or is left out. No time
+// phrases ("5 DAYS LATER"), no number a page already shows, and the same tag at
+// most twice a video. Kept in media/<slug>/beats.json and planned again only when
+// the shots or the narration change (or with npm run render -- <video> --beats);
+// beats added or taken out of its `raw` by hand stay that way in the new plan.
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -92,6 +94,59 @@ export function numberAt(said, value) {
 // A year on its own ("AROUND 2021") isn't worth a tag.
 const isYear = (text, value) => Number.isInteger(value) && value >= 1900 && value <= 2100 && !/[$%,]/.test(text) && (text.match(/\d+/g) ?? []).length === 1;
 
+// "5 DAYS LATER", "4 YEARS AGO": a time phrase isn't a quantity, and the narration
+// says it anyway. As tags they sat over article text and photo captions, and the
+// Chicago video's came back after every re-plan (fixes.md, 2026-12-04 and 12-05).
+const TIME_PHRASE = /\b(SECONDS?|MINUTES?|HOURS?|DAYS?|WEEKS?|MONTHS?|YEARS?|DECADES?)\s+(LATER|AGO|BEFORE|AFTER|EARLIER|ON)\b/i;
+
+// The same tag at most this many times in a video: a third "$882 MILLION" said
+// nothing new (fixes.md, 2026-12-04).
+const SAME_TAG_MAX = 2;
+
+// Every number written in a text ("$219 MILLION BUDGET SURPLUS" → [219]).
+const numbersIn = (text) => (text ?? "").match(/\d[\d,]*(\.\d+)?/g)?.map((m) => Number(m.replace(/,/g, ""))) ?? [];
+const sameNumber = (value, n) => n > 0 && [1, 1e3, 1e6, 1e9].some((k) => Math.abs(Math.abs(value) / k - n) <= 0.005 * n);
+
+/**
+ * Why a planned tag can't go up, before its timing is checked, or null. `page` is
+ * what a page or document shot already shows in words (its highlighted line,
+ * quote and heading): a tag repeating it sits over the very line it repeats, as
+ * "$219 MILLION" did over the press release's own highlight (fixes.md, 2026-12-05).
+ */
+export function tagProblem(text, page = "") {
+  if (!text?.trim()) return "no text";
+  if (TIME_PHRASE.test(text)) return "a time phrase, not a quantity";
+  const value = numberIn(text);
+  if (isYear(text, value)) return "a year on its own";
+  if (value != null && value !== 0 && numbersIn(page).some((n) => sameNumber(value, n))) return "the page shows that number already";
+  return null;
+}
+
+// One beat, as the plan names it: the shot, its kind and its words.
+const beatKey = (b) => `${b.shot}|${b.kind}|${String(b.text ?? b.brand ?? "").trim().toUpperCase()}`;
+
+/**
+ * Hand edits survive a new plan. Beats.json keeps the plan Claude made
+ * (`planned`) beside the curated one (`raw`), so a beat taken out of `raw` by hand
+ * is remembered in `removed` and kept out of every later plan, and a beat added by
+ * hand is carried into it. Before this, each re-plan (a new clip, a heading
+ * changed) put back the tags dropped in review, three times in one video.
+ * Returns { raw, removed } for a fresh plan, given the file as it was.
+ */
+export function carryHandEdits(before, fresh) {
+  let removed = before?.removed ?? [];
+  let added = [];
+  if (before?.planned && before?.raw) {
+    const was = new Set(before.planned.map(beatKey));
+    const now = new Set(before.raw.map(beatKey));
+    removed = [...new Set([...removed, ...[...was].filter((k) => !now.has(k))])];
+    added = before.raw.filter((b) => !was.has(beatKey(b)));
+  }
+  const gone = new Set(removed);
+  const planned = new Set(fresh.map(beatKey));
+  return { raw: [...fresh.filter((b) => !gone.has(beatKey(b))), ...added.filter((b) => !planned.has(beatKey(b)))], removed };
+}
+
 // The map or aerial a shot draws names on (pins, areas, nearby cities), or null.
 const groundOf = (scene) => scene.map?.sat ?? (scene.kind === "footage" && scene.media?.kind === "aerial" && !scene.media.earth ? scene.media : null);
 
@@ -161,7 +216,9 @@ export async function planBeats({ video, dir, plan, timing, scenes, pickOf, forc
       const ground = groundOf(s);
       // An aerial's own name sits at the top left while it plays (Aerial.jsx's PlaceLabel).
       const placeLabel = Boolean(ground && s.media === ground && ground.label && ground.intro !== false);
-      return { id: s.id, start, end, part: p.part, narration: p.narration, line: s.line, ground, frames: s.frames, high: Boolean(s.media?.earth), placeLabel, ...describe(s, pickOf(s.id)) };
+      // What a page or document already says in words on screen.
+      const page = ["document", "website"].includes(s.kind) ? [p.website?.highlight, p.document?.highlight, p.document?.quote, p.document?.heading].filter(Boolean).join(" ") : "";
+      return { id: s.id, start, end, part: p.part, narration: p.narration, line: s.line, ground, frames: s.frames, high: Boolean(s.media?.earth), placeLabel, page, ...describe(s, pickOf(s.id)) };
     });
   if (!shots.length) return new Map();
 
@@ -178,7 +235,10 @@ export async function planBeats({ video, dir, plan, timing, scenes, pickOf, forc
   const before = existsSync(path) ? JSON.parse(readFileSync(path, "utf8")) : null;
 
   let raw;
-  if (before?.input === input && !force) {
+  let ownPlan = before?.planned ?? null;
+  let removed = before?.removed ?? [];
+  const reused = before?.input === input && !force;
+  if (reused) {
     raw = before.raw;
   } else {
     console.log(`Planning the beats over ${shots.length} shots...`);
@@ -190,7 +250,9 @@ export async function planBeats({ video, dir, plan, timing, scenes, pickOf, forc
       user: prompt("beats", { title: video.title, shots: listing, direction }),
       format: betaZodOutputFormat(Plan),
     });
-    raw = Plan.parse(JSON.parse(reply)).beats;
+    ownPlan = Plan.parse(JSON.parse(reply)).beats;
+    ({ raw, removed } = carryHandEdits(before, ownPlan));
+    if (removed.length) console.log(`  Kept out ${removed.length} beat(s) taken out by hand before (beats.json "removed")`);
   }
 
   // Check each against the narration and time it.
@@ -210,15 +272,12 @@ export async function planBeats({ video, dir, plan, timing, scenes, pickOf, forc
       continue;
     }
     if (b.kind === "tag") {
-      if (!b.text?.trim()) {
-        drop("no text");
+      const problem = tagProblem(b.text, shot.page);
+      if (problem) {
+        drop(problem);
         continue;
       }
       const value = numberIn(b.text);
-      if (isYear(b.text, value)) {
-        drop("a year on its own");
-        continue;
-      }
       const when = value != null ? numberAt(said, value) : null;
       if (value != null && when == null) {
         drop("its number isn't said in the shot");
@@ -255,7 +314,8 @@ export async function planBeats({ video, dir, plan, timing, scenes, pickOf, forc
 
   // Per shot: in order, tags apart, before any key line, and not too many.
   const result = new Map();
-  for (const shot of shots) {
+  const shown = new Map();
+  for (const shot of [...shots].sort((a, b) => a.start - b.start)) {
     const length = shot.end - shot.start;
     let list = kept
       .filter((b) => b.shot === shot.id)
@@ -279,7 +339,12 @@ export async function planBeats({ video, dir, plan, timing, scenes, pickOf, forc
         dropped.push(`${b.kind} "${b.text ?? b.brand}" in scene ${shot.id}: the shot has ${MAX_PER_SHOT} already`);
         continue;
       }
+      if (b.kind === "tag" && (shown.get(b.text) ?? 0) >= SAME_TAG_MAX) {
+        dropped.push(`tag "${b.text}" in scene ${shot.id}: shown ${SAME_TAG_MAX} times already`);
+        continue;
+      }
       out.push(b);
+      if (b.kind === "tag") shown.set(b.text, (shown.get(b.text) ?? 0) + 1);
     }
     // Each tag stays up until the next one, or the key line, comes in.
     for (const [i, b] of out.entries()) {
@@ -298,11 +363,14 @@ export async function planBeats({ video, dir, plan, timing, scenes, pickOf, forc
       if (where.place) continue;
       dropped.push(`tag "${b.text}" in scene ${shot.id}: it would cover "${where.covers}" on the map, and the top is taken`);
       out.splice(out.indexOf(b), 1);
+      shown.set(b.text, shown.get(b.text) - 1);
     }
     if (out.length) result.set(shot.id, out);
   }
 
-  writeFileSync(path, `${JSON.stringify({ title: video.title, input, plannedAt: before?.input === input && !force ? before.plannedAt : new Date().toISOString(), raw, beats: [...result.values()].flat(), dropped, logos }, null, 2)}\n`);
+  // `planned` is Claude's own plan and `removed` the beats taken out by hand, so
+  // hand edits to `raw` survive the next plan (carryHandEdits).
+  writeFileSync(path, `${JSON.stringify({ title: video.title, input, plannedAt: reused ? before.plannedAt : new Date().toISOString(), raw, beats: [...result.values()].flat(), dropped, logos, planned: ownPlan, removed }, null, 2)}\n`);
   const all = [...result.values()].flat();
   const count = (k) => all.filter((b) => b.kind === k).length;
   console.log(`  Beats: ${count("tag")} numbers, ${count("label")} labels, ${count("logo")} logos over ${result.size} of ${shots.length} shots${dropped.length ? ` (${dropped.length} left out, listed in beats.json)` : ""}`);

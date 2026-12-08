@@ -6,6 +6,8 @@
 //     a before-and-after)
 //   - the video zoomed into the site's town less than REPEAT_SECONDS before
 //   - the overhead photo predates the building (Claude looks at it)
+// and at most two flyovers per site: a later visit keeps its zoom and is listed,
+// to get another picture.
 // The move suits the moment:
 //   - the video's last aerial: the camera rises away from it ("rise")
 //   - a site shown before: a slow partial circle around it ("arc")
@@ -68,6 +70,10 @@ const PROJECT_VERSION = 2;
 // A building's zoom would repeat the zoom into its town if that came this
 // recently before it (seconds from the end of one to the start of the other).
 const REPEAT_SECONDS = 180;
+// At most this many flyovers of one site: the Chicago video flew over City Hall
+// six times, and review 1 replaced two with other pictures (fixes.md, 2026-12-04).
+// A later visit keeps its overhead zoom and is listed, to get another picture.
+const MAX_FLYOVERS_PER_SITE = 2;
 const PhotoCheck = z.object({ built: z.boolean(), seen: z.string() });
 const TEMPLATE = fileURLToPath(new URL("./earth-template.json", import.meta.url));
 const ELEVATION_CACHE = fileURLToPath(new URL("../media/.cache/elevation.json", import.meta.url));
@@ -262,8 +268,10 @@ async function main() {
   const aerials = plan.scenes.filter((s) => s.type === "aerial" && picks.get(s.id));
   const lastAerial = aerials.at(-1)?.id;
   const seen = new Map();
+  const flown = new Map();
   const shots = [];
   const kept = [];
+  const tooMany = [];
   const checks = new PhotoChecks(dir);
   for (const s of aerials) {
     const pick = picks.get(s.id);
@@ -289,6 +297,11 @@ async function main() {
       kept.push(s.id);
       continue;
     }
+    if (!asked.has(s.id) && (flown.get(key) ?? 0) >= MAX_FLYOVERS_PER_SITE) {
+      tooMany.push(`${s.id} (${site})`);
+      continue;
+    }
+    flown.set(key, (flown.get(key) ?? 0) + 1);
     const isLast = s.id === lastAerial;
     const move = asked.get(s.id) ?? (isLast ? "rise" : visit > 0 ? "arc" : "flyin");
     const { lat, lon } = fromMercator(pick.center);
@@ -300,6 +313,7 @@ async function main() {
   const missing = [...asked.keys()].filter((id) => !shots.some((x) => x.scene === id));
   if (missing.length) console.log(`No flyover for scene${missing.length > 1 ? "s" : ""} ${missing.join(", ")}: --flyover needs an aerial scene of one building, outlined or circled.`);
   if (kept.length) console.log(`Keeping the overhead zoom (current photo, nothing repeated) for scene${kept.length > 1 ? "s" : ""} ${kept.join(", ")}.`);
+  if (tooMany.length) console.log(`No flyover for scene${tooMany.length > 1 ? "s" : ""} ${tooMany.join(", ")}: the site has ${MAX_FLYOVERS_PER_SITE} already, so the overhead zoom repeats there. Give each another picture of the story (a street-level photo, a document, a person), or merge it into the scene before (fix-video), or ask for it with --flyover.`);
   if (!shots.length) {
     console.log(`"${video.title}" has no aerial scenes of a building to fly over.`);
     return;

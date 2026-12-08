@@ -10,10 +10,10 @@
 // render compared frame by frame with a saved reference).
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { cueAt, numberAt, spokenIn, tagPlace } from "../src/beats.mjs";
+import { carryHandEdits, cueAt, numberAt, spokenIn, tagPlace, tagProblem } from "../src/beats.mjs";
 import { labelFor } from "../src/checkup.mjs";
 import { fitClips } from "../src/inserts.mjs";
-import { mapRetention, reachCoverage } from "../src/performance.mjs";
+import { launchDay, launchText, mapRetention, reachCoverage } from "../src/performance.mjs";
 import { fitToSentences, parseScript, placeGaps, splitSentences, WORDS_PER_SECOND } from "../src/script.mjs";
 
 const BREATH = 0.35; // src/inserts.mjs
@@ -227,4 +227,42 @@ test("reach days count the video's full Pacific days the reports cover", () => {
   assert.deepEqual(reachCoverage("2026-12-02T18:00:00Z", ["2026-12-02"], new Date("2026-12-03T18:00:00Z")), { covered: 1, of: 1 });
   // Up today: nothing to cover yet.
   assert.deepEqual(reachCoverage("2026-12-03T17:00:00Z", ["2026-12-02"], new Date("2026-12-03T18:00:00Z")), { covered: 0, of: 0 });
+});
+
+test("time phrases, lone years and numbers the page shows already aren't tags", () => {
+  assert.equal(tagProblem("5 DAYS LATER"), "a time phrase, not a quantity");
+  assert.equal(tagProblem("4 YEARS AGO"), "a time phrase, not a quantity");
+  assert.equal(tagProblem("AROUND 2021"), "a year on its own");
+  assert.equal(tagProblem("$219 MILLION", "$219 MILLION BUDGET SURPLUS"), "the page shows that number already");
+  assert.equal(tagProblem("$219 MILLION", "2027 Budget Forecast"), null);
+  assert.equal(tagProblem("2,274 JOBS"), null);
+  assert.equal(tagProblem("3 YEARS"), null);
+});
+
+test("beats taken out or added by hand survive a new plan", () => {
+  const tag = (shot, text) => ({ shot, kind: "tag", text, note: null, brand: null, cue: null });
+  const before = { planned: [tag(3, "5 DAYS LATER"), tag(4, "$882 MILLION")], raw: [tag(4, "$882 MILLION"), tag(9, "28%")] };
+  const fresh = [tag(3, "5 days later"), tag(4, "$882 MILLION"), tag(7, "$45.7 MILLION")];
+  const { raw, removed } = carryHandEdits(before, fresh);
+  assert.deepEqual(removed, ["3|tag|5 DAYS LATER"]);
+  assert.deepEqual(raw.map((b) => `${b.shot} ${b.text}`), ["4 $882 MILLION", "7 $45.7 MILLION", "9 28%"]);
+  // Remembered from then on, even once the plan no longer has it.
+  const again = carryHandEdits({ planned: fresh, raw, removed }, [tag(3, "5 DAYS LATER")]);
+  assert.deepEqual(again.raw.map((b) => `${b.shot} ${b.text}`), ["9 28%"]);
+  // A file from before this change has no plan to compare with: the fresh plan stands.
+  assert.deepEqual(carryHandEdits({ raw: [tag(4, "$882 MILLION")] }, fresh).raw, fresh);
+});
+
+test("the launch day is the video's first Pacific day, shown as a rate only on enough impressions", () => {
+  // Made-up numbers: the channel's own figures stay out of this public repo.
+  const days = { "2026-12-05": { impressions: 400, clicks: 6 }, "2026-12-06": { impressions: 40, clicks: 1 } };
+  // 22:00 UTC on Dec 5 is 14:00 on Dec 5 in California.
+  const launch = launchDay("2026-12-05T22:00:00Z", days);
+  assert.equal(launch.day, "2026-12-05");
+  assert.equal(launchText(launch), "1.5% of 400");
+  // 03:00 UTC on Dec 6 is still Dec 5 in California.
+  assert.equal(launchDay("2026-12-06T03:00:00Z", days).day, "2026-12-05");
+  assert.equal(launchText(launchDay("2026-12-06T09:00:00Z", days)), "1 of 40");
+  assert.equal(launchDay("2026-12-08T12:00:00Z", days), null);
+  assert.equal(launchText(null), "?");
 });

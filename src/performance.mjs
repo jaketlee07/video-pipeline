@@ -366,13 +366,19 @@ async function reachByVideo(ids, missing) {
       // (2026-12-02) gave 0.0140186… on 214 impressions, exactly 3 clicks, and
       // 0.5 on 2, exactly 1.
       const ctr = Number(cells[col.video_thumbnail_impressions_ctr]) || 0;
-      const sum = sums.get(id) ?? { impressions: 0, clicks: 0 };
+      const sum = sums.get(id) ?? { impressions: 0, clicks: 0, days: {} };
       sum.impressions += impressions;
       sum.clicks += impressions * ctr;
+      const d = (sum.days[day] ??= { impressions: 0, clicks: 0 });
+      d.impressions += impressions;
+      d.clicks += impressions * ctr;
       sums.set(id, sum);
     }
   }
-  for (const [id, { impressions, clicks }] of sums) result.set(id, { impressions, clicks: Math.round(clicks), clickRate: impressions ? clicks / impressions : null });
+  for (const [id, { impressions, clicks, days: byDay }] of sums) {
+    const perDay = Object.fromEntries(Object.entries(byDay).map(([d, x]) => [d, { impressions: x.impressions, clicks: Math.round(x.clicks) }]));
+    result.set(id, { impressions, clicks: Math.round(clicks), clickRate: impressions ? clicks / impressions : null, days: perDay });
+  }
   result.days = { first: days[0], last: days.at(-1), count: days.length, list: days };
   return result;
 }
@@ -383,6 +389,16 @@ export const clickRateOf = (a) => (a?.clickRate == null ? null : "clicks" in a ?
 
 // YouTube's reach reports run on Pacific days.
 const pacificDay = (date) => new Date(date).toLocaleDateString("en-CA", { timeZone: "America/Los_Angeles" });
+
+// A video's first Pacific day up, from the reach reports, or null until YouTube
+// has sent it. At our size most of a video's impressions come that day, so its
+// click rate is the real test of the title and thumbnail (channel review
+// 2026-12-07).
+export function launchDay(published, days) {
+  const day = pacificDay(published);
+  const d = days?.[day];
+  return d ? { day, impressions: d.impressions, clicks: d.clicks, clickRate: d.impressions ? d.clicks / d.impressions : null } : null;
+}
 
 // How many of a video's full days up (Pacific, from the day it went up to
 // yesterday) the reach reports cover so far: YouTube sends them a day or two
@@ -446,6 +462,8 @@ async function addAnalytics(snapshot, missing) {
       clicks: r?.clicks ?? null,
       clickRate: r?.clickRate ?? null,
       reachDays: reach.days ? reachCoverage(v.published, reach.days.list) : null,
+      launch: r ? launchDay(v.published, r.days) : null,
+      reachByDay: r?.days ?? null,
     };
     const traffic = await tryReport(`where "${v.title}"'s views came from`, {
       startDate: v.published.slice(0, 10),
@@ -501,7 +519,9 @@ function compare(snapshot, before) {
         title: v.title,
         views: diff(v.views, o.views),
         averageViewPercent: diff(v.analytics?.averageViewPercent, o.analytics?.averageViewPercent),
-        clickRate: diff(clickRateOf(v.analytics), clickRateOf(o.analytics)),
+        // Only between two rates on enough impressions: Walmart's "−29.5 points"
+        // compared with a rate built on 3.
+        clickRate: enough(v.analytics) && enough(o.analytics) ? diff(clickRateOf(v.analytics), clickRateOf(o.analytics)) : null,
         impressions: diff(v.analytics?.impressions, o.analytics?.impressions),
       };
     }),
@@ -518,8 +538,11 @@ const signed = (x, format = num) => (x == null ? "?" : `${x >= 0 ? "+" : "−"}$
 
 // A click rate, or the clicks themselves when there are too few impressions for a rate.
 const FEW_IMPRESSIONS = 100;
+const enough = (a) => (a?.impressions ?? 0) >= FEW_IMPRESSIONS;
 const clickRateText = (a) =>
   a.clickRate == null ? "?" : a.impressions < FEW_IMPRESSIONS && a.clicks != null ? `${a.clicks} of ${num(a.impressions)}` : pct(a.clickRate, 1);
+// The launch day's click rate and impressions ("1.5% of 400", or "3 of 80").
+export const launchText = (l) => (!l ? "?" : l.impressions < FEW_IMPRESSIONS ? `${l.clicks} of ${num(l.impressions)}` : `${pct(l.clickRate, 1)} of ${num(l.impressions)}`);
 
 function reportMarkdown(snapshot, history) {
   const lines = [`# Channel performance, ${snapshot.date}`, ""];
@@ -538,19 +561,19 @@ function reportMarkdown(snapshot, history) {
     if (a?.last28Days) lines.push(`- Last 28 days: ${num(a.last28Days.views)} views, ${num(Math.round(a.last28Days.estimatedMinutesWatched / 60))} hours watched, ${signed(a.last28Days.subscribersGained - a.last28Days.subscribersLost)} subscribers`);
     lines.push("");
   }
-  lines.push("## Videos", "", "| Video | Up | Length | Views | Impressions | Reach days | Click rate | Average view | Subscribers | Top traffic |", "|---|---|---|---|---|---|---|---|---|---|");
+  lines.push("## Videos", "", "| Video | Up | Length | Views | Impressions | Reach days | Click rate | Launch day | Average view | Subscribers | Top traffic |", "|---|---|---|---|---|---|---|---|---|---|---|");
   for (const v of snapshot.videos) {
     const a = v.analytics ?? {};
     const top = v.traffic?.[0] ? `${v.traffic[0].source} (${pct(v.traffic[0].views / Math.max(1, v.traffic.reduce((s, t) => s + t.views, 0)))})` : "?";
     const avg = a.averageViewSeconds == null ? "?" : `${clock(a.averageViewSeconds)} (${pct(a.averageViewPercent)})`;
     const subs = a.subscribersGained == null ? "?" : signed(a.subscribersGained - (a.subscribersLost ?? 0));
     const reachDays = a.reachDays ? `${a.reachDays.covered} of ${a.reachDays.of}` : "?";
-    lines.push(`| [${v.title}](${v.url}) | ${daysUp(v.published, snapshot.takenAt)} | ${clock(v.seconds)} | ${num(v.views)} | ${num(a.impressions)} | ${reachDays} | ${clickRateText(a)} | ${avg} | ${subs} | ${top} |`);
+    lines.push(`| [${v.title}](${v.url}) | ${daysUp(v.published, snapshot.takenAt)} | ${clock(v.seconds)} | ${num(v.views)} | ${num(a.impressions)} | ${reachDays} | ${clickRateText(a)} | ${launchText(a.launch)} | ${avg} | ${subs} | ${top} |`);
   }
   lines.push("");
   if (snapshot.reachDays) {
     lines.push(
-      "Reach days: how many of the video's full days up (Pacific) the reach reports cover so far, so the impressions are a total only when the two numbers match. A click rate on under 100 impressions is shown as clicks, since it's mostly chance.",
+      "Reach days: how many of the video's full days up (Pacific) the reach reports cover so far, so the impressions are a total only when the two numbers match. A click rate on under 100 impressions is shown as clicks, since it's mostly chance. Launch day: the click rate on the video's first Pacific day up, when most of its impressions come; it's the test of the title and thumbnail.",
       "",
     );
   }

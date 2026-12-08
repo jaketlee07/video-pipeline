@@ -247,6 +247,16 @@ function allowed(scene, text, kind) {
   return kind !== "commons" || !MAPLIKE.test(text) || (scene.type !== "aerial" && /\bmap\b/i.test(scene.visual));
 }
 
+// Logos, seals, icons and cut-outs aren't photos of anything. Shown full-frame as
+// a 3D photo, Moody's logo (a wide transparent PNG) read "OODY", and a Pixabay
+// magnifying-glass cut-out streaked the frame (fixes.md, 2026-12-04). A scene that
+// asks for a logo or a seal can still have one.
+const NOT_A_PHOTO = /\b(logos?|logotype|wordmark|seal|emblem|insignia|icons?|coat of arms|clip ?art|cut-?out|isolated|transparent|vector|png|svg)\b/i;
+function photoLike(scene, text, url = "") {
+  if (/\b(logo|seal|emblem|insignia|coat of arms)\b/i.test(scene.visual ?? "")) return true;
+  return !NOT_A_PHOTO.test(text ?? "") && !/\.(png|svg|gif)(\?|$)/i.test(url || text || "");
+}
+
 // Pixabay hits whose tags match the query, best matches first.
 const byTags = (hits, q) =>
   hits
@@ -575,13 +585,13 @@ async function main() {
     const commonsLimit = scene.type === "aerial" ? PER_SCENE.aerialCommons : PER_SCENE.commons;
     for (const c of libraryFor(scene)) add("library", 3, c);
     for (const { photo, video, query } of forScene(scene, pool)) {
-      if (photo && allowed(scene, photo.title, "commons")) add("company", PER_SCENE.company, fromCommons(photo, query));
+      if (photo && allowed(scene, photo.title, "commons") && photoLike(scene, photo.title)) add("company", PER_SCENE.company, fromCommons(photo, query));
       if (video && video.duration >= scene.seconds * MIN_LENGTH_SHARE && (scene.type !== "stock" || video.width >= 1280) && allowed(scene, video.title, "commons")) {
         add("company", PER_SCENE.company, fromCommonsVideo(video, query));
       }
     }
     for (const q of commonsQueries) {
-      const photos = (await searchCommons(q)).filter((p) => allowed(scene, p.title, "commons"));
+      const photos = (await searchCommons(q)).filter((p) => allowed(scene, p.title, "commons") && photoLike(scene, p.title));
       take("commons", commonsLimit, photos.map((p) => fromCommons(p, q)));
     }
     if (scene.type !== "aerial") {
@@ -614,7 +624,7 @@ async function main() {
           return v && v.width > v.height && v.width >= 1280 && !h.isAiGenerated && !h.isLowQuality && h.duration >= scene.seconds * MIN_LENGTH_SHARE && allowed(scene, h.tags);
         });
         take("video", PER_SCENE.video, byTags(videos, q).map((h) => fromVideo(h, q)));
-        const photos = (await searchPhotos(q)).filter((h) => h.imageWidth > h.imageHeight && h.imageWidth >= 1920 && !h.isAiGenerated && allowed(scene, h.tags));
+        const photos = (await searchPhotos(q)).filter((h) => h.imageWidth > h.imageHeight && h.imageWidth >= 1920 && !h.isAiGenerated && allowed(scene, h.tags) && photoLike(scene, h.tags, h.largeImageURL));
         take("pixabayPhoto", PER_SCENE.pixabayPhoto, byTags(photos, q).map((h) => fromPixabayPhoto(h, q)));
       }
     }
@@ -639,7 +649,7 @@ async function main() {
     // The library photo that best fits this shot, leaving the others for the set's other shots.
     for (const c of libraryFor(shot).filter((c) => !taken.has(c.id)).slice(0, 1)) add(c);
     for (const q of commonsQueries) {
-      const photos = (await searchCommons(q)).filter((p) => allowed(shot, p.title, "commons"));
+      const photos = (await searchCommons(q)).filter((p) => allowed(shot, p.title, "commons") && photoLike(shot, p.title));
       for (const p of photos.slice(0, PER_QUERY)) add(fromCommons(p, q));
     }
     return list;

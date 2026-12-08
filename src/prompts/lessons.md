@@ -238,9 +238,8 @@ After it, show the place's other faces. See (23) under Hook.
 
 - **Chicago:**
   - the click rate for its full launch day (Dec 6);
-  - whether Studio took three title-and-thumbnail rows;
   - once a curve exists: the share gone by 0:05 (after the map answers "which city"), still watching at 0:30 against Walmart, and the silent chapter (7:41–8:48) at 7 days.
-- **Test & Compare:** results for Walmart and Amazon (about Dec 14) and the data center video (about Dec 16), with each pair's watch-time share even when the test is inconclusive. Also, which pair went up at Walmart's launch on Nov 24.
+- **Test & Compare:** results for Walmart and Amazon (about Dec 14) and the data center video (about Dec 16), with each pair's watch-time share even when the test is inconclusive. Which pair went up at Walmart's launch on Nov 24 isn't known (the owner doesn't remember), so its launch-day click rate can't be tied to one card.
 - **The mall video:**
   - its launch-day click rate, which tests (21) and (24);
   - if a curve exists, still watching at 0:30 against Walmart, which tests (23).
