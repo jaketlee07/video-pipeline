@@ -108,6 +108,7 @@ const Scene = z.object({
     .object({
       before: z.number().int().describe("The last year before the change: the year before work started, or before it closed or emptied"),
       after: z.number().int().nullable().describe("A year after the change, or null for the latest photos"),
+      was: z.string().nullable().describe("What the site was in the before year, when that was something else with a name (\"Randall Park Mall\" before the Amazon warehouse); shown as the label until the wipe. Otherwise null"),
     })
     .nullable()
     .describe("For aerial scenes about what got built, torn down or emptied at the site, otherwise null"),

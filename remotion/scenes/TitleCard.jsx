@@ -40,7 +40,8 @@ export function TitleCard({ title, backdrop, seed, light = false }) {
       </Backdrop>
     );
   }
-  const block = { maxWidth: 1500, textAlign: "center", color: colors.text, textShadow: backdrop ? "0 2px 6px rgba(0, 0, 0, 0.85), 0 4px 30px rgba(0, 0, 0, 0.6)" : "none" };
+  // Balanced lines: a two-line title never leaves one word alone on the second.
+  const block = { maxWidth: 1500, textAlign: "center", textWrap: "balance", color: colors.text, textShadow: backdrop ? "0 2px 6px rgba(0, 0, 0, 0.85), 0 4px 30px rgba(0, 0, 0, 0.6)" : "none" };
 
   let content;
   if (style === "quote") {

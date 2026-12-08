@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { betaZodOutputFormat } from "@anthropic-ai/sdk/helpers/beta/zod";
 import { z } from "zod";
 import { ask, prompt } from "./claude.mjs";
-import { editMarkdown } from "./notion.mjs";
+import { getMarkdown, pageSection, setSection } from "./notion.mjs";
 import { parseScript } from "./script.mjs";
 
 const Cleaned = z.object({ lines: z.array(z.object({ id: z.number().int(), text: z.string() })) });
@@ -69,10 +69,7 @@ export async function cleanEdits(video, dir, paragraphs) {
     changes.push({ before: p.text, after: text, raw: p.raw, to: marker + escapeMarkdown(text) });
   });
 
-  let warnings = [];
-  if (changes.length) {
-    warnings = await editMarkdown(video.id, changes.map((c) => ({ from: c.raw, to: c.to })));
-  }
+  const warnings = changes.length ? await writeBack(video.id, changes) : [];
   writeFileSync(cleanedPath, `${JSON.stringify([...cleanedBefore, ...edited.map((p) => result[p.index].text)], null, 2)}\n`);
 
   const unchanged = edited.length - changes.length;
@@ -84,4 +81,24 @@ export async function cleanEdits(video, dir, paragraphs) {
   for (const { before, after } of changes) console.log(`  before: ${before}\n  after:  ${after}\n`);
   for (const w of warnings) console.log(`  Couldn't update the page: ${w.message}`);
   return result;
+}
+
+// Puts the cleaned lines into the page's Script section, matching whole lines
+// there only. A page-wide match isn't unique: the Claims section quotes short
+// lines word for word (a one-sentence paragraph broke the mall video's scenes).
+async function writeBack(pageId, changes) {
+  const script = pageSection(await getMarkdown(pageId), "Script");
+  if (!script) return [{ message: "the page has no Script section." }];
+  const lines = script.split("\n");
+  const warnings = [];
+  for (const c of changes) {
+    const at = lines.flatMap((line, i) => (line.trim() === c.raw ? [i] : []));
+    if (at.length !== 1) {
+      warnings.push({ message: `"${c.before.slice(0, 60)}…" is in the Script ${at.length} times, so it was left as it was.` });
+      continue;
+    }
+    lines[at[0]] = c.to;
+  }
+  if (warnings.length < changes.length) warnings.push(...((await setSection(pageId, "Script", lines.join("\n"))) ?? []));
+  return warnings;
 }

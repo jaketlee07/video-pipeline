@@ -42,6 +42,9 @@ const FOOTAGE_TYPES = ["stock", "image", "aerial"];
 // A quiet hold after the last word for YouTube's end screen, whose video and
 // subscribe elements cover the last 5 to 20 seconds.
 const END_SCREEN_SECONDS = 12;
+// The last shot holds this long after the last word before the end screen, so a
+// closing line on screen can be read (the mall video's went after about 1 s).
+const LAST_HOLD_SECONDS = 2;
 // The longest a held shot may stay on screen, counting the scene it came from.
 const MAX_HOLD_SECONDS = 15;
 
@@ -167,8 +170,10 @@ function continueShot(source) {
     const closest = Math.min(media.startMpp, media.endMpp);
     return { ...media, intro: false, startMpp: media.endMpp, endMpp: media.endMpp > closest ? media.endMpp * 0.85 : closest * 0.85 };
   }
-  // A before-and-after stays on the after picture.
-  if (media.kind === "change") return { ...media, intro: false };
+  // A before-and-after carries on from where it had got: a wipe or a circle still
+  // to come finishes in this scene (Change.jsx), then it stays on the after picture.
+  // A shot shown again elsewhere (a side by side, `frames` 0) is its after picture.
+  if (media.kind === "change") return source.frames ? { ...media, intro: false, elapsed: (media.intro === false ? (media.elapsed ?? 0) : 0) + source.frames } : { ...media, intro: false };
   if (media.kind !== "video") return media;
   // Past the end of a short clip, start it again from the top.
   media.trimBefore = (media.trimBefore + Math.round(source.frames * media.rate)) % Math.max(1, frameAt(media.duration - 1));
@@ -230,8 +235,11 @@ function photosFor(pick, words, start, end) {
 function mediaFor(pick, frames) {
   const seconds = frames / FPS;
   if (pick.kind === "change") {
-    const { label, sublabel, circle, site, before, after } = pick;
-    return { kind: "change", label, sublabel, circle, site, before: { src: before.file, year: before.year }, after: { src: after.file, year: after.year } };
+    const { label, sublabel, circle, site, before, after, was = null } = pick;
+    // When the line starts across (remotion/scenes/Change.jsx), kept for a scene
+    // that holds the shot and for the sound of the wipe and the circle.
+    const wipeAt = Math.round(Math.max(1.4 * FPS, frames * 0.32));
+    return { kind: "change", label, was, sublabel, circle, site, wipeAt, before: { src: before.file, year: before.year }, after: { src: after.file, year: after.year } };
   }
   if (pick.kind === "aerial") {
     const { label, sublabel, circle, box, move, startMpp, endMpp, outline = null, limits = null } = pick;
@@ -241,7 +249,9 @@ function mediaFor(pick, frames) {
   // A photo set held or shown in a side by side is its first photo.
   if (pick.kind === "set") return mediaFor(pick.shots[0], frames);
   const credit = creditOf(pick);
-  if (pick.kind === "photo") return { kind: "photo", src: pick.file, credit };
+  // A `flat` photo (an aerial frame used as a still) keeps the slow zoom: a 3D
+  // photo's depth guess bends the ground of a picture taken from straight above.
+  if (pick.kind === "photo") return { kind: "photo", src: pick.file, credit, ...(pick.flat ? { flat: true } : {}) };
   // Skip the first half second (often a fade in) when the clip is long enough, and
   // slow clips a little that are shorter than the scene.
   const rate = Math.max(0.75, Math.min(1, pick.duration / seconds));
@@ -310,7 +320,10 @@ async function main() {
   // The last shot before scene `before` of a place (or of a site in it), held where it stopped.
   const plain = (place) => (place ?? "").toLowerCase().replace(/\s+/g, " ").trim();
   const shotOf = (place, before, frames) => {
-    const source = plan.scenes.findLast((x) => x.id < before && plain(x.place).includes(plain(place)) && FOOTAGE_TYPES.includes(x.type) && picks.get(x.id));
+    const shots = plan.scenes.filter((x) => x.id < before && plain(x.place).includes(plain(place)) && FOOTAGE_TYPES.includes(x.type) && picks.get(x.id));
+    // The place's own before-and-after first: the panel is about the site, and the town's
+    // last shot can be somewhere else in it (the mall video's Euclid panel showed the high school).
+    const source = shots.findLast((x) => picks.get(x.id).kind === "change") ?? shots.at(-1);
     if (!source) return null;
     // When a flyover replaced that scene's zoom, the panel shows the flyover too: the
     // zoom's survey tiles were set aside for a reason (in the Loop, shadows filled flat blue).
@@ -356,7 +369,10 @@ async function main() {
     const { start, end } = times.get(s.id);
     const base = { id: s.id, from: frameAt(start), frames: frameAt(end) - frameAt(start) };
     const g = graphics.get(s.id) ?? {};
-    const fallbackTitle = { style: "statement", text: s.text ?? s.flow?.title ?? s.place ?? s.part, attribution: null };
+    // With no card planned for it, a scene shows its own key line; failing that it
+    // holds the last real shot (below), never the place or the section's name
+    // ("Hook" and "The Alibi" came up as cards in the mall video).
+    const fallbackText = s.text ?? s.flow?.title ?? null;
     const flow = s.type === "flow" ? cleanFlow(s.flow, logos) : null;
     if (flow) {
       const at = moveTimes(flow.moves, timing.words, start, end);
@@ -383,7 +399,9 @@ async function main() {
       const top = points.findIndex((p) => p.value === Math.max(...points.map((q) => q.value)));
       const last = points.reduce((best, p, i) => (heard[i] && (best < 0 || p.at > points[best].at) ? i : best), -1);
       const circled = s.chart.kind === "bar" && last >= 0 ? last : top;
-      return { ...base, kind: "chart", chart: { ...s.chart, points, circled, circleAt: points[circled].at } };
+      // A line's dated marker ("RANDALL PARK CLOSES") comes in on its own words.
+      const marker = s.chart.marker ? { ...s.chart.marker, at: s.chart.marker.cue ? cueAt(timing.words, start, end, s.chart.marker.cue) : null } : undefined;
+      return { ...base, kind: "chart", chart: { ...s.chart, points, circled, circleAt: points[circled].at, ...(marker ? { marker } : {}) } };
     }
     // Places side by side, each in the last shot the video showed of it, coming in
     // as the narrator names it.
@@ -418,12 +436,19 @@ async function main() {
     if (FOOTAGE_TYPES.includes(s.type) && picks.get(s.id)) return { ...base, kind: "footage", media: mediaFor(picks.get(s.id), base.frames) };
     if (holds.has(s.id)) return { ...base, kind: "hold" };
     // Only the narrator's question for viewers gets the "tell us in the comments" tag.
-    const title = g.title ?? fallbackTitle;
+    if (!g.title && !fallbackText) return { ...base, kind: "hold", place: s.place ?? null };
+    const title = g.title ?? { style: "statement", text: fallbackText, attribution: null };
     if (title.style === "question" && !/comments/i.test(s.narration)) title.style = "statement";
     return { ...base, kind: "title", title };
   });
+  // A held scene carries on the last real shot before it. Only the very first
+  // scene, with nothing before it, falls back to its place's name.
   for (const [i, scene] of scenes.entries()) {
-    if (scene.kind === "hold") Object.assign(scene, { kind: "footage", media: continueShot(scenes[i - 1]), held: true });
+    if (scene.kind !== "hold") continue;
+    const source = scenes.slice(0, i).findLast((x) => x.media && x.kind !== "end");
+    if (source) Object.assign(scene, { kind: "footage", media: continueShot(source), held: true });
+    else Object.assign(scene, { kind: "title", title: { style: "statement", text: scene.place ?? "", attribution: null } });
+    delete scene.place;
   }
   // A scene can open on a map before its own shot (`lead`: a tally or ratings map,
   // and `until`, the words where its own shot cuts in), so the first seconds set
@@ -480,7 +505,7 @@ async function main() {
   // Photos become 3D photos (src/parallax.mjs): the near things move a little
   // more than the far ones as the camera pushes in. Each runs a few seconds past
   // its scene, for a shot held under the next one.
-  const isPhoto = (m) => m?.kind === "photo";
+  const isPhoto = (m) => m?.kind === "photo" && !m.flat;
   const jobs = scenes.flatMap((s) => [s.media, s.backdrop].filter(isPhoto).map((m) => ({ photoFile: m.src, frames: s.frames + 3 * FPS, seed: s.id })));
   if (jobs.length && !musicOnly) {
     const clips = await parallaxClips(dir, jobs);
@@ -496,7 +521,9 @@ async function main() {
 
   const last = scenes.at(-1);
   const spoken = Math.max(timing.duration, (last.from + last.frames) / FPS);
-  scenes.push({ id: last.id + 1, from: frameAt(spoken), frames: frameAt(END_SCREEN_SECONDS), kind: "end" });
+  const ends = spoken + LAST_HOLD_SECONDS;
+  last.frames = frameAt(ends) - last.from;
+  scenes.push({ id: last.id + 1, from: frameAt(ends), frames: frameAt(END_SCREEN_SECONDS), kind: "end" });
   const clips = overlays.map((o) => ({
     id: o.id,
     src: o.file,
@@ -508,7 +535,7 @@ async function main() {
     where: o.where,
     source: o.source,
   }));
-  const props = { fps: FPS, duration: spoken + END_SCREEN_SECONDS, scenes, clips };
+  const props = { fps: FPS, duration: ends + END_SCREEN_SECONDS, scenes, clips };
   // The music ducks under the clips' voices as it does under the narrator's.
   const music = await prepareMusic(video, dir, { plan, timing: { ...timing, words: speech }, length: props.duration });
   props.music = Boolean(music);
@@ -536,7 +563,10 @@ Done: the music for "${video.title}" is in media/${video.slug}/music.wav (${musi
     if (list) scene.beats = list.map((b) => ({ ...b, at: frameAt(b.at), until: frameAt(b.until) }));
   }
   // Sound effects (src/sfx.mjs), once the kit has been made.
-  props.sfx = kitReady() ? sfxEvents(scenes, FPS, clips) : [];
+  // A part the direction keeps silent (music mood "none") gets no cut sounds either.
+  const silentParts = new Set((music?.moods ?? []).filter((m) => m.mood === "none").map((m) => m.part));
+  const silent = new Set(plan.scenes.filter((s) => silentParts.has(s.part)).map((s) => s.id));
+  props.sfx = kitReady() ? sfxEvents(scenes, FPS, clips, { silent }) : [];
   if (!props.sfx.length) console.log("  No sound effects: the kit isn't made yet (npm run sfx).");
 
   // Upload this with the video (YouTube Studio → Subtitles), rather than burning

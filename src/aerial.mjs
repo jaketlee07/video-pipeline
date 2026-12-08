@@ -33,7 +33,7 @@ import { ask, prompt } from "./claude.mjs";
 import { USER_AGENT } from "./commons.mjs";
 import { geocode } from "./geocode.mjs";
 import { beforeAfter } from "./naip.mjs";
-import { buildingsNamed, siteOutline, townOutline } from "./osm.mjs";
+import { buildingsNamed, footprintAt, siteOutline, townOutline } from "./osm.mjs";
 
 const EXPORT = "https://basemap.nationalmap.gov/arcgis/rest/services/USGSImageryOnly/MapServer/export";
 const FRAME_W = 1920;
@@ -306,7 +306,7 @@ export async function prepareAerials(video, dir, scenes, prior = []) {
     const pinned = scene.site?.lat != null ? scene.site : null;
     if (pinned) plan.site = { label: pinned.label, query: `${pinned.lat}, ${pinned.lon}` };
     const d = 0.003;
-    const spot = pinned ? { lat: pinned.lat, lon: pinned.lon, box: [pinned.lat - d, pinned.lat + d, pinned.lon - d, pinned.lon + d], kind: "pinned", name: pinned.label } : plan.site && (await geocode(plan.site.query));
+    const spot = pinned ? { lat: pinned.lat, lon: pinned.lon, box: [pinned.lat - d, pinned.lat + d, pinned.lon - d / Math.cos((pinned.lat * Math.PI) / 180), pinned.lon + d / Math.cos((pinned.lat * Math.PI) / 180)], kind: "pinned", name: pinned.label } : plan.site && (await geocode(plan.site.query));
     let site = spot && !/^boundary\//.test(spot.kind) && kmBetween(spot, town) <= NEAR_KM ? spot : null;
     let outlines = site && !pinned && !/^highway\//.test(site.kind) ? await siteOutline(plan.site.query) : null;
     if (plan.site && !site) {
@@ -315,11 +315,14 @@ export async function prepareAerials(video, dir, scenes, prior = []) {
       const found = /^[A-Z][\w'&.-]{3,}$/.test(company) ? await buildingsNamed(company, plan.place.query, town, NEAR_KM) : [];
       if (found.length) {
         const [main] = found;
-        // One the map has only as a point gets a circle about a block across.
+        // One the map has only as a point takes the outline of the building it sits
+        // on; with none, a round circle about a block across.
+        const footprint = main.rings.length ? null : await footprintAt(main.lat, main.lon).catch(() => null);
         const d = 0.0015;
-        const box = main.rings.length ? main.box : [main.lat - d, main.lat + d, main.lon - d, main.lon + d];
+        const box = main.rings.length ? main.box : (footprint?.box ?? [main.lat - d, main.lat + d, main.lon - d / Math.cos((main.lat * Math.PI) / 180), main.lon + d / Math.cos((main.lat * Math.PI) / 180)]);
         site = { lat: main.lat, lon: main.lon, box, kind: main.kind, name: main.name };
-        outlines = found.filter((b) => b.rings.length && kmBetween(b, main) <= NEIGHBOURS_KM).slice(0, 4).flatMap((b) => b.rings);
+        outlines = [...(footprint?.rings ?? []), ...found.filter((b) => b.rings.length && kmBetween(b, main) <= NEIGHBOURS_KM).slice(0, 4).flatMap((b) => b.rings)];
+        if (footprint) console.log(`  Scene ${scene.id}: the map has "${main.name}" only as a point; using the outline of the building it's on (${Math.round(footprint.area).toLocaleString("en-US")} m²).`);
         if (!outlines.length) outlines = null;
         console.log(`  Scene ${scene.id}: "${plan.site.label}" is ${found.length > 1 ? `${main.name}, the largest of ${found.length} ${company} buildings there` : main.name} on the map.`);
       }
@@ -344,6 +347,8 @@ export async function prepareAerials(video, dir, scenes, prior = []) {
           license: "Public domain",
           pageURL: "https://planetarycomputer.microsoft.com/dataset/naip",
           label,
+          // What the site was in the before year ("Randall Park Mall"), the label until the wipe.
+          was: scene.change.was ?? null,
           sublabel: plan.place.label,
           circle: !/^highway\//.test(site.kind),
           ...shots,
