@@ -1,6 +1,6 @@
 // The competitor watch: what's working right now for channels like ours, read by
 // the channel review before each new video. Plain code, no Claude: public numbers
-// from the YouTube Data API (YOUTUBE_API_KEY), about 600 of the 10,000 free daily
+// from the YouTube Data API (YOUTUBE_API_KEY), about 900 of the 10,000 free daily
 // quota units a run (answers are cached for a day).
 //
 //   npm run competitors               a snapshot into media/channel/competitors/<date>/

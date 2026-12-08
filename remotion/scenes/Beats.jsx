@@ -1,10 +1,12 @@
 import { AbsoluteFill, Easing, Img, interpolate, spring, staticFile, useCurrentFrame, useVideoConfig } from "remotion";
-import { BOTTOM_SPACE, colors, fonts } from "../theme.js";
+import { TAG } from "../screen.js";
+import { colors, fonts } from "../theme.js";
 
 // The beats over a shot (src/beats.mjs): numbers the narrator says, big at the
-// bottom as they're said; what a photo shows, named at the top left; and a
-// company's logo sliding in at the top right as it's named. `at` and `until` are
-// frames from the shot's start. `high` lifts the numbers clear of a flyover's
+// bottom as they're said (or at the top, `place` "top", when the bottom of a map
+// has names on it); what a photo shows, named at the top left; and a company's
+// logo sliding in at the top right as it's named. `at` and `until` are frames
+// from the shot's start. `high` lifts the numbers clear of a flyover's
 // attribution at the bottom, which must stay readable.
 const clamp = { extrapolateLeft: "clamp", extrapolateRight: "clamp" };
 
@@ -38,24 +40,25 @@ function counted(text, progress) {
   return text.replace(raw, shown);
 }
 
-function Tag({ text, note, at, until, high }) {
+function Tag({ text, note, at, until, high, place = "bottom" }) {
   const frame = useCurrentFrame() - at;
   const { fps } = useVideoConfig();
   if (frame < 0 || frame > until - at) return null;
   const pop = spring({ frame, fps, config: { damping: 14, mass: 0.6 } });
   const count = interpolate(frame, [0, 0.6 * fps], [0, 1], { ...clamp, easing: Easing.out(Easing.cubic) });
   const out = leaving(frame, until - at);
-  const size = text.length <= 9 ? 150 : text.length <= 13 ? 124 : 104;
+  const size = TAG.size(text);
+  const top = place === "top";
   return (
     <AbsoluteFill style={{ opacity: out }}>
-      <AbsoluteFill style={{ background: "linear-gradient(to top, rgba(8, 12, 20, 0.72) 0%, rgba(8, 12, 20, 0.35) 26%, rgba(8, 12, 20, 0) 48%)", opacity: Math.min(1, pop * 1.5) }} />
-      <AbsoluteFill style={{ alignItems: "center", justifyContent: "flex-end", paddingBottom: BOTTOM_SPACE + (high ? 150 : 70) }}>
+      <AbsoluteFill style={{ background: `linear-gradient(to ${top ? "bottom" : "top"}, rgba(8, 12, 20, 0.72) 0%, rgba(8, 12, 20, 0.35) 26%, rgba(8, 12, 20, 0) 48%)`, opacity: Math.min(1, pop * 1.5) }} />
+      <AbsoluteFill style={top ? { alignItems: "center", justifyContent: "flex-start", paddingTop: TAG.top } : { alignItems: "center", justifyContent: "flex-end", paddingBottom: TAG.bottom(high) }}>
         <div style={{ display: "flex", flexDirection: "column", alignItems: "center", transform: `scale(${interpolate(pop, [0, 1], [0.7, 1])})`, opacity: Math.min(1, pop * 2) }}>
           <div style={{ fontFamily: fonts.display, fontWeight: 800, fontSize: size, lineHeight: 0.95, letterSpacing: 1, color: colors.accent, textShadow: "0 4px 18px rgba(0, 0, 0, 0.75)" }}>
             {counted(text, count)}
           </div>
           {note && (
-            <div style={{ marginTop: 10, fontFamily: fonts.body, fontWeight: 600, fontSize: 38, color: colors.text, textShadow: "0 2px 8px rgba(0, 0, 0, 0.85)" }}>
+            <div style={{ marginTop: 10, fontFamily: fonts.body, fontWeight: 600, fontSize: TAG.noteSize, color: colors.text, textShadow: "0 2px 8px rgba(0, 0, 0, 0.85)" }}>
               {note}
             </div>
           )}

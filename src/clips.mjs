@@ -24,6 +24,8 @@
 //     where: "Lansing Town Board public hearing · Nov 17, 2026",
 //     source: "Town of Lansing",
 //     skip: [[3731.45, 3732.85]] (optional: stretches inside it to leave out, like a dropout),
+//     crop: [0.06, 0, 0.88, 0.88] (optional: x, y, width, height as shares of the
+//       frame, the part to keep, for a recording with captions or a logo burned in),
 //     after: "words copied exactly from the narration, the clip plays after them",
 //     replace: "the narration's own reading of the same words, skipped" | null }
 import { execFileSync, spawnSync } from "node:child_process";
@@ -123,6 +125,10 @@ ${out.map((c) => `  ${c.id}: ${c.recording} ${stamp(c.from)}–${stamp(c.to)} ($
   Listen to each, then copy the ones to use into clips/sources.json and run npm run clips again.`);
 }
 
+// The part of the frame to keep, as an ffmpeg filter: a recording's own burned-in
+// captions under ours read as two sets at once.
+const crop = (c) => (c.crop ? `,crop=iw*${c.crop[2]}:ih*${c.crop[3]}:iw*${c.crop[0]}:ih*${c.crop[1]}` : "");
+
 // Cuts one clip from its recording: from a little before `from` to a little
 // after `to`, leaving out any `skip` stretches ([start, end] in the recording's
 // seconds, like a dropout in its sound), as a 1920×1080 video and a levelled
@@ -144,7 +150,7 @@ function cutClip(dir, input, c, file, audio) {
     `;${rel.map((_, i) => `[${kind}${i}]`).join("")}concat=n=${rel.length}:v=${kind === "v" ? 1 : 0}:a=${kind === "a" ? 1 : 0}`;
   execFileSync("ffmpeg", [
     "-v", "error", "-y", "-ss", String(from), "-t", String(end - from), "-i", input,
-    "-filter_complex", `${join2("v")},scale=1920:1080:force_original_aspect_ratio=decrease,pad=1920:1080:(ow-iw)/2:(oh-ih)/2:color=0x0E1420,fps=30,format=yuv420p[out]`,
+    "-filter_complex", `${join2("v")}${crop(c)},scale=1920:1080:force_original_aspect_ratio=decrease,pad=1920:1080:(ow-iw)/2:(oh-ih)/2:color=0x0E1420,fps=30,format=yuv420p[out]`,
     "-map", "[out]", "-an", "-c:v", "libx264", "-crf", "18", "-preset", "medium", join(dir, file),
   ]);
   execFileSync("ffmpeg", [

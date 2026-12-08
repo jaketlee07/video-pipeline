@@ -51,4 +51,4 @@ Datasets from the facts above that would make good animated charts, with the act
 The five to eight numbers the script will rely on most, each with its source link, so Jake can verify those first. The quotes above appear on screen word for word, so list them here too.
 
 ### Sources
-Every source used, as a numbered list of markdown links with the publisher and year.
+Every source used, as a numbered list of markdown links, each as `[Its own title, exactly as published — Publisher, Year](url)`: the article's real headline, the report's or filing's real name. For example `[First Wall Street fallout from CFO resignation: S&P places Chicago on CreditWatch — Chicago Sun-Times, 2026](https://...)`, never `[Chicago Sun-Times, S&P CreditWatch, 2026](https://...)`. A document card on screen takes its heading from this title, so viewers can search for it and find the real source. Only a record with no title of its own (a docket, a deed) is named in plain words.

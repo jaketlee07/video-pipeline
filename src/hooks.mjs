@@ -21,11 +21,11 @@ const NO_PITCH = "No pitch was made for this video: judge the promise from the t
 export async function hookRound({ title, brief, pitch, system }) {
   const vars = { title, brief, pitch: pitch || NO_PITCH };
   const written = Hooks.parse(
-    JSON.parse(await ask({ label: "hooks", system, user: prompt("hooks", vars), format: betaZodOutputFormat(Hooks), maxTokens: 16000 })),
+    JSON.parse(await ask({ label: "hooks", system, user: prompt("hooks", vars), format: betaZodOutputFormat(Hooks), maxTokens: 32000 })),
   ).hooks;
   const listing = written.map((h, i) => `### Hook ${i + 1}: ${h.opening}\n\n${h.text}`).join("\n\n");
   const critique = Critique.parse(
-    JSON.parse(await ask({ label: "hook-critic", system, user: prompt("hook-critic", { ...vars, hooks: listing }), format: betaZodOutputFormat(Critique), maxTokens: 16000 })),
+    JSON.parse(await ask({ label: "hook-critic", system, user: prompt("hook-critic", { ...vars, hooks: listing }), format: betaZodOutputFormat(Critique), maxTokens: 32000 })),
   );
   const winner = written[critique.winner - 1] ? critique.winner : critique.ranked[0]?.hook ?? 1;
   const scoreOf = new Map(critique.ranked.map((r) => [r.hook, r]));

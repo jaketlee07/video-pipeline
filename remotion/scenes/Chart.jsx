@@ -176,6 +176,94 @@ function LineChart({ chart }) {
   );
 }
 
+// The rating scales, by notches above junk: 1 is the lowest investment grade
+// (BBB- / Baa3), 0 the top of junk (BB+ / Ba1).
+const SP_SCALE = ["B-", "B", "B+", "BB-", "BB", "BB+", "BBB-", "BBB", "BBB+", "A-", "A", "A+", "AA-", "AA", "AA+", "AAA"];
+const MOODYS_SCALE = ["B3", "B2", "B1", "Ba3", "Ba2", "Ba1", "Baa3", "Baa2", "Baa1", "A3", "A2", "A1", "Aa3", "Aa2", "Aa1", "Aaa"];
+const SCALE_ZERO = 5;
+const ratingAt = (scale, notches) => scale[notches + SCALE_ZERO] ?? "";
+const LADDER_X = 640;
+const LADDER_W = 300;
+
+// Credit ratings as a ladder with a red line where junk begins. Each point is an
+// agency: `value` is how many notches above junk it rates the city (BBB-/Baa3 is
+// 1, BB+/Ba1 is 0, below that negative), `display` its rating as the brief gives
+// it. The rungs and the line draw in the first second; each agency's marker
+// lands on its rung when the narration names it (`at`, from src/render.mjs), or
+// one after another without.
+function Ladder({ chart }) {
+  const frame = useCurrentFrame();
+  const { fps } = useVideoConfig();
+  const values = chart.points.map((p) => Math.round(p.value));
+  const lo = Math.min(-1, ...values.map((v) => v - 1));
+  let hi = Math.max(2, ...values.map((v) => v + 1));
+  while (hi - lo + 1 < 6) hi++;
+  const rungs = [...Array(hi - lo + 1).keys()].map((i) => hi - i);
+  const row = Math.min(92, (BOTTOM - TOP - 20) / rungs.length);
+  const top = TOP + 20 + ((BOTTOM - TOP - 20) - row * rungs.length) / 2;
+  const yOf = (n) => top + (hi - n) * row + row / 2;
+  const junkY = (yOf(1) + yOf(0)) / 2;
+  const rails = interpolate(frame, [0, 18], [0, 1], { ...clamp, easing: (t) => 1 - (1 - t) ** 3 });
+  const line = interpolate(frame, [8, 26], [0, 1], { ...clamp, easing: (t) => 1 - (1 - t) ** 3 });
+  const lands = chart.points.map((p, i) => (p.at == null ? 24 + i * 10 : Math.max(20, Math.round((p.at - 0.1) * fps))));
+  const lit = new Set(values.filter((_, i) => frame >= lands[i]));
+  // Two agencies on the same rung sit side by side.
+  const slot = chart.points.map((_, i) => values.slice(0, i).filter((v) => v === values[i]).length);
+  return (
+    <Frame chart={chart}>
+      <svg width={1920} height={1080} style={{ position: "absolute", inset: 0 }}>
+        <rect x={LEFT} y={junkY} width={WIDTH} height={(yOf(lo) + row / 2 - junkY) * line} fill={colors.danger} opacity={0.12} />
+        {[LADDER_X, LADDER_X + LADDER_W].map((x) => (
+          <line key={x} x1={x} x2={x} y1={top} y2={top + row * rungs.length * rails} stroke={colors.line} strokeWidth={8} strokeLinecap="round" />
+        ))}
+        {rungs.map((n, i) => {
+          const on = interpolate(frame, [4 + i * 2, 12 + i * 2], [0, 1], clamp);
+          const hit = lit.has(n);
+          return (
+            <g key={n} opacity={on}>
+              <line x1={LADDER_X} x2={LADDER_X + LADDER_W} y1={yOf(n)} y2={yOf(n)} stroke={hit ? colors.accent : colors.line} strokeWidth={hit ? 8 : 6} />
+              <text x={LADDER_X - 40} y={yOf(n) + 18} textAnchor="end" fontFamily={fonts.display} fontWeight={800} fontSize={52} fill={hit ? colors.accent : n > 0 ? colors.text : colors.muted}>
+                {ratingAt(SP_SCALE, n)}
+              </text>
+              <text x={LADDER_X - 200} y={yOf(n) + 12} textAnchor="end" fontFamily={fonts.body} fontWeight={600} fontSize={28} fill={colors.muted}>
+                {ratingAt(MOODYS_SCALE, n)}
+              </text>
+            </g>
+          );
+        })}
+        <text x={LADDER_X - 40} y={top - 14} textAnchor="end" fontFamily={fonts.body} fontWeight={700} fontSize={20} letterSpacing={2} fill={colors.muted} opacity={rails}>
+          S&amp;P · FITCH
+        </text>
+        <text x={LADDER_X - 200} y={top - 14} textAnchor="end" fontFamily={fonts.body} fontWeight={700} fontSize={20} letterSpacing={2} fill={colors.muted} opacity={rails}>
+          MOODY'S
+        </text>
+        <line x1={LEFT} x2={LEFT + WIDTH * line} y1={junkY} y2={junkY} stroke={colors.danger} strokeWidth={7} />
+        <text x={LEFT + WIDTH} y={junkY + 44} textAnchor="end" fontFamily={fonts.display} fontWeight={800} fontSize={40} letterSpacing={3} fill={colors.danger} opacity={line}>
+          JUNK
+        </text>
+      </svg>
+      {chart.points.map((point, i) => {
+        const land = lands[i];
+        const enter = spring({ frame: frame - land, fps, config: { damping: 16, stiffness: 140 } });
+        const pulse = interpolate(frame, [land, land + 5, land + 16], [0, 1, 0], clamp);
+        const y = yOf(values[i]);
+        const x = LADDER_X + LADDER_W + 70 + slot[i] * 420;
+        return (
+          <div key={i} style={{ position: "absolute", left: 0, top: 0, opacity: Math.min(1, enter * 1.4) }}>
+            <div style={{ position: "absolute", left: LADDER_X + LADDER_W / 2 - 18, top: y - 18, width: 36, height: 36, borderRadius: 18, background: colors.accent, border: `5px solid ${colors.background}`, transform: `scale(${enter * (1 + 0.3 * pulse)})` }} />
+            <div style={{ position: "absolute", left: LADDER_X + LADDER_W / 2 + 18, top: y - 2, width: x - (LADDER_X + LADDER_W / 2 + 18) - 8, height: 4, background: colors.accent, transformOrigin: "left center", transform: `scaleX(${enter})` }} />
+            <div style={{ position: "absolute", left: x + (1 - enter) * 120, top: y - 38, height: 76, display: "flex", alignItems: "center", gap: 18, padding: "0 26px", borderRadius: 12, background: colors.panel, border: `3px solid ${colors.accent}`, transform: `scale(${1 + 0.08 * pulse})`, transformOrigin: "left center", whiteSpace: "nowrap" }}>
+              <span style={{ fontFamily: fonts.display, fontWeight: 800, fontSize: 52, color: colors.text, textTransform: "uppercase" }}>{point.label}</span>
+              {point.display && <span style={{ fontFamily: fonts.body, fontWeight: 600, fontSize: 30, color: colors.muted }}>{point.display}</span>}
+            </div>
+          </div>
+        );
+      })}
+    </Frame>
+  );
+}
+
 export function Chart({ chart }) {
+  if (chart.kind === "ladder") return <Ladder chart={chart} />;
   return chart.kind === "line" ? <LineChart chart={chart} /> : <BarChart chart={chart} />;
 }

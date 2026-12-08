@@ -61,9 +61,23 @@ export const LongForm = ({ scenes, music, sfx = [], clips = [] }) => (
   <AbsoluteFill style={{ backgroundColor: colors.background }}>
     {scenes.map((scene) => (
       <Sequence key={scene.id} from={scene.from} durationInFrames={scene.frames} premountFor={30} name={`${scene.id} ${scene.kind}`}>
-        <Enter cut={scene.cut} earth={Boolean(scene.media?.earth)}>
-          <Scene scene={scene} />
-        </Enter>
+        {scene.lead ? (
+          // A map first, then the scene's own shot coming in on a cut (render.mjs, `lead`).
+          <>
+            <Sequence durationInFrames={scene.lead.frames} name="lead map">
+              <MapScene map={scene.lead.map} />
+            </Sequence>
+            <Sequence from={scene.lead.frames} durationInFrames={scene.frames - scene.lead.frames} name={scene.kind}>
+              <Enter cut earth={Boolean(scene.media?.earth)}>
+                <Scene scene={scene} />
+              </Enter>
+            </Sequence>
+          </>
+        ) : (
+          <Enter cut={scene.cut} earth={Boolean(scene.media?.earth)}>
+            <Scene scene={scene} />
+          </Enter>
+        )}
         {/* A key line over a scene that isn't a photo: a web page, or an aerial partway through. */}
         {scene.line && <KeyLine text={scene.line.text} at={scene.line.at} low={scene.line.low} dim />}
         {scene.beats && <Beats beats={scene.beats} high={Boolean(scene.media?.earth)} />}

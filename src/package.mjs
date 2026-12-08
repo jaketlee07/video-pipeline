@@ -66,7 +66,7 @@ const Picture = z.object({
   label: z
     .object({
       big: z.string().describe("A number or one or two words, at most 8 characters: '33%+', '<1%', 'BANKRUPT'"),
-      small: z.string().describe("What it is, at most 26 characters: 'of the city's sales tax'"),
+      small: z.string().describe("Empty, unless the number would mislead without it; then what it is in about three words, at most 26 characters: 'of sales tax'"),
       tone: z.enum(["amber", "red", "light"]).describe("amber for the number that matters, red for a loss, light for the plain side of a contrast"),
     })
     .nullable()
@@ -76,7 +76,7 @@ const Package = z.object({
   titles: z.array(z.object({ title: z.string(), why: z.string() })),
   thumbnails: z.array(
     z.object({
-      kicker: z.string().describe("A few small words above the headline, or empty"),
+      kicker: z.string().describe("Leave empty: no small words above the headline"),
       headline: z.string().describe("Two to four words that hook (a twist, a conflict or a stake) and name the subject, at most 22 characters"),
       accent: z.string().describe("The one headline word to color: the one carrying the twist"),
       pictures: z.array(Picture).describe("One picture filling the frame, or two side by side"),
@@ -385,7 +385,15 @@ async function main() {
 
   // The description keeps to the story, chapters and credits; every source from
   // the brief goes in sources.txt instead.
-  const sources = sourcesOf(brief);
+  // Plus the figures on a map before a scene's own shot (render.mjs, `lead`): each
+  // place's source, and the map's own (where the list of places comes from).
+  const sources = [
+    ...sourcesOf(brief),
+    ...plan.scenes.flatMap((s) => [
+      ...(s.lead?.map?.sources ?? []),
+      ...(s.lead?.map?.places ?? []).filter((p) => p.url).map((p) => ({ text: `Opening map, ${p.label}${p.rating ? `: ${p.rating}` : ""}`, url: p.url })),
+    ]),
+  ];
   const chapters = chapterList(parts, words.chapters);
   const description = describe(words, chapters, credits);
   for (const name of ["upload.txt", "sources.txt", "description.txt", "pinned-comment.txt"]) keepEarlier(join(out, name));

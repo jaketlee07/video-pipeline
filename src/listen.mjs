@@ -11,7 +11,7 @@
 // npm run voice runs this at the end too. Writes media/<slug>/listen.json.
 import { createHash } from "node:crypto";
 import { execFileSync } from "node:child_process";
-import { createWriteStream, existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { createReadStream, createWriteStream, existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Readable } from "node:stream";
@@ -145,10 +145,12 @@ function namesIn(text) {
 }
 
 // Whisper's words, each with its start and end in seconds. Cached by the audio's
-// contents, so a rerun after only the Claude step changed takes no time.
+// contents, so a rerun after only the Claude step changed takes no time. The file
+// is hashed as a stream: a meeting recording can be past Node's 2 GiB read limit.
 export async function transcribe(audioPath, script, what = "the narration") {
-  const audio = readFileSync(audioPath);
-  const key = createHash("sha256").update(audio).update(MODEL_NAME).digest("hex").slice(0, 16);
+  const hash = createHash("sha256");
+  for await (const chunk of createReadStream(audioPath)) hash.update(chunk);
+  const key = hash.update(MODEL_NAME).digest("hex").slice(0, 16);
   const cached = join(CACHE_DIR, `${key}.json`);
   if (existsSync(cached)) return JSON.parse(readFileSync(cached, "utf8"));
   const model = await modelPath();

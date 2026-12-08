@@ -1,50 +1,15 @@
 import { AbsoluteFill, Easing, Img, interpolate, spring, staticFile, useCurrentFrame, useVideoConfig } from "remotion";
+import { groundView, H, markTimes, MAP_TILT, PERSPECTIVE, PINS_AT, project, W } from "../screen.js";
 import { colors, fonts } from "../theme.js";
 import { Mark, loopPath, seedOf } from "./Scribble.jsx";
 
-const W = 1920;
-const H = 1080;
 const clamp = { extrapolateLeft: "clamp", extrapolateRight: "clamp" };
 const ease = Easing.inOut(Easing.cubic);
 // The colours a lines map's areas and pins come in: the one that matters in the
 // accent, one that loses out in red, the rest plain.
 const TONES = { accent: colors.accent, danger: colors.danger, green: colors.accent2, plain: colors.text };
-// The camera tilts toward the horizon as it arrives, like a drone leveling off,
-// and turns a little. A regional map is tilted from the start.
-const PERSPECTIVE = 1600;
-const TILT = 34;
-const MAP_TILT = 40;
-const TURN = 5;
-const radians = (deg) => (deg * Math.PI) / 180;
-
-// Where a point on the ground (in frame pixels, from the frame's center) lands on
-// screen under the tilt and turn, or null if it's behind the camera.
-function project([x, y], tilt, turn) {
-  const [a, b] = [radians(turn), radians(tilt)];
-  const [u, v] = [x * Math.cos(a) - y * Math.sin(a), x * Math.sin(a) + y * Math.cos(a)];
-  const z = v * Math.sin(b);
-  if (z >= PERSPECTIVE * 0.9) return null;
-  const k = PERSPECTIVE / (PERSPECTIVE - z);
-  return [W / 2 + u * k, H / 2 + v * Math.cos(b) * k];
-}
-
-// Whether the ground image (half-width hw, half-height hh, centered) still fills
-// the frame at this tilt and turn: each corner of the screen traced back to the ground.
-function covers(tilt, turn, hw, hh) {
-  const [a, b] = [radians(turn), radians(tilt)];
-  return [
-    [-W / 2, -H / 2],
-    [W / 2, -H / 2],
-    [-W / 2, H / 2],
-    [W / 2, H / 2],
-  ].every(([xs, ys]) => {
-    const v = (ys * PERSPECTIVE) / (PERSPECTIVE * Math.cos(b) + ys * Math.sin(b));
-    if (!(v * Math.sin(b) < PERSPECTIVE * 0.9)) return false;
-    const u = (xs * (PERSPECTIVE - v * Math.sin(b))) / PERSPECTIVE;
-    const [x, y] = [u * Math.cos(a) + v * Math.sin(a), -u * Math.sin(a) + v * Math.cos(a)];
-    return Math.abs(x) <= hw && Math.abs(y) <= hh;
-  });
-}
+// Remotion's easing, so the camera moves exactly as it always has.
+const remotionEasing = { ease, interpolate: (x, input, output) => interpolate(x, input, output, clamp) };
 
 // A ring of ground points (meters from the center, Mercator y pointing north) as
 // an SVG path on the ground plane.
@@ -67,25 +32,10 @@ export function Aerial({ media, dim = false }) {
   const frame = useCurrentFrame();
   const { fps, durationInFrames } = useVideoConfig();
   const t = frame / Math.max(1, durationInFrames - 1);
-  const isMap = media.move === "map";
-  const intro = media.intro !== false;
-  const arriving = intro && (media.move ?? "in") === "in";
-  const p = isMap ? ease(t) : !intro ? t : arriving ? 0.9 * ease(Math.min(t / 0.75, 1)) + 0.1 * t : 0.85 * ease(t) + 0.15 * t;
-  const mpp = Math.exp(Math.log(media.startMpp) + (Math.log(media.endMpp) - Math.log(media.startMpp)) * p);
-  // Screen pixels per image pixel.
-  const scales = media.levels.map((l) => l.mpp / mpp);
-  let finest = 0;
-  for (const [i, s] of scales.entries()) if (media.levels[i].width * s >= W && media.levels[i].height * s >= H) finest = i;
+  // Where the camera is (../screen.js, which src/beats.mjs reads too).
+  const view = groundView(media, t, remotionEasing);
+  const { intro, arriving, mpp, scales, finest, tilt, turn } = view;
   const fadeIn = finest === 0 ? 1 : interpolate(media.levels[finest].width * scales[finest], [W, W * 1.24], [0, 1], clamp);
-
-  // The tilt wanted now, then as much of it as the widest image shown can cover.
-  const wanted = isMap ? MAP_TILT : arriving ? TILT * ease(interpolate(t, [0.45, 0.85], [0, 1], clamp)) : TILT;
-  const turn = (isMap ? 2 : 1) * TURN * (t - 0.5) * (wanted / TILT);
-  const under = media.levels[Math.max(0, finest - 1)];
-  const [hw, hh] = [(under.width * scales[Math.max(0, finest - 1)]) / 2, (under.height * scales[Math.max(0, finest - 1)]) / 2];
-  let tilt = wanted;
-  while (tilt > 0 && !covers(tilt, turn, hw, hh)) tilt -= 0.5;
-  tilt = Math.max(0, tilt);
   const ground = `perspective(${PERSPECTIVE}px) rotateX(${tilt}deg) rotateZ(${turn}deg)`;
 
   const layer = (i, opacity) => {
@@ -101,7 +51,7 @@ export function Aerial({ media, dim = false }) {
   };
 
   // Marks on the ground: when they draw, as a share of the shot.
-  const markAt = isMap ? [0.12, 0.4] : arriving ? [0.62, 0.8] : [0.04, 0.18];
+  const markAt = markTimes(view);
   const drawn = !intro ? 1 : interpolate(t, markAt, [0, 1], clamp);
   const limitsDrawn = !intro || !arriving ? 1 : interpolate(t, [0.2, 0.55], [0, 1], clamp);
   let circle = null;
@@ -121,11 +71,11 @@ export function Aerial({ media, dim = false }) {
   const onScreen = (pt) => project([pt.x / mpp, -pt.y / mpp], tilt, turn);
   // A name fades out as its point nears the edge of the frame, rather than being cut off.
   const inFrame = ([x, y], width) => Math.max(0, Math.min(1, (x - 30) / 60, (W - 30 - x - width) / 60, (y - 40) / 60, (H - 150 - y) / 60));
-  const pinIn = (i) => spring({ frame: frame - Math.round(0.35 * durationInFrames) - i * 6, fps, config: { damping: 14 } });
+  const pinIn = (i) => spring({ frame: frame - Math.round(PINS_AT * durationInFrames) - i * 6, fps, config: { damping: 14 } });
   const namesIn = interpolate(frame, [4, 18], [0, 1], clamp);
   // A pin's note comes in at its cue (`noteAt`, in frames), or after the pins land.
   const noteIn = (i) => {
-    const at = media.pins[i].noteAt ?? Math.round(0.35 * durationInFrames) + 18 + i * 6;
+    const at = media.pins[i].noteAt ?? Math.round(PINS_AT * durationInFrames) + 18 + i * 6;
     return interpolate(frame, [at, at + 8], [0, 1], clamp);
   };
 

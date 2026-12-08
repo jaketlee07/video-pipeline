@@ -6,6 +6,8 @@
 //     a before-and-after)
 //   - the video zoomed into the site's town less than REPEAT_SECONDS before
 //   - the overhead photo predates the building (Claude looks at it)
+// and at most two flyovers per site: a later visit keeps its zoom and is listed,
+// to get another picture.
 // The move suits the moment:
 //   - the video's last aerial: the camera rises away from it ("rise")
 //   - a site shown before: a slow partial circle around it ("arc")
@@ -19,6 +21,12 @@
 //   (in Earth Studio: File → Import → Earth Studio Project, then Render → Video
 //   (.mp4) → Submit; when it's delivered, download it into media/<video>/earth-studio/)
 //   npm run earth -- amazon    again: cuts the render into one clip per scene
+//   npm run earth -- amazon --flyover=1         a flyover for scene 1 whatever the
+//                              checks say (a direction's opener), as a slow circle;
+//                              --flyover=1:flyin or 1:rise for another move
+//   npm run earth -- amazon --high=1,22         those shots fly high and steep (about
+//                              800 m up, 350 m out): for a site among towers, where
+//                              the usual 250 m puts the camera inside the skyline
 //
 // The render then uses each clip in place of that scene's zoom. Earth Studio
 // watermarks its attribution ("Google Earth", plus any other imagery providers)
@@ -40,6 +48,19 @@ import { videoDir } from "./paths.mjs";
 
 const args = process.argv.slice(2);
 const query = args.filter((a) => !a.startsWith("--")).join(" ") || undefined;
+// Shots that fly high and steep, over a downtown's towers.
+const high = new Set((args.find((a) => a.startsWith("--high="))?.slice("--high=".length).split(",") ?? []).filter(Boolean).map(Number));
+// Scenes the owner or the direction wants flown over, with their move.
+const MOVES = ["arc", "flyin", "rise"];
+const asked = new Map(
+  (args.find((a) => a.startsWith("--flyover="))?.slice("--flyover=".length).split(",") ?? [])
+    .filter(Boolean)
+    .map((item) => {
+      const [id, move = "arc"] = item.split(":");
+      if (!Number.isInteger(Number(id)) || !MOVES.includes(move)) throw new Error(`--flyover takes scene numbers, each with an optional move (${MOVES.join(", ")}): got "${item}".`);
+      return [Number(id), move];
+    }),
+);
 
 const FPS = 30;
 // Extra seconds on each shot, for a number or a key line that holds it afterwards.
@@ -49,6 +70,10 @@ const PROJECT_VERSION = 2;
 // A building's zoom would repeat the zoom into its town if that came this
 // recently before it (seconds from the end of one to the start of the other).
 const REPEAT_SECONDS = 180;
+// At most this many flyovers of one site: the Chicago video flew over City Hall
+// six times, and review 1 replaced two with other pictures (fixes.md, 2026-12-04).
+// A later visit keeps its overhead zoom and is listed, to get another picture.
+const MAX_FLYOVERS_PER_SITE = 2;
 const PhotoCheck = z.object({ built: z.boolean(), seen: z.string() });
 const TEMPLATE = fileURLToPath(new URL("./earth-template.json", import.meta.url));
 const ELEVATION_CACHE = fileURLToPath(new URL("../media/.cache/elevation.json", import.meta.url));
@@ -81,9 +106,11 @@ async function groundAt(lat, lon) {
 // The camera path for a move around a site `size` meters across: where the camera
 // sits as seen from the site (bearing, degrees), how far away and how high above
 // it, at the start and the end.
-function pathFor(move, size, scene) {
-  const d = Math.min(1500, Math.max(500, size * 1.4));
-  const h = d * 0.5;
+function pathFor(move, size, scene, steep = false) {
+  // Among towers the usual camera (250 m up, 500 m out) sits inside the skyline
+  // and sees only walls; a steep one looks down past them onto the site.
+  const d = steep ? 350 : Math.min(1500, Math.max(500, size * 1.4));
+  const h = steep ? 800 : d * 0.5;
   // Each scene comes in from its own side, mostly from the south.
   const b = 165 + ((scene * 47) % 80);
   // Flying in starts straight down from several kilometers up, with the town
@@ -134,9 +161,11 @@ function keyframes(shot, total) {
 }
 
 // The whole project: the template with every shot's keyframes, in order.
-function project(shots, total) {
+function project(shots, total, name) {
   const esp = JSON.parse(readFileSync(TEMPLATE, "utf8"));
-  esp.settings.name = "flyovers";
+  // Named after its key: Earth Studio keeps projects by name, so a second
+  // "flyovers" opened the old one and rendered the old camera again.
+  esp.settings.name = name;
   esp.settings.duration = total;
   esp.scenes[0].duration = total;
   esp.playbackManager.range = { start: 0, end: total };
@@ -239,8 +268,10 @@ async function main() {
   const aerials = plan.scenes.filter((s) => s.type === "aerial" && picks.get(s.id));
   const lastAerial = aerials.at(-1)?.id;
   const seen = new Map();
+  const flown = new Map();
   const shots = [];
   const kept = [];
+  const tooMany = [];
   const checks = new PhotoChecks(dir);
   for (const s of aerials) {
     const pick = picks.get(s.id);
@@ -253,21 +284,36 @@ async function main() {
     if (pick.kind === "change") continue;
     const { start, end } = times.get(s.id);
     const townJustShown = aerials.some((x) => picks.get(x.id).label === pick.sublabel && times.get(x.id).end <= start && start - times.get(x.id).end <= REPEAT_SECONDS);
-    const why =
-      visit > 0 ? "shown from overhead before" : townJustShown ? `${pick.sublabel} was just shown from overhead` : !(await checks.isCurrent(s.id, pick)) ? "the overhead photo predates it" : null;
+    const why = asked.has(s.id)
+      ? "asked for (--flyover)"
+      : visit > 0
+        ? "shown from overhead before"
+        : townJustShown
+          ? `${pick.sublabel} was just shown from overhead`
+          : !(await checks.isCurrent(s.id, pick))
+            ? "the overhead photo predates it"
+            : null;
     if (!why) {
       kept.push(s.id);
       continue;
     }
+    if (!asked.has(s.id) && (flown.get(key) ?? 0) >= MAX_FLYOVERS_PER_SITE) {
+      tooMany.push(`${s.id} (${site})`);
+      continue;
+    }
+    flown.set(key, (flown.get(key) ?? 0) + 1);
     const isLast = s.id === lastAerial;
-    const move = isLast ? "rise" : visit > 0 ? "arc" : "flyin";
+    const move = asked.get(s.id) ?? (isLast ? "rise" : visit > 0 ? "arc" : "flyin");
     const { lat, lon } = fromMercator(pick.center);
     const [x0, y0, x1, y1] = pick.box ?? [-200, -200, 200, 200];
     const size = Math.max(x1 - x0, y1 - y0) * Math.cos(radians(lat));
     const frames = Math.round(end * FPS) - Math.round(start * FPS) + TAIL_SECONDS * FPS;
-    shots.push({ scene: s.id, site, sublabel: pick.sublabel ?? null, why, move, lat, lon, ground: await groundAt(lat, lon), frames, path: pathFor(move, size, s.id) });
+    shots.push({ scene: s.id, site, sublabel: pick.sublabel ?? null, why, move, lat, lon, ground: await groundAt(lat, lon), frames, path: pathFor(move, size, s.id, high.has(s.id)) });
   }
+  const missing = [...asked.keys()].filter((id) => !shots.some((x) => x.scene === id));
+  if (missing.length) console.log(`No flyover for scene${missing.length > 1 ? "s" : ""} ${missing.join(", ")}: --flyover needs an aerial scene of one building, outlined or circled.`);
   if (kept.length) console.log(`Keeping the overhead zoom (current photo, nothing repeated) for scene${kept.length > 1 ? "s" : ""} ${kept.join(", ")}.`);
+  if (tooMany.length) console.log(`No flyover for scene${tooMany.length > 1 ? "s" : ""} ${tooMany.join(", ")}: the site has ${MAX_FLYOVERS_PER_SITE} already, so the overhead zoom repeats there. Give each another picture of the story (a street-level photo, a document, a person), or merge it into the scene before (fix-video), or ask for it with --flyover.`);
   if (!shots.length) {
     console.log(`"${video.title}" has no aerial scenes of a building to fly over.`);
     return;
@@ -286,7 +332,7 @@ async function main() {
   const before = existsSync(manifestPath) ? JSON.parse(readFileSync(manifestPath, "utf8")) : null;
   const espPath = join(outDir, "flyovers.esp");
   if (before?.key !== key || !existsSync(espPath)) {
-    writeFileSync(espPath, JSON.stringify(project(shots, total)));
+    writeFileSync(espPath, JSON.stringify(project(shots, total, `flyovers-${key.slice(0, 8)}`)));
     writeFileSync(manifestPath, `${JSON.stringify({ key, frames: total, shots, clips: {} }, null, 2)}\n`);
   }
   const manifest = JSON.parse(readFileSync(manifestPath, "utf8"));

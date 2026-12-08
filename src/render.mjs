@@ -19,7 +19,7 @@ import { bundle } from "@remotion/bundler";
 import { renderMedia, selectComposition } from "@remotion/renderer";
 import { planBeats } from "./beats.mjs";
 import { totalSpent } from "./claude.mjs";
-import { prepareGraphics } from "./graphics.mjs";
+import { prepareGraphics, tallyMap } from "./graphics.mjs";
 import { fitClips, mixNarration } from "./inserts.mjs";
 import { prepareMusic, previewMix } from "./music.mjs";
 import { parallaxClips } from "./parallax.mjs";
@@ -261,6 +261,16 @@ function websiteFor(pick, doc = null) {
   return { src: file, url, archived, width, height, focus: focus ?? box ?? null, marks: marks ?? (box ? [box] : []), mark: mark ?? "circle", date, canvas, versions, paper };
 }
 
+// Each scene starts halfway through the pause before its first sentence (as
+// src/voice.mjs sets them) and ends where the next begins.
+function sceneTimes(scenes, timing) {
+  const said = new Map(timing.sentences.map((s) => [s.id, s]));
+  const round = (seconds) => Math.round(seconds * 1000) / 1000;
+  const ordered = [...scenes].sort((a, b) => a.sentences[0] - b.sentences[0]);
+  const starts = ordered.map((scene, i) => (i === 0 ? 0 : round((said.get(scene.sentences[0] - 1).end + said.get(scene.sentences[0]).start) / 2)));
+  return ordered.map((scene, i) => ({ id: scene.id, start: starts[i], end: starts[i + 1] ?? timing.duration }));
+}
+
 async function main() {
   const video = await findVideo(query, "Approved");
   if (!APPROVED.includes(video.status) && !force) {
@@ -273,6 +283,10 @@ async function main() {
   };
   const plan = read("scenes.json", "npm run scenes");
   const voiced = read("timing.json", "npm run voice");
+  // Scene times from the scenes as they are now, not as they were when voiced: a
+  // scene merged into its neighbour by hand otherwise left its slot empty, with
+  // nothing but the background on screen for seconds.
+  voiced.scenes = sceneTimes(plan.scenes, voiced);
   // Clips with their own sound from meeting recordings (src/clips.mjs): the
   // narration pauses for each, and everything after it moves later.
   // Sentences cut in the edit (edits.json: { "cuts": [{ "from", "through" }] })
@@ -297,7 +311,13 @@ async function main() {
   const plain = (place) => (place ?? "").toLowerCase().replace(/\s+/g, " ").trim();
   const shotOf = (place, before, frames) => {
     const source = plan.scenes.findLast((x) => x.id < before && plain(x.place).includes(plain(place)) && FOOTAGE_TYPES.includes(x.type) && picks.get(x.id));
-    return source ? continueShot({ media: mediaFor(picks.get(source.id), frames), frames: 0 }) : null;
+    if (!source) return null;
+    // When a flyover replaced that scene's zoom, the panel shows the flyover too: the
+    // zoom's survey tiles were set aside for a reason (in the Loop, shadows filled flat blue).
+    const flyover = source.type === "aerial" && flyovers.get(source.id);
+    // Without the flyover's place label: the panel carries its own, and the half-width frame cut it off.
+    const media = flyover && existsSync(join(dir, flyover.file)) ? { ...flyoverMedia(flyover), label: null, sublabel: null } : mediaFor(picks.get(source.id), frames);
+    return continueShot({ media, frames: 0 });
   };
   const logos = new Map((footage.logos ?? []).map((l) => [l.brand, l]));
   // 3D flyovers from Google Earth Studio (src/earth.mjs), in place of some zooms.
@@ -354,10 +374,14 @@ async function main() {
     if (s.type === "chart" && s.chart) {
       const said = (value) => saidAt(timing.words, start, end, value);
       const points = s.chart.points.map((p) => ({ ...p, at: (p.cue && cueAt(timing.words, start, end, p.cue)) ?? said(p.value) }));
+      // Only a point actually said can be circled: the ones after it, timed from it
+      // below, used to come later and take the circle (FY2028 under "no budget for
+      // next year", cued on FY2027).
+      const heard = points.map((p) => p.at != null);
       // One that isn't said, after one that is, grows just after it.
       for (const [i, p] of points.entries()) if (p.at == null && points[i - 1]?.at != null) p.at = Math.min(points[i - 1].at + 1.2, end - start - 1);
       const top = points.findIndex((p) => p.value === Math.max(...points.map((q) => q.value)));
-      const last = points.reduce((best, p, i) => (p.at != null && (best < 0 || p.at > points[best].at) ? i : best), -1);
+      const last = points.reduce((best, p, i) => (heard[i] && (best < 0 || p.at > points[best].at) ? i : best), -1);
       const circled = s.chart.kind === "bar" && last >= 0 ? last : top;
       return { ...base, kind: "chart", chart: { ...s.chart, points, circled, circleAt: points[circled].at } };
     }
@@ -400,6 +424,20 @@ async function main() {
   });
   for (const [i, scene] of scenes.entries()) {
     if (scene.kind === "hold") Object.assign(scene, { kind: "footage", media: continueShot(scenes[i - 1]), held: true });
+  }
+  // A scene can open on a map before its own shot (`lead`: a tally or ratings map,
+  // and `until`, the words where its own shot cuts in), so the first seconds set
+  // the place among others and then dive into it. The map closes in on its odd
+  // one out as it ends; the scene's beats run over both.
+  for (const s of plan.scenes.filter((x) => x.lead?.map)) {
+    const scene = scenes.find((x) => x.id === s.id);
+    const { start, end } = times.get(s.id);
+    const cue = (words) => (words ? moveTimes([{ cue: words }], timing.words, start, end)[0] : null);
+    const until = cue(s.lead.until);
+    const map = await tallyMap({ ...s.lead.map, scene: s.id });
+    if (!scene || until == null || !map.dots.length) continue;
+    const frames = frameAt(until) - 2;
+    scene.lead = { frames, map: { ...map, countAt: 0, oneAt: s.lead.map.oneCue ? frameAt(cue(s.lead.map.oneCue)) : null, restAt: null, zoomOut: s.lead.map.zoomOut ? Math.min(Math.round(1.2 * FPS), Math.round(frames / 3)) : 0 } };
   }
   // A key line over a web page sits low, so the page stays readable; over an
   // aerial it comes in as the narrator says its cue.
@@ -560,6 +598,10 @@ Done: the music for "${video.title}" is in media/${video.slug}/music.wav (${musi
       outputLocation,
       inputProps: props,
       frameRange,
+      // Three minutes a frame rather than Remotion's 30 s: on a Mac busy with other
+      // work (a disk scan, a build), a frame that loads a big clip or 3D photo can
+      // take longer than 30 s, and the whole render was thrown away at 6:22.
+      timeoutInMilliseconds: 180000,
       onProgress: ({ progress }) => {
         const pct = Math.floor(progress * 20) * 5;
         if (pct === reported) return;

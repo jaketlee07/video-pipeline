@@ -22,7 +22,7 @@ import { fileURLToPath } from "node:url";
 import { googleGet } from "./google-auth.mjs";
 import { allVideos } from "./notion.mjs";
 import { keepEarlier } from "./paths.mjs";
-import { snapshots } from "./performance.mjs";
+import { clickRateOf, launchText, snapshots } from "./performance.mjs";
 import { hasYouTubeKey, youtube } from "./youtube.mjs";
 
 const MEDIA = fileURLToPath(new URL("../media/", import.meta.url));
@@ -102,10 +102,12 @@ function atSameAge(id, age, history) {
   return best;
 }
 
-const row = (name, v, age) => {
+// `launch` is the video's launch day (from the latest snapshot: it doesn't change
+// once YouTube has sent it).
+const row = (name, v, age, launch = v.analytics?.launch) => {
   const a = v.analytics ?? {};
   const still = v.retention?.still ?? {};
-  return `| ${name} | ${age.toFixed(1)} d | ${num(a.views ?? v.views)} | ${a.impressions == null ? "?" : num(a.impressions)} | ${pct(a.clickRate, 1)} | ${clock(a.averageViewSeconds)} (${pct(a.averageViewPercent)}) | ${pct(still["0:30"])} | ${pct(still["1:00"])} |`;
+  return `| ${name} | ${age.toFixed(1)} d | ${num(a.views ?? v.views)} | ${a.impressions == null ? "?" : num(a.impressions)} | ${pct(clickRateOf(a), 1)} | ${launchText(launch)} | ${clock(a.averageViewSeconds)} (${pct(a.averageViewPercent)}) | ${pct(still["0:30"])} | ${pct(still["1:00"])} |`;
 };
 
 async function main() {
@@ -150,10 +152,10 @@ async function main() {
     "",
     "## Numbers, beside the other videos at the same age",
     "",
-    "| Video | Age | Views | Impressions | Click rate | Average view | At 0:30 | At 1:00 |",
-    "|---|---|---|---|---|---|---|---|",
+    "| Video | Age | Views | Impressions | Click rate | Launch day | Average view | At 0:30 | At 1:00 |",
+    "|---|---|---|---|---|---|---|---|---|",
     row("**This video**", v, age),
-    ...others.map(({ x, same }) => row(`${x.title} (snapshot ${same.date})`, same.v, same.age)),
+    ...others.map(({ x, same }) => row(`${x.title} (snapshot ${same.date})`, same.v, same.age, x.analytics?.launch)),
     "",
   ];
   if (!others.length) lines.push("No earlier snapshot has another video at this age yet.", "");

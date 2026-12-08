@@ -27,7 +27,7 @@ import { z } from "zod";
 import { ask, prompt, totalSpent } from "./claude.mjs";
 import { prepareAerials } from "./aerial.mjs";
 import { searchArchive } from "./archive.mjs";
-import { agentFor, photoURL, searchCommons, searchCommonsPeople, searchCommonsVideos } from "./commons.mjs";
+import { agentFor, photoURL, politeFetch, searchCommons, searchCommonsPeople, searchCommonsVideos } from "./commons.mjs";
 import { coverrPage, searchCoverr } from "./coverr.mjs";
 import { prepareLogos } from "./logos.mjs";
 import { captureWebsites, dateOf } from "./website.mjs";
@@ -56,6 +56,65 @@ const PER_QUERY = 2;
 const PER_UPLOADER = 2;
 const MIN_TAG_SCORE = 0.5;
 const SCENES_PER_CALL = 8;
+// In the video's first minute, every picture is the main place itself (lesson 7):
+// Walmart's biggest drop came over two other towns' Walmarts in its first 30 s.
+const HOOK_SECONDS = 60;
+
+// US states, for telling a stand-in from somewhere else by its title
+// ("Walmart in Newton, Mississippi", "Walmart Supercenter - Quincy, FL").
+const STATES = {
+  AL: "Alabama", AK: "Alaska", AZ: "Arizona", AR: "Arkansas", CA: "California", CO: "Colorado", CT: "Connecticut", DE: "Delaware", FL: "Florida", GA: "Georgia",
+  HI: "Hawaii", ID: "Idaho", IL: "Illinois", IN: "Indiana", IA: "Iowa", KS: "Kansas", KY: "Kentucky", LA: "Louisiana", ME: "Maine", MD: "Maryland",
+  MA: "Massachusetts", MI: "Michigan", MN: "Minnesota", MS: "Mississippi", MO: "Missouri", MT: "Montana", NE: "Nebraska", NV: "Nevada", NH: "New Hampshire", NJ: "New Jersey",
+  NM: "New Mexico", NY: "New York", NC: "North Carolina", ND: "North Dakota", OH: "Ohio", OK: "Oklahoma", OR: "Oregon", PA: "Pennsylvania", RI: "Rhode Island", SC: "South Carolina",
+  SD: "South Dakota", TN: "Tennessee", TX: "Texas", UT: "Utah", VT: "Vermont", VA: "Virginia", WA: "Washington", WV: "West Virginia", WI: "Wisconsin", WY: "Wyoming",
+};
+// The states a title names, in full or as a postal code after a comma.
+function statesIn(text) {
+  const found = new Set();
+  // The longer names first, so "West Virginia" isn't also read as "Virginia".
+  let rest = text;
+  for (const [code, name] of Object.entries(STATES).sort((a, b) => b[1].length - a[1].length)) {
+    const re = new RegExp(`(^|[^\\p{L}])${name}($|[^\\p{L}])`, "iu");
+    if (re.test(rest)) {
+      found.add(code);
+      rest = rest.replace(new RegExp(name, "ig"), " ");
+    }
+  }
+  for (const m of text.matchAll(/,\s*([A-Z]{2})\b/g)) if (STATES[m[1]]) found.add(m[1]);
+  return found;
+}
+
+/**
+ * The first-minute rule (lesson 7: no stand-ins in the hook). Which scenes start
+ * in the first HOOK_SECONDS, and which candidates may show there: never stock
+ * (it can't be the main place), and never a picture whose title puts it in
+ * another state. The main place's names come from the draft (main-place.txt), or
+ * else from the place the plan points the most scenes at, which also gives its
+ * state. A photo of a named person, and an aerial of the place, are exempt.
+ */
+function hookRule(plan, timed, names = []) {
+  const starts = new Map();
+  let clock = 0;
+  for (const s of plan.scenes) {
+    starts.set(s.id, clock);
+    clock += timed.get(s.id) ?? s.estSeconds ?? 0;
+  }
+  const count = {};
+  for (const s of plan.scenes) if (s.place) count[s.place] = (count[s.place] ?? 0) + 1;
+  const places = Object.entries(count).sort((a, b) => b[1] - a[1]).map(([p]) => p);
+  if (!names.length && places[0]) names = [places[0].split(",")[0].trim()];
+  if (!names.length) return null;
+  const full = places.find((p) => p.toLowerCase().startsWith(names[0].toLowerCase())) ?? "";
+  const home = statesIn(full);
+  const early = (scene) => scene.type !== "aerial" && !scene.person && (starts.get(scene.parent ?? scene.id) ?? Infinity) < HOOK_SECONDS;
+  const allowed = (c) => {
+    if (["Pixabay", "Coverr"].includes(c.source)) return false;
+    const elsewhere = [...statesIn(`${c.title ?? ""} ${c.about ?? ""}`)].filter((st) => !home.has(st));
+    return home.size === 0 || elsewhere.length === 0;
+  };
+  return { names, early, allowed };
+}
 // A clip can be slowed to fill a slightly longer scene.
 const MIN_LENGTH_SHARE = 0.75;
 const SYSTEM = "You choose footage for a faceless YouTube channel of case studies on how the world really works.";
@@ -186,6 +245,16 @@ function allowed(scene, text, kind) {
   const named = (word) => new RegExp(`(^|[^\\p{L}])${word}($|[^\\p{L}])`, "u").test(t) && !about.includes(word);
   if (OFF_TONE.some(named) || ABROAD.some(named)) return false;
   return kind !== "commons" || !MAPLIKE.test(text) || (scene.type !== "aerial" && /\bmap\b/i.test(scene.visual));
+}
+
+// Logos, seals, icons and cut-outs aren't photos of anything. Shown full-frame as
+// a 3D photo, Moody's logo (a wide transparent PNG) read "OODY", and a Pixabay
+// magnifying-glass cut-out streaked the frame (fixes.md, 2026-12-04). A scene that
+// asks for a logo or a seal can still have one.
+const NOT_A_PHOTO = /\b(logos?|logotype|wordmark|seal|emblem|insignia|icons?|coat of arms|clip ?art|cut-?out|isolated|transparent|vector|png|svg)\b/i;
+function photoLike(scene, text, url = "") {
+  if (/\b(logo|seal|emblem|insignia|coat of arms)\b/i.test(scene.visual ?? "")) return true;
+  return !NOT_A_PHOTO.test(text ?? "") && !/\.(png|svg|gif)(\?|$)/i.test(url || text || "");
 }
 
 // Pixabay hits whose tags match the query, best matches first.
@@ -367,10 +436,18 @@ function forScene(scene, pool) {
 }
 
 // Claude picks each scene's footage from a still of every candidate. Returns scene
-// ID → the chosen candidate, or null where none fit.
-async function pickFootage(title, scenes, candidates) {
+// ID → the chosen candidate, or null where none fit. In the first minute, only
+// candidates of the main place itself are offered (`hook`, from hookRule()).
+async function pickFootage(title, scenes, all, hook) {
   const chosen = new Map();
-  const choosable = scenes.filter((s) => candidates.get(s.id).length);
+  const candidates = new Map([...all].map(([id, list]) => [id, list ?? []]));
+  for (const scene of scenes.filter((s) => hook?.early(s))) {
+    const list = candidates.get(scene.id) ?? [];
+    const kept = list.filter(hook.allowed);
+    candidates.set(scene.id, kept);
+    if (list.length && !kept.length) console.log(`  Scene ${scene.id} is in the first minute, and all ${list.length} of its candidates are stock or from another state, so it gets none (lesson 7: no stand-ins in the hook). Better: plan it as ${hook.names[0]}'s aerial, map or photo.`);
+  }
+  const choosable = scenes.filter((s) => candidates.get(s.id)?.length);
   if (!choosable.length) return chosen;
   console.log(`Choosing footage for ${choosable.length} scenes...`);
   const groups = [];
@@ -383,7 +460,8 @@ async function pickFootage(title, scenes, candidates) {
       const person = scene.person
         ? `\nPerson: ${scene.person}${scene.role ? ` (${scene.role})` : ""}. Pick only a photo of this person, one whose title names them and fits who they are (other people can share the name); answer 0 if none does.`
         : "";
-      content.push({ type: "text", text: `\n## Scene ${scene.id} (${scene.type}, ${scene.seconds} seconds)\nOn screen: ${scene.visual}${place}${person}\nNarration: ${scene.narration}` });
+      const first = hook?.early(scene) ? `\nFirst minute: only ${hook.names[0]} itself (its own buildings, streets, people or documents). Answer 0 rather than pick anywhere else, even another branch of the same chain.` : "";
+      content.push({ type: "text", text: `\n## Scene ${scene.id} (${scene.type}, ${scene.seconds} seconds)\nOn screen: ${scene.visual}${place}${person}${first}\nNarration: ${scene.narration}` });
       const list = [];
       for (const c of candidates.get(scene.id)) {
         const sheet = c.encodings ? await shotSheet(c, scene.seconds, c.stills) : null;
@@ -507,13 +585,13 @@ async function main() {
     const commonsLimit = scene.type === "aerial" ? PER_SCENE.aerialCommons : PER_SCENE.commons;
     for (const c of libraryFor(scene)) add("library", 3, c);
     for (const { photo, video, query } of forScene(scene, pool)) {
-      if (photo && allowed(scene, photo.title, "commons")) add("company", PER_SCENE.company, fromCommons(photo, query));
+      if (photo && allowed(scene, photo.title, "commons") && photoLike(scene, photo.title)) add("company", PER_SCENE.company, fromCommons(photo, query));
       if (video && video.duration >= scene.seconds * MIN_LENGTH_SHARE && (scene.type !== "stock" || video.width >= 1280) && allowed(scene, video.title, "commons")) {
         add("company", PER_SCENE.company, fromCommonsVideo(video, query));
       }
     }
     for (const q of commonsQueries) {
-      const photos = (await searchCommons(q)).filter((p) => allowed(scene, p.title, "commons"));
+      const photos = (await searchCommons(q)).filter((p) => allowed(scene, p.title, "commons") && photoLike(scene, p.title));
       take("commons", commonsLimit, photos.map((p) => fromCommons(p, q)));
     }
     if (scene.type !== "aerial") {
@@ -546,7 +624,7 @@ async function main() {
           return v && v.width > v.height && v.width >= 1280 && !h.isAiGenerated && !h.isLowQuality && h.duration >= scene.seconds * MIN_LENGTH_SHARE && allowed(scene, h.tags);
         });
         take("video", PER_SCENE.video, byTags(videos, q).map((h) => fromVideo(h, q)));
-        const photos = (await searchPhotos(q)).filter((h) => h.imageWidth > h.imageHeight && h.imageWidth >= 1920 && !h.isAiGenerated && allowed(scene, h.tags));
+        const photos = (await searchPhotos(q)).filter((h) => h.imageWidth > h.imageHeight && h.imageWidth >= 1920 && !h.isAiGenerated && allowed(scene, h.tags) && photoLike(scene, h.tags, h.largeImageURL));
         take("pixabayPhoto", PER_SCENE.pixabayPhoto, byTags(photos, q).map((h) => fromPixabayPhoto(h, q)));
       }
     }
@@ -571,7 +649,7 @@ async function main() {
     // The library photo that best fits this shot, leaving the others for the set's other shots.
     for (const c of libraryFor(shot).filter((c) => !taken.has(c.id)).slice(0, 1)) add(c);
     for (const q of commonsQueries) {
-      const photos = (await searchCommons(q)).filter((p) => allowed(shot, p.title, "commons"));
+      const photos = (await searchCommons(q)).filter((p) => allowed(shot, p.title, "commons") && photoLike(shot, p.title));
       for (const p of photos.slice(0, PER_QUERY)) add(fromCommons(p, q));
     }
     return list;
@@ -603,7 +681,10 @@ async function main() {
       candidates.set(scene.id, await gather(scene, scene.search, commonsQueries.get(scene.id) ?? [], archiveQueries.get(scene.id) ?? [], offered));
     }
   }
-  const chosen = await pickFootage(video.title, searching, candidates);
+  // The first minute shows only the main place (lesson 7).
+  const placePath = join(dir, "main-place.txt");
+  const hook = hookRule(plan, timed, existsSync(placePath) ? readFileSync(placePath, "utf8").split("|").map((n) => n.trim()).filter(Boolean) : []);
+  const chosen = await pickFootage(video.title, searching, candidates, hook);
   for (const [id, zoom] of zooms) if (zoom) chosen.set(id, zoom);
 
   // Where nothing fit, search again with simpler words, as an editor would.
@@ -614,7 +695,7 @@ async function main() {
     const queries = await suggestSearches("new searches", "requery", video.title, retry, tried);
     const more = new Map();
     for (const scene of retry) more.set(scene.id, scene.parent ? await gatherShot(scene, queries.get(scene.id) ?? []) : await gather(scene, queries.get(scene.id) ?? [], queries.get(scene.id) ?? []));
-    for (const [id, pick] of await pickFootage(video.title, retry, more)) chosen.set(id, pick);
+    for (const [id, pick] of await pickFootage(video.title, retry, more, hook)) chosen.set(id, pick);
     for (const scene of retry) candidates.set(scene.id, [...candidates.get(scene.id), ...more.get(scene.id)]);
   }
 
@@ -723,6 +804,23 @@ async function main() {
     const ext = pick.kind === "video" ? ".mp4" : extname(pick.title ?? new URL(pick.url).pathname).toLowerCase();
     pick.file = `footage/${id}-${k === undefined ? "" : `${k + 1}-`}${pick.id}${ext}`;
   }
+  // footage.json, written before the downloads too, so picks that cost Claude
+  // aren't lost when a download fails: the next run keeps them and fetches only
+  // the files still missing.
+  const save = () => {
+    const all = [...scenes.map((s) => entries.get(s.id)), ...webEntries.values()].sort((a, b) => a.id - b.id);
+    const sets = all.filter((e) => e.pick?.kind === "set");
+    const picks = all.filter((e) => e.pick).flatMap((e) => (e.pick.kind === "set" ? e.pick.shots : [e.pick]));
+    // All the aerial zooms share one credit, and all the before-and-afters another.
+    // Public-domain and CC0 picks are listed too, which costs nothing and answers a
+    // copyright claim on them.
+    const creditKey = (p) => ({ aerial: "usgs", change: "naip" })[p.kind] ?? p.id;
+    const credit = (p) => ({ source: p.source, title: p.title, author: p.author, license: p.license, pageURL: p.pageURL });
+    const credits = [...new Map(picks.filter((p) => p.kind !== "website").map((p) => [creditKey(p), credit(p)])).values(), ...logos.filter((l) => l.file).map(credit)];
+    writeFileSync(footagePath, `${JSON.stringify({ title: video.title, slug: video.slug, fetchedAt: new Date().toISOString(), scenes: all, logos, credits }, null, 2)}\n`);
+    return { all, sets, picks, credits };
+  };
+  save();
   const downloads = toFetch.filter(({ pick }) => !pick.local && !existsSync(join(dir, pick.file)));
   let bytes = 0;
   if (downloads.length) console.log(`Downloading ${downloads.length} files...`);
@@ -735,27 +833,21 @@ async function main() {
       return;
     }
     const url = pick.source === "Wikimedia Commons" ? await photoURL(pick.title) : pick.url;
-    const res = await fetch(url, { headers: { "User-Agent": agentFor(url) } });
+    const res = await politeFetch(url);
     if (!res.ok) throw new Error(`Couldn't download the ${pick.source} ${pick.kind} for scene ${id}: HTTP ${res.status}`);
     const data = Buffer.from(await res.arrayBuffer());
     writeFileSync(join(dir, pick.file), data);
     bytes += data.length;
   });
 
-  const all = [...scenes.map((s) => entries.get(s.id)), ...webEntries.values()].sort((a, b) => a.id - b.id);
-  const sets = all.filter((e) => e.pick?.kind === "set");
-  const picks = all.filter((e) => e.pick).flatMap((e) => (e.pick.kind === "set" ? e.pick.shots : [e.pick]));
-  // All the aerial zooms share one credit, and all the before-and-afters another.
-  // Public-domain and CC0 picks are listed too, which costs nothing and answers a
-  // copyright claim on them.
-  const creditKey = (p) => ({ aerial: "usgs", change: "naip" })[p.kind] ?? p.id;
-  const credit = (p) => ({ source: p.source, title: p.title, author: p.author, license: p.license, pageURL: p.pageURL });
-  const credits = [...new Map(picks.filter((p) => p.kind !== "website").map((p) => [creditKey(p), credit(p)])).values(), ...logos.filter((l) => l.file).map(credit)];
-  writeFileSync(footagePath, `${JSON.stringify({ title: video.title, slug: video.slug, fetchedAt: new Date().toISOString(), scenes: all, logos, credits }, null, 2)}\n`);
+  const { all, sets, picks, credits } = save();
 
   // Files no scene uses any more, e.g. after a swap.
   const filesOf = (p) => (p.kind === "aerial" ? p.levels.map((l) => l.file) : p.kind === "change" ? [p.before.file, p.after.file] : p.versions ? p.versions.map((v) => v.file) : [p.file]);
-  const used = new Set([...picks.flatMap(filesOf), ...logos.map((l) => l.file)].filter((f) => f?.startsWith("footage/")).map((f) => f.replace("footage/", "")));
+  // The Earth Studio flyovers (src/earth.mjs) are cut into footage/ too, listed in earth.json.
+  const earthPath = join(dir, "earth.json");
+  const flyovers = existsSync(earthPath) ? Object.values(JSON.parse(readFileSync(earthPath, "utf8")).clips ?? {}).map((c) => c.file) : [];
+  const used = new Set([...picks.flatMap(filesOf), ...logos.map((l) => l.file), ...flyovers].filter((f) => f?.startsWith("footage/")).map((f) => f.replace("footage/", "")));
   // Only files: folders such as parallax/ (the 3D photos' cache) stay.
   const unused = readdirSync(footageDir, { withFileTypes: true }).filter((d) => d.isFile() && !used.has(d.name)).map((d) => d.name);
   for (const f of unused) rmSync(join(footageDir, f));

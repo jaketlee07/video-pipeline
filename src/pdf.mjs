@@ -201,7 +201,13 @@ export async function capturePDF(context, { id, url, quote, highlight, heading, 
       return { x: left + l.x0 * k - 2, y: s.top + l.y0 * k - 1, width: (l.x1 - l.x0) * k + 4, height: (l.y1 - l.y0) * k + 2 };
     };
     const focus = focusLines.length ? union(focusLines.map(place)) : null;
-    const marks = markLines.map(place);
+    // A line whose box reaches down over the next one (big title type, measured
+    // with its full descent) would be underlined through that line's words, so
+    // it's left unmarked: on Chicago's budget forecast cover, a stroke ran through
+    // "BUDGET FORECAST" under "CITY OF CHICAGO > 2027".
+    const placed = markLines.map(place);
+    const crosses = (a, b) => a !== b && a.x < b.x + b.width && b.x < a.x + a.width && a.y + a.height > b.y + 2 && a.y + a.height < b.y + b.height - 2;
+    const marks = placed.filter((a) => !placed.some((b) => crosses(a, b)));
 
     const dot = `<i style="width:9px;height:9px;border-radius:5px;background:#9AA0A6;display:block"></i>`;
     const html = shown

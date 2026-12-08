@@ -20,8 +20,11 @@
 // The research reads the page's Pitch section (npm run pitch), so it backs the
 // promise the titles and thumbnails make. Then the hook round (src/hooks.mjs):
 // four openings, ranked by a separate critic, and the script is written around
-// the winner. Last, the claims log (src/claims.mjs): every number, quote and
-// decision in the script checked against the brief, on the page for checkpoint 1.
+// the winner. The script is checked for stretches of more than two minutes without
+// its main place (lesson 6, src/script.mjs) and sent back once to fix them (about
+// $0.50, only when it fails). Last, the claims log (src/claims.mjs): every number,
+// quote and decision in the script checked against the brief, on the page for
+// checkpoint 1.
 //
 // A new script never throws the old one away: the script on the page, with your
 // edits and its pinned comment, moves to an "Earlier script, draft N" section at
@@ -35,7 +38,7 @@ import { lessonsFor } from "./lessons.mjs";
 import { findVideo, getMarkdown, pageSections, setMarkdown, unescapeMarkdown, updateVideo } from "./notion.mjs";
 import { videoDir } from "./paths.mjs";
 import { channelReviewStatus } from "./performance.mjs";
-import { parseScript, wordCount, WORDS_PER_SECOND } from "./script.mjs";
+import { PLACE_GAP_SECONDS, parseScript, placeGaps, wordCount, WORDS_PER_SECOND } from "./script.mjs";
 
 const args = process.argv.slice(2);
 const force = args.includes("--force");
@@ -49,7 +52,7 @@ const demoteHeadings = (markdown) => markdown.replace(/^#{1,2}\s/gm, "### ");
 
 const EARLIER = /^Earlier script, draft (\d+)$/i;
 // Notes the pipeline writes, dropped when a script moves to an earlier draft.
-const OWN_NOTE = /^>\s*(Checkpoint 1:|Not narrated:)/;
+const OWN_NOTE = /^>\s*(Checkpoint 1:|Not narrated:|Main place:)/;
 
 const checkpointNote = (draft, hasEarlier) =>
   "> Checkpoint 1: fact-check the numbers in the brief's Fact-check list and read the script through, editing anything you like, including the question for viewers and the pinned comment at the end. Then set Status to Approved (or type ! npm run approve in Claude Code)." +
@@ -86,6 +89,15 @@ function keepDraftFile(dir) {
 }
 
 const longDate = (date) => date.toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" });
+
+const clock = (s) => `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, "0")}`;
+const opening = (text, words = 12) => {
+  const all = text.split(/\s+/);
+  return all.length > words ? `${all.slice(0, words).join(" ")}…` : text;
+};
+// A stretch without the main place, in words Jake (and Claude) can find in the script.
+const describeGap = (g) =>
+  `about ${clock(g.from)} to ${clock(g.to)} (${(g.seconds / 60).toFixed(1)} minutes${g.first.part === g.last.part ? `, in "${g.first.part}"` : `, "${g.first.part}" to "${g.last.part}"`}): from "${opening(g.first.text)}" to "${opening(g.last.text)}"`;
 
 async function main() {
   const video = await findVideo(query, scriptOnly ? "Script Ready" : "Go");
@@ -155,7 +167,27 @@ async function main() {
     const reply = await ask({ label: "script", system, user: prompt("script", { ...vars, brief, hook: round.final }) });
     script = demoteHeadings(extractTag(reply, "script"));
     pinned = reply.includes("</pinned_comment>") ? extractTag(reply, "pinned_comment") : "";
+    if (reply.includes("</main_place>")) writeFileSync(join(dir, "main-place.txt"), `${extractTag(reply, "main_place")}\n`);
   }
+
+  // The main place, never more than two minutes away (lesson 6). A script from a
+  // file is only checked; one Claude wrote goes back once to fix the stretches.
+  const placePath = join(dir, "main-place.txt");
+  const placeNames = existsSync(placePath) ? readFileSync(placePath, "utf8").split("|").map((n) => n.trim()).filter(Boolean) : [];
+  let gaps = placeNames.length ? placeGaps(parseScript(script), placeNames) : [];
+  if (gaps.length && !fromFile) {
+    console.log(`  It goes more than ${PLACE_GAP_SECONDS / 60} minutes without ${placeNames[0]} ${gaps.length === 1 ? "once" : `${gaps.length} times`}; sending it back to fix ${gaps.length === 1 ? "that stretch" : "those stretches"}...`);
+    const reply = await ask({
+      label: "script, main place",
+      system,
+      user: prompt("script-place", { title: video.title, place: placeNames[0], gaps: gaps.map((g) => `- ${describeGap(g)}`).join("\n"), brief, script }, { lessons: false }),
+    });
+    script = demoteHeadings(extractTag(reply, "script"));
+    gaps = placeGaps(parseScript(script), placeNames);
+  }
+  const placeNote = gaps.length
+    ? `> Main place: the script still goes ${gaps.length === 1 ? "once" : `${gaps.length} times`} more than ${PLACE_GAP_SECONDS / 60} minutes without naming ${placeNames[0]}, which leaves it off screen too (lesson 6): ${gaps.map(describeGap).join("; ")}.`
+    : "";
 
   // Every number, quote and decision in the script, against the brief.
   console.log("\n4/4 Checking every claim in the script against the brief...");
@@ -184,6 +216,7 @@ async function main() {
       briefOnPage,
       "## Script",
       checkpointNote(draftNumber, draftNumber > 1),
+      ...(placeNote ? [placeNote] : []),
       script,
       ...(pinned ? ["## Pinned comment", pinned] : []),
       "## Claims",
@@ -214,6 +247,7 @@ async function main() {
 Done: "${video.title}" is now Script Ready.
   Script: draft ${draftNumber}, ${words.toLocaleString("en-US")} words, about ${minutes.toFixed(1)} minutes
   Hook: ${hookChoice || "one opening (no alternatives written)"}${hooks ? ", the others are under Other hooks" : ""}
+  Main place: ${!placeNames.length ? "not named, so not checked" : gaps.length ? `${placeNames[0]}, still away more than ${PLACE_GAP_SECONDS / 60} minutes ${gaps.length === 1 ? "once" : `${gaps.length} times`} (the note under Script on the page says where)` : `${placeNames[0]}, never more than ${PLACE_GAP_SECONDS / 60} minutes away`}
   Claims: ${claims.paragraphs.reduce((n, p) => n + p.claims.length, 0)} checked against the brief, ${claims.paragraphs.flatMap((p) => p.claims).filter((c) => c.status !== "sourced").length} to look at first (Claims on the page)
   Question for viewers: ${viewerQuestion ? viewerQuestion.text : "none found; add one on the page if you want it"}
   Pinned comment: ${pinned ? "after the script" : "none written; add one on the page if you want it"}

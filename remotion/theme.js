@@ -35,5 +35,5 @@ export const colors = {
 };
 
 // Kept clear at the bottom of the frame, where YouTube's player controls and
-// closed captions sit.
-export const BOTTOM_SPACE = 120;
+// closed captions sit (screen.js, which Node reads too).
+export { BOTTOM_SPACE } from "./screen.js";

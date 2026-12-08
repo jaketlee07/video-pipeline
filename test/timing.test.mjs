@@ -1,6 +1,8 @@
 // Checks for the timing code that has broken quietly before: where meeting clips
 // sit and what moves after them, cuts, tag cues, sentences and scenes, and the
-// labels of the checks after upload. Plain code, no network, no Claude:
+// labels of the checks after upload. Also the checks the channel reviews asked
+// for: a script that strays from its main place, a tag over a name on a map, and
+// how the performance report reads drops and reach. Plain code, no network, no Claude:
 //
 //   npm test
 //
@@ -8,10 +10,11 @@
 // render compared frame by frame with a saved reference).
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { cueAt, numberAt, spokenIn } from "../src/beats.mjs";
+import { carryHandEdits, cueAt, numberAt, spokenIn, tagPlace, tagProblem } from "../src/beats.mjs";
 import { labelFor } from "../src/checkup.mjs";
 import { fitClips } from "../src/inserts.mjs";
-import { fitToSentences, parseScript, splitSentences } from "../src/script.mjs";
+import { launchDay, launchText, mapRetention, reachCoverage } from "../src/performance.mjs";
+import { fitToSentences, parseScript, placeGaps, splitSentences, WORDS_PER_SECOND } from "../src/script.mjs";
 
 const BREATH = 0.35; // src/inserts.mjs
 const near = (a, b, message) => assert.ok(Math.abs(a - b) < 1e-9, `${message ?? ""} expected ${b}, got ${a}`);
@@ -164,4 +167,102 @@ test("checks after upload are labeled by the video's age", () => {
     [0.7, 2, 4, 7, 12, 28, 40].map(labelFor),
     ["day-1", "48h", "day-4", "7d", "day-12", "28d", "day-40"],
   );
+});
+
+// A paragraph of n words with no place in it.
+const filler = (n) => Array.from({ length: n }, (_, i) => (i % 10 === 9 ? "away." : "away")).join(" ");
+
+test("a script that goes more than two minutes without its main place is caught, and one that doesn't isn't", () => {
+  const minute = Math.round(60 * WORDS_PER_SECOND);
+  const away = parseScript(`### Hook\nHarwood said yes.\n\n${filler(3 * minute)}\n\nBack in Harwood, it was done.`);
+  const gaps = placeGaps(away, ["Harwood"]);
+  assert.equal(gaps.length, 1);
+  assert.ok(gaps[0].seconds > 170 && gaps[0].seconds < 190, `about three minutes, got ${gaps[0].seconds}`);
+  assert.equal(gaps[0].first.text.split(" ")[0], "away");
+  const near = parseScript(`Harwood said yes.\n\n${filler(minute)}\n\nHarwood's school, the Harwood site.\n\n${filler(minute)}\n\nIn Harwood, done.`);
+  assert.deepEqual(placeGaps(near, ["Harwood"]), []);
+  // Another name for it counts too.
+  assert.deepEqual(placeGaps(parseScript(`${filler(3 * minute)} the site.`), ["Harwood", "the site"]).length, 0);
+});
+
+// A flat satellite map (no zoom, no tilt room to spare) with one pin.
+const satMap = (pin) => ({
+  move: "map",
+  startMpp: 10,
+  endMpp: 10,
+  levels: [{ mpp: 10, width: 3840, height: 2160 }],
+  pins: [{ label: "Harwood Elementary", note: null, x: 0, y: 0, ...pin }],
+  areas: [],
+  context: [],
+});
+
+test("a tag that would cover a name on the map moves to the top, or is left out", () => {
+  const tag = { text: "1 YES", note: "one town", at: 2, until: 4 };
+  const frames = 150;
+  // A pin well above the middle: the tag stays at the bottom.
+  assert.deepEqual(tagPlace(tag, { ground: satMap({ y: 2000 }), frames }), { place: "bottom" });
+  // A pin low in the frame, where the tag goes: it moves to the top.
+  assert.deepEqual(tagPlace(tag, { ground: satMap({ y: -2400 }), frames }), { place: "top" });
+  // ...unless the top is taken (a place's name at the top left, a logo at the top right).
+  assert.deepEqual(tagPlace(tag, { ground: satMap({ y: -2400 }), frames, topLeft: true, topRight: true }), { place: null, covers: "Harwood Elementary" });
+  // Not a map: nothing to cover.
+  assert.deepEqual(tagPlace(tag, { ground: null, frames }), { place: "bottom" });
+});
+
+test("a drop over two steps of the retention curve is one drop", () => {
+  // 100 viewers; 15 leave from 0:10 to 0:20 and 22 more by 0:30, then a slow leak.
+  const watch = [1, 1, 0.85, 0.63, 0.6, 0.57, 0.54, 0.51, 0.48, 0.45, 0.42];
+  const curve = watch.map((w, i) => ({ ratio: i / 10, watch: w }));
+  const { drops, still } = mapRetention(curve, 100, null);
+  near(drops[0].from, 10);
+  near(drops[0].to, 30);
+  assert.ok(Math.abs(drops[0].lost - 0.37) < 1e-9, `lost ${drops[0].lost}`);
+  assert.equal(still["0:30"], 0.63);
+});
+
+test("reach days count the video's full Pacific days the reports cover", () => {
+  // Up on Nov 24 (Pacific), seen on the morning of Dec 3: Nov 24 to Dec 2 is 9 days.
+  assert.deepEqual(reachCoverage("2026-11-24T15:00:00Z", ["2026-11-29", "2026-12-02"], new Date("2026-12-03T18:00:00Z")), { covered: 2, of: 9 });
+  // Up yesterday afternoon: its one day so far.
+  assert.deepEqual(reachCoverage("2026-12-02T18:00:00Z", ["2026-12-02"], new Date("2026-12-03T18:00:00Z")), { covered: 1, of: 1 });
+  // Up today: nothing to cover yet.
+  assert.deepEqual(reachCoverage("2026-12-03T17:00:00Z", ["2026-12-02"], new Date("2026-12-03T18:00:00Z")), { covered: 0, of: 0 });
+});
+
+test("time phrases, lone years and numbers the page shows already aren't tags", () => {
+  assert.equal(tagProblem("5 DAYS LATER"), "a time phrase, not a quantity");
+  assert.equal(tagProblem("4 YEARS AGO"), "a time phrase, not a quantity");
+  assert.equal(tagProblem("AROUND 2021"), "a year on its own");
+  assert.equal(tagProblem("$219 MILLION", "$219 MILLION BUDGET SURPLUS"), "the page shows that number already");
+  assert.equal(tagProblem("$219 MILLION", "2027 Budget Forecast"), null);
+  assert.equal(tagProblem("2,274 JOBS"), null);
+  assert.equal(tagProblem("3 YEARS"), null);
+});
+
+test("beats taken out or added by hand survive a new plan", () => {
+  const tag = (shot, text) => ({ shot, kind: "tag", text, note: null, brand: null, cue: null });
+  const before = { planned: [tag(3, "5 DAYS LATER"), tag(4, "$882 MILLION")], raw: [tag(4, "$882 MILLION"), tag(9, "28%")] };
+  const fresh = [tag(3, "5 days later"), tag(4, "$882 MILLION"), tag(7, "$45.7 MILLION")];
+  const { raw, removed } = carryHandEdits(before, fresh);
+  assert.deepEqual(removed, ["3|tag|5 DAYS LATER"]);
+  assert.deepEqual(raw.map((b) => `${b.shot} ${b.text}`), ["4 $882 MILLION", "7 $45.7 MILLION", "9 28%"]);
+  // Remembered from then on, even once the plan no longer has it.
+  const again = carryHandEdits({ planned: fresh, raw, removed }, [tag(3, "5 DAYS LATER")]);
+  assert.deepEqual(again.raw.map((b) => `${b.shot} ${b.text}`), ["9 28%"]);
+  // A file from before this change has no plan to compare with: the fresh plan stands.
+  assert.deepEqual(carryHandEdits({ raw: [tag(4, "$882 MILLION")] }, fresh).raw, fresh);
+});
+
+test("the launch day is the video's first Pacific day, shown as a rate only on enough impressions", () => {
+  // Made-up numbers: the channel's own figures stay out of this public repo.
+  const days = { "2026-12-05": { impressions: 400, clicks: 6 }, "2026-12-06": { impressions: 40, clicks: 1 } };
+  // 22:00 UTC on Dec 5 is 14:00 on Dec 5 in California.
+  const launch = launchDay("2026-12-05T22:00:00Z", days);
+  assert.equal(launch.day, "2026-12-05");
+  assert.equal(launchText(launch), "1.5% of 400");
+  // 03:00 UTC on Dec 6 is still Dec 5 in California.
+  assert.equal(launchDay("2026-12-06T03:00:00Z", days).day, "2026-12-05");
+  assert.equal(launchText(launchDay("2026-12-06T09:00:00Z", days)), "1 of 40");
+  assert.equal(launchDay("2026-12-08T12:00:00Z", days), null);
+  assert.equal(launchText(null), "?");
 });

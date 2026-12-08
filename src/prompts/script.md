@@ -82,4 +82,6 @@ Pick the question in this video that viewers are most likely to argue about: a j
 
 Inside <script> tags, write markdown. Give each part a ### heading: ### Hook, a short name for each chapter (the money explainer counts as one) and ### Takeaway. Under each heading, write the narration as plain paragraphs, with no bullet points, bold or links. Keep paragraphs to two to five sentences.
 
+Then, inside <main_place> tags, name the one main place the video follows, the way the narration names it ("Fairfield"), followed by any other names the narration uses for that place alone, separated by | ("Harwood | the Harwood site"). The draft is checked for stretches of more than two minutes that never name it.
+
 Then, inside <pinned_comment> tags, write a comment from the channel to pin under the video. It asks that question and one or two others the video raises, briefly and conversationally, and invites viewers to reply. Keep it to a few short lines of plain text, with no hashtags, links or emoji, and mention nothing that isn't in the video.

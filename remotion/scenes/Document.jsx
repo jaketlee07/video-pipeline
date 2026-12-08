@@ -5,7 +5,7 @@ import { Mark, seedOf, strokePath } from "./Scribble.jsx";
 const KIND_LABEL = {
   news: "News report",
   court: "Court record",
-  filing: "Company filing",
+  filing: "Official filing",
   statement: "Statement",
   study: "Research",
   law: "Law",

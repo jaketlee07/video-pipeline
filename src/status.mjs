@@ -238,9 +238,13 @@ function stages(video, dir, titles) {
   }
   if (UP.includes(video.status)) {
     add("✓", "On YouTube", `${video.status}${video.link ? ` · ${video.link}` : ""}`);
+    // Once a video is up, only its checks are next steps; files changed since
+    // (a test on its render, say) don't call for a new render.
+    next = null;
     const id = video.link?.match(/(?:youtu\.be\/|v=)([\w-]{11})/)?.[1];
     const published = id && snapshots().at(-1)?.snapshot.videos.find((v) => v.id === id)?.published;
-    if (published) {
+    if (!published) add("–", "Checks after upload", "dated once a performance snapshot has the video (npm run performance)");
+    else {
       const age = (Date.now() - Date.parse(published)) / 86400000;
       const parts = CHECKS.map((c) => {
         if (existsSync(join(dir, "checks", `${c.label}.md`))) return { c, state: "done", text: `${c.label} ✓` };
@@ -252,8 +256,6 @@ function stages(video, dir, titles) {
       const allDone = parts.every((x) => x.state === "done" || x.state === "missed");
       const check = dueNow && { who: "Claude", what: `npm run checkup -- ${words}, then the checkup skill (comments, replies to draft, tests to grade)` };
       add(dueNow ? "·" : allDone ? "✓" : "–", "Checks after upload", parts.map((x) => x.text).join(" · "), check);
-      // Once a video is up, only its checks are next steps; files changed since
-      // (a test on its render, say) don't call for a new render.
       next = check || null;
     }
   }
