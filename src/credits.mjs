@@ -68,7 +68,8 @@ export async function creditsFor({ dir, plan, footage, sceneIds = null, extraPic
   }
   const scenes = footage.scenes.filter((e) => shown(e.id));
   const credited = new Map();
-  for (const p of [...scenes.map((e) => e.pick).filter(Boolean), ...extraPicks].flatMap((p) => (p.kind === "set" ? p.shots : [p]))) {
+  // A scene's second picture and a stand-in (src/splits.mjs) count like its pick.
+  for (const p of [...scenes.flatMap((e) => [e.pick, e.then, e.standIn]).filter(Boolean), ...extraPicks].flatMap((p) => (p.kind === "set" ? p.shots : [p]))) {
     if (p.kind === "aerial" || !NEEDS_CREDIT(p.license) || credited.has(p.id)) continue;
     credited.set(p.id, await creditLine(p.kind === "video" ? "Video" : "Photo", p));
   }

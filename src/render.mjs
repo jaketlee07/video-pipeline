@@ -26,6 +26,7 @@ import { parallaxClips } from "./parallax.mjs";
 import { APPROVED, findVideo, updateVideo } from "./notion.mjs";
 import { keepEarlier, videoDir } from "./paths.mjs";
 import { SFX_DIR, kitReady, sfxEvents } from "./sfx.mjs";
+import { SPLIT_SECONDS } from "./splits.mjs";
 
 const args = process.argv.slice(2);
 const force = args.includes("--force");
@@ -160,10 +161,33 @@ function moveTimes(moves, words, start, end) {
   return times;
 }
 
+// Where a long single shot changes (src/splits.mjs): at the word nearest its middle,
+// in the middle third, after a pause (a comma or a full stop) if there's one there.
+// In frames from the scene's start.
+function splitFrame(words, start, end) {
+  const length = end - start;
+  const mid = start + length / 2;
+  const inside = words.map((w, i) => ({ w, after: /[,.;:!?]$/.test(words[i - 1]?.text ?? "") })).filter(({ w }) => w.start > start + length / 3 && w.start < end - length / 3);
+  const choices = inside.some((x) => x.after) ? inside.filter((x) => x.after) : inside;
+  if (!choices.length) return frameAt(length / 2);
+  const best = choices.reduce((a, b) => (Math.abs(b.w.start - mid) < Math.abs(a.w.start - mid) ? b : a));
+  return Math.max(0, frameAt(best.w.start - start - 0.1));
+}
+
+// A scene's own shot, cut at `at` to its second picture when it has one; a photo
+// with none, up longer than SPLIT_SECONDS, pushes in from there (Footage.jsx).
+function splitShot(pick, then, frames, at) {
+  if (then && ["photo", "video"].includes(pick.kind) && at > FPS && at < frames - FPS) return { ...mediaFor(pick, at), then: { at, media: mediaFor(then, frames - at) } };
+  const media = mediaFor(pick, frames);
+  return media.kind === "photo" && frames > SPLIT_SECONDS * FPS ? { ...media, pushAt: at } : media;
+}
+
 // The shot a scene continues from where `source` left off, for scenes that hold
-// the previous shot.
+// the previous shot. A split shot continues its second picture.
 function continueShot(source) {
-  const media = { ...source.media };
+  if (source.media.then) return continueShot({ ...source, frames: source.frames - source.media.then.at, media: source.media.then.media });
+  const { pushAt, ...rest } = source.media;
+  const media = rest;
   // An aerial zoom keeps pushing in slowly from where it stopped.
   // The finest image covers the closer of its two ends, so it stays sharp.
   if (media.kind === "aerial") {
@@ -316,7 +340,10 @@ async function main() {
   // The timing as rendered, for npm run review, package and shorts.
   writeFileSync(join(renderDir, "timing.json"), JSON.stringify(timing));
   const footage = read("footage.json", "npm run footage");
-  const picks = new Map(footage.scenes.map((e) => [e.id, e.pick]));
+  // A scene with no pick of its own may have a stand-in (src/splits.mjs), and a long
+  // single shot a second picture to cut to halfway (`then`).
+  const picks = new Map(footage.scenes.map((e) => [e.id, e.pick ?? e.standIn ?? null]));
+  const thens = new Map(footage.scenes.filter((e) => e.pick && e.then).map((e) => [e.id, e.then]));
   // The last shot before scene `before` of a place (or of a site in it), held where it stopped.
   const plain = (place) => (place ?? "").toLowerCase().replace(/\s+/g, " ").trim();
   const shotOf = (place, before, frames) => {
@@ -433,7 +460,7 @@ async function main() {
       return { ...base, kind: "title", title: { style: "statement", text: s.text, attribution: null }, media, backdrop: media, light: true };
     }
     if (s.type === "aerial" && flyovers.has(s.id) && existsSync(join(dir, flyovers.get(s.id).file))) return { ...base, kind: "footage", media: flyoverMedia(flyovers.get(s.id)) };
-    if (FOOTAGE_TYPES.includes(s.type) && picks.get(s.id)) return { ...base, kind: "footage", media: mediaFor(picks.get(s.id), base.frames) };
+    if (FOOTAGE_TYPES.includes(s.type) && picks.get(s.id)) return { ...base, kind: "footage", media: splitShot(picks.get(s.id), thens.get(s.id), base.frames, splitFrame(timing.words, start, end)) };
     if (holds.has(s.id)) return { ...base, kind: "hold" };
     // Only the narrator's question for viewers gets the "tell us in the comments" tag.
     if (!g.title && !fallbackText) return { ...base, kind: "hold", place: s.place ?? null };
@@ -505,17 +532,27 @@ async function main() {
   // Photos become 3D photos (src/parallax.mjs): the near things move a little
   // more than the far ones as the camera pushes in. Each runs a few seconds past
   // its scene, for a shot held under the next one.
+  // A split shot's two pictures each get their own, as long as their half.
   const isPhoto = (m) => m?.kind === "photo" && !m.flat;
-  const jobs = scenes.flatMap((s) => [s.media, s.backdrop].filter(isPhoto).map((m) => ({ photoFile: m.src, frames: s.frames + 3 * FPS, seed: s.id })));
+  const parts = (s) => [
+    { m: s.media, frames: s.media?.then ? s.media.then.at : s.frames },
+    { m: s.media?.then?.media, frames: s.frames - (s.media?.then?.at ?? 0) },
+    { m: s.backdrop, frames: s.frames },
+  ];
+  const jobs = scenes.flatMap((s) => parts(s).filter((p) => isPhoto(p.m)).map((p) => ({ photoFile: p.m.src, frames: p.frames + 3 * FPS, seed: s.id })));
   if (jobs.length && !musicOnly) {
     const clips = await parallaxClips(dir, jobs);
-    const toClip = (m, s) => {
-      const file = isPhoto(m) ? clips.get(`${m.src}|${s.frames + 3 * FPS}|${s.id}`) : null;
-      return file ? { kind: "video", src: file, duration: (s.frames + 3 * FPS) / FPS, rate: 1, trimBefore: 0, credit: m.credit, parallax: true } : m;
+    const toClip = (m, frames, seed) => {
+      const file = isPhoto(m) ? clips.get(`${m.src}|${frames + 3 * FPS}|${seed}`) : null;
+      return file ? { kind: "video", src: file, duration: (frames + 3 * FPS) / FPS, rate: 1, trimBefore: 0, credit: m.credit, parallax: true, ...(m.pushAt != null ? { pushAt: m.pushAt } : {}) } : m;
     };
     for (const s of scenes) {
-      if (s.media) s.media = toClip(s.media, s);
-      if (s.backdrop) s.backdrop = s.backdrop === s.media ? s.media : toClip(s.backdrop, s);
+      if (s.media) {
+        const then = s.media.then;
+        const first = toClip(s.media, then ? then.at : s.frames, s.id);
+        s.media = then ? { ...first, then: { ...then, media: toClip(then.media, s.frames - then.at, s.id) } } : first;
+      }
+      if (s.backdrop) s.backdrop = s.backdrop === s.media ? s.media : toClip(s.backdrop, s.frames, s.id);
     }
   }
 
@@ -557,7 +594,9 @@ Done: the music for "${video.title}" is in media/${video.slug}/music.wav (${musi
     while (i > 0 && scenes[i].held) i--;
     return i >= 0 ? picks.get(scenes[i].id) : null;
   };
-  const beats = await planBeats({ video, dir, plan, timing, scenes, pickOf: shownPick, force: replanBeats });
+  // The words each cut took out, so a tag on a cut line goes with it.
+  const cut = cuts.filter((c) => !c.clip).map((c) => voiced.words.filter((w) => w.start >= c.at - 0.01 && w.start < c.resume).map((w) => w.text));
+  const beats = await planBeats({ video, dir, plan, timing, scenes, pickOf: shownPick, cut, force: replanBeats });
   for (const scene of scenes) {
     const list = beats.get(scene.id);
     if (list) scene.beats = list.map((b) => ({ ...b, at: frameAt(b.at), until: frameAt(b.until) }));

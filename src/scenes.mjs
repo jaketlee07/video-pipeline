@@ -109,6 +109,9 @@ const Scene = z.object({
       before: z.number().int().describe("The last year before the change: the year before work started, or before it closed or emptied"),
       after: z.number().int().nullable().describe("A year after the change, or null for the latest photos"),
       was: z.string().nullable().describe("What the site was in the before year, when that was something else with a name (\"Randall Park Mall\" before the Amazon warehouse); shown as the label until the wipe. Otherwise null"),
+      gone: z.number().int().nullable().describe("With `was`: the first year the old buildings were gone (torn down, the ground cleared), from the brief; a photo from then on is labelled as the former site. Null if they still stand or the brief doesn't say"),
+      opened: z.number().int().nullable().describe("The first year the new building stood there (built or opened), from the brief; only a photo from then on carries its name. Null if the brief doesn't say"),
+      hidden: z.boolean().describe("True when the narration only reveals later what the site became (who moved in), so this scene must not name it yet: the after side reads as the former site. Otherwise false"),
     })
     .nullable()
     .describe("For aerial scenes about what got built, torn down or emptied at the site, otherwise null"),

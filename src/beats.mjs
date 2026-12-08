@@ -22,7 +22,7 @@ import { ask, prompt } from "./claude.mjs";
 import { directionFor } from "./direction.mjs";
 import { prepareLogos } from "./logos.mjs";
 import { clock } from "./parts.mjs";
-import { groundNames, overlaps, tagBox, W } from "../remotion/screen.js";
+import { groundNames, overlaps, siteMark, tagBox, W } from "../remotion/screen.js";
 
 const Plan = z.object({
   beats: z.array(
@@ -151,28 +151,51 @@ export function carryHandEdits(before, fresh) {
 const groundOf = (scene) => scene.map?.sat ?? (scene.kind === "footage" && scene.media?.kind === "aerial" && !scene.media.earth ? scene.media : null);
 
 /**
- * Where a tag can sit over a shot without covering a name drawn on its map:
- * { place: "bottom" }, { place: "top" }, or { place: null, covers } with the name
- * it would cover in both. `tag` has `at` and `until` in seconds from the shot's
- * start; `shot` its map or aerial (`ground`), its length in frames, whether it's
- * a flyover (`high`) and what sits in the top corners already (a place's name or
- * a label at the top left, a logo at the top right).
+ * Where a tag can sit over a shot without covering a name drawn on its map, or
+ * the site's own circle or outline: { place: "bottom" }, { place: "top" }, or
+ * { place: null, covers } with what it would cover in both. `tag` has `at` and
+ * `until` in seconds from the shot's start; `shot` its map or aerial (`ground`),
+ * its before-and-after (`change`), its length in frames, whether it's a flyover
+ * (`high`) and what sits in the top corners already (a place's name or a label
+ * at the top left, true or the second it leaves; a logo at the top right).
  */
-export function tagPlace(tag, { ground, frames, high = false, topLeft = false, topRight = false }) {
-  if (!ground) return { place: "bottom" };
+export function tagPlace(tag, { ground, change = null, frames, high = false, topLeft = false, topRight = false }) {
+  if (!ground && !change) return { place: "bottom" };
   // The camera keeps moving, so check a few moments while the tag is up.
   const names = [0, 0.25, 0.5, 0.75, 1].flatMap((k) => {
     const seconds = tag.at + (tag.until - tag.at) * k;
-    return groundNames(ground, Math.min(1, (seconds * FPS) / Math.max(1, frames - 1)), frames);
+    const t = Math.min(1, (seconds * FPS) / Math.max(1, frames - 1));
+    return [...(ground ? groundNames(ground, t, frames) : []), siteMark(ground ?? change, t, frames, FPS)].filter(Boolean);
   });
   const covered = (box) => names.find((n) => overlaps(box, n));
   const bottom = covered(tagBox(tag, "bottom", high));
   if (!bottom) return { place: "bottom" };
   const top = tagBox(tag, "top");
-  const corners = [...(topLeft ? [{ x0: 40, y0: 40, x1: 820, y1: 190, text: "the name at the top left" }] : []), ...(topRight ? [{ x0: W - 480, y0: 40, x1: W - 40, y1: 240, text: "the logo" }] : [])];
+  const leftTaken = typeof topLeft === "number" ? tag.at < topLeft : topLeft;
+  const corners = [...(leftTaken ? [{ x0: 40, y0: 40, x1: 820, y1: 190, text: "the name at the top left" }] : []), ...(topRight ? [{ x0: W - 480, y0: 40, x1: W - 40, y1: 240, text: "the logo" }] : [])];
   if (!covered(top) && !corners.some((c) => overlaps(top, c))) return { place: "top" };
   return { place: null, covers: bottom.text };
 }
+
+// Words too common to show a name was said: "center", "city", "of".
+const GENERIC = new Set("a an and the of for in on at to by inc corp co company companies center centers council international national american united states city county village town department association group shopping bank school schools district state ohio new".split(" "));
+
+/**
+ * Whether the narration has named `name` ("Amazon (company)", "International
+ * Council of Shopping Centers") by `until` seconds: one of its own words, or its
+ * initials ("ICSC"). `words` are timing words ({ word, start }).
+ */
+export function namedBy(words, name, until) {
+  const clean = (w) => String(w ?? "").toLowerCase().replace(/[^a-z0-9]/g, "");
+  const parts = name.replace(/\s*\(.*\)$/, "").split(/[\s,&/-]+/).map(clean).filter(Boolean);
+  const own = parts.filter((p) => p.length >= 3 && !GENERIC.has(p));
+  const initials = parts.filter((p) => !["of", "the", "and", "for"].includes(p)).map((p) => p[0]).join("");
+  const said = new Set(words.filter((w) => w.start <= until).map((w) => clean(w.word ?? w.text)));
+  return own.some((p) => said.has(p)) || (initials.length >= 2 && parts.length >= 2 && said.has(initials));
+}
+
+// A split shot's description says where it cuts, so a label is only planned for the first picture.
+const told = (d, splitAt) => (splitAt ? { ...d, what: `${d.what}; at ${splitAt.toFixed(1)} s it cuts to a second picture, so a label names only the first` } : d);
 
 // What's in a shot, for the prompt, and whether a label may name it.
 function describe(scene, pick) {
@@ -203,9 +226,11 @@ function describe(scene, pick) {
  * each with `at` and `until` in seconds from the scene's start, and a logo where
  * it has one.
  */
-export async function planBeats({ video, dir, plan, timing, scenes, pickOf, force = false }) {
+export async function planBeats({ video, dir, plan, timing, scenes, pickOf, cut = [], force = false }) {
   const times = new Map(timing.scenes.map((s) => [s.id, s]));
   const planned = new Map(plan.scenes.map((s) => [s.id, s]));
+  // The stretches edits.json cut, each as words the cue check reads.
+  const cutLines = cut.map((words) => words.map((text) => ({ at: 0, text, word: plainWord(text) })));
   const hook = plan.sentences[0]?.part;
   const shots = scenes
     // Maps of real places too (a tally map has its own count).
@@ -216,9 +241,14 @@ export async function planBeats({ video, dir, plan, timing, scenes, pickOf, forc
       const ground = groundOf(s);
       // An aerial's own name sits at the top left while it plays (Aerial.jsx's PlaceLabel).
       const placeLabel = Boolean(ground && s.media === ground && ground.label && ground.intro !== false);
+      // A before-and-after: its circle, and its name at the top left (Change.jsx): the
+      // whole shot when it's shown first, and in a scene that holds it, until 4.1 s
+      // after the wipe started, on the shot's own clock.
+      const change = s.kind === "footage" && s.media?.kind === "change" ? s.media : null;
+      const changeLabel = !change ? false : change.intro !== false ? true : change.elapsed != null ? Math.max(0, (change.wipeAt + 4.1 * FPS - change.elapsed) / FPS) || false : false;
       // What a page or document already says in words on screen.
       const page = ["document", "website"].includes(s.kind) ? [p.website?.highlight, p.document?.highlight, p.document?.quote, p.document?.heading].filter(Boolean).join(" ") : "";
-      return { id: s.id, start, end, part: p.part, narration: p.narration, line: s.line, ground, frames: s.frames, high: Boolean(s.media?.earth), placeLabel, page, ...describe(s, pickOf(s.id)) };
+      return { id: s.id, start, end, part: p.part, narration: p.narration, line: s.line, ground, change, frames: s.frames, high: Boolean(s.media?.earth), placeLabel: placeLabel || changeLabel, page, ...told(describe(s, pickOf(s.id)), s.media?.then ? s.media.then.at / FPS : null), splitAt: s.media?.then ? s.media.then.at / FPS : null };
     });
   if (!shots.length) return new Map();
 
@@ -283,6 +313,13 @@ export async function planBeats({ video, dir, plan, timing, scenes, pickOf, forc
         drop("its number isn't said in the shot");
         continue;
       }
+      // A tag whose own line was cut (edits.json) goes with it, even when its number
+      // is said again elsewhere in the shot ("ONLY 1 IN OHIO" stayed on the mall
+      // video's school after the line naming Euclid was cut).
+      if (b.cue && cueAt(said, b.cue) == null && cutLines.some((line) => cueAt(line, b.cue) != null)) {
+        drop("its line was cut");
+        continue;
+      }
       const at = cueAt(said, b.cue) ?? when;
       if (at == null) {
         drop("its cue isn't in the narration");
@@ -301,6 +338,11 @@ export async function planBeats({ video, dir, plan, timing, scenes, pickOf, forc
       const at = cueAt(said, b.cue) ?? (name ? cueAt(said, name.split(/\s+/)[0]) : null);
       if (!brand || at == null) {
         drop("not named in the shot");
+        continue;
+      }
+      // Never ahead of the story: the narration has said the name by then.
+      if (!namedBy(timing.words, brand, shot.start + at)) {
+        drop("the narration hasn't named it yet");
         continue;
       }
       kept.push({ shot: shot.id, kind: "logo", brand, at: Math.max(0.3, at - 0.1) });
@@ -349,14 +391,15 @@ export async function planBeats({ video, dir, plan, timing, scenes, pickOf, forc
     // Each tag stays up until the next one, or the key line, comes in.
     for (const [i, b] of out.entries()) {
       const next = out.slice(i + 1).find((x) => x.kind === "tag");
-      b.until = b.kind === "tag" ? Math.min(next ? next.at - 0.15 : length, b.at + TAG_SECONDS, lineAt - 0.1, length) : length;
+      // A label names the first picture of a split shot only (src/splits.mjs).
+      b.until = b.kind === "label" && shot.splitAt ? Math.min(length, shot.splitAt - 0.2) : b.kind === "tag" ? Math.min(next ? next.at - 0.15 : length, b.at + TAG_SECONDS, lineAt - 0.1, length) : length;
       if (b.kind === "logo") {
         const l = logoOf.get(b.brand);
         b.logo = { src: l.file, width: l.width, height: l.height, light: Boolean(l.light) };
       }
     }
     // Never over a name on the map: at the top instead, or left out.
-    const corners = { topLeft: shot.placeLabel || out.some((x) => x.kind === "label"), topRight: out.some((x) => x.kind === "logo") };
+    const corners = { topLeft: out.some((x) => x.kind === "label") || shot.placeLabel, topRight: out.some((x) => x.kind === "logo") };
     for (const b of out.filter((x) => x.kind === "tag")) {
       const where = tagPlace(b, { ...shot, ...corners });
       if (where.place === "top") b.place = "top";

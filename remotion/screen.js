@@ -128,6 +128,57 @@ export function groundNames(media, t, frames) {
   return boxes.filter((b) => b.x1 > 0 && b.x0 < W && b.y1 > 0 && b.y0 < H - 120);
 }
 
+/**
+ * The site's own mark at `t` (0 to 1) of a shot `frames` long, as a screen box
+ * { x0, y0, x1, y1, text }, once it has started to draw, or null: an aerial
+ * zoom's outline or circle (Aerial.jsx) or a before-and-after's circle
+ * (Change.jsx). A tag over it hides what the shot points at. A mark filling over
+ * half the frame isn't one: the site is the whole picture, and no tag could miss it.
+ */
+export function siteMark(media, t, frames, fps = 30) {
+  const box = markBox(media, t, frames, fps);
+  if (!box) return null;
+  const [x0, y0, x1, y1] = [Math.max(0, box.x0), Math.max(0, box.y0), Math.min(W, box.x1), Math.min(H, box.y1)];
+  if (x1 <= x0 || y1 <= y0 || (x1 - x0) * (y1 - y0) > (W * H) / 2) return null;
+  return box;
+}
+
+function markBox(media, t, frames, fps) {
+  if (media?.kind === "change") {
+    if (!media.circle || !media.site) return null;
+    // Drawn from 1.9 s after the wipe starts, on the shot's own clock (a held scene
+    // carries on from `elapsed`).
+    const intro = media.intro !== false;
+    const clock = t * Math.max(1, frames - 1) + (intro ? 0 : (media.elapsed ?? 0));
+    const wipeAt = media.wipeAt ?? Math.max(1.4 * fps, frames * 0.32);
+    if ((intro || media.elapsed != null) && clock < wipeAt + 1.9 * fps) return null;
+    // At the end of its slow push in, the most it covers.
+    const push = 1.1;
+    const { x0, x1, y0, y1 } = media.site;
+    const [cx, cy] = [((x0 + x1) / 2) * W, ((y0 + y1) / 2) * H];
+    const rx = Math.max(90, (((x1 - x0) * W * push) / 2) * 1.2);
+    const ry = Math.max(70, (((y1 - y0) * H * push) / 2) * 1.2);
+    return { x0: cx - rx, y0: cy - ry, x1: cx + rx, y1: cy + ry, text: "the circled site" };
+  }
+  const outlined = media?.outline?.length > 0;
+  if (!media?.levels?.length || !(outlined || (media.circle && media.box))) return null;
+  const view = groundView(media, t);
+  if (view.intro && t < markTimes(view)[0]) return null;
+  let points;
+  if (outlined) points = media.outline.flat();
+  else {
+    const [x0, y0, x1, y1] = media.box;
+    const [cx, cy] = [(x0 + x1) / 2, (y0 + y1) / 2];
+    const rx = Math.max(90 * view.mpp, ((x1 - x0) / 2) * 1.3);
+    const ry = Math.max(70 * view.mpp, ((y1 - y0) / 2) * 1.3);
+    points = [[cx - rx, cy - ry], [cx + rx, cy - ry], [cx + rx, cy + ry], [cx - rx, cy + ry]];
+  }
+  const on = points.map(([x, y]) => project([x / view.mpp, -y / view.mpp], view.tilt, view.turn)).filter(Boolean);
+  if (!on.length) return null;
+  const [xs, ys] = [on.map((p) => p[0]), on.map((p) => p[1])];
+  return { x0: Math.min(...xs), y0: Math.min(...ys), x1: Math.max(...xs), y1: Math.max(...ys), text: outlined ? "the outlined site" : "the circled site" };
+}
+
 // A number tag (scenes/Beats.jsx): its size, and how far it sits from the bottom
 // of the frame (higher over a flyover, to keep the attribution readable) or the top.
 export const TAG = {

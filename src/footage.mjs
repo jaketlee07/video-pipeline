@@ -7,8 +7,14 @@
 // uninterrupted stretch), and downloads the pick to media/<slug>/footage/. Photos
 // get a slow pan and zoom in the render. Aerial scenes fly down onto the real place
 // using US aerial imagery (src/aerial.mjs), and look for a photo only if the place
-// can't be found. footage.json lists each pick with its runners-up, plus the
-// credits for the video description. Scenes where nothing fits get a graphic instead.
+// can't be found. The story's own photos (photos/library.json) are offered to every
+// scene they fit and preferred over stock. Claude then looks again at each new pick
+// from outside them for the wrong place or time (src/prompts/vet.md), and drops it
+// if it finds plates, signs or script from abroad, masks or another brand. No pick
+// beats a loose one. A picture that would stay up past about 8 s gets a second
+// picture or a stand-in from the story's own (src/splits.mjs). footage.json lists
+// each pick with its runners-up, plus the credits for the video description.
+// Scenes where nothing fits hold the shot before them or get a graphic.
 //
 //   npm run footage                     the row with Status "Approved"
 //   npm run footage -- walmart          the row with "walmart" in its title
@@ -36,6 +42,7 @@ import { MIN_SHOTS } from "./photos.mjs";
 import { videoDir } from "./paths.mjs";
 import { rendition, searchPhotos, searchVideos, tagScore } from "./pixabay.mjs";
 import { downloadStretch, shotSheet } from "./shots.mjs";
+import { fitScore, planSplits, repeatedLibrary, SPLIT_SECONDS } from "./splits.mjs";
 
 const args = process.argv.slice(2);
 const force = args.includes("--force");
@@ -125,6 +132,9 @@ const Picks = z.object({
       scene: z.number().int(),
       candidate: z.number().int().describe("Candidate number, or 0 if none fit"),
       shot: z.number().int().describe("For a video shown as numbered stills, the number of the still to use; otherwise 0"),
+      fit: z
+        .enum(["exact", "close", "loose"])
+        .describe("How well the pick fits: exact (it shows what the line is about), close (the right kind of thing, and nothing in it says otherwise), loose (only the least wrong of the set: a viewer could notice). For 0, loose"),
     }),
   ),
 });
@@ -160,6 +170,69 @@ async function still(url) {
   } finally {
     if (!local) rmSync(source, { force: true });
   }
+}
+
+// A look at each new pick from outside the story's own photos, for what gives it
+// away as the wrong place or time: plates, signs or script from abroad, traffic on
+// the left, masks, another brand (src/prompts/vet.md). The pick prompt's own rules
+// didn't hold: the mall video got a Russian mall, a masked shopper and a yellow
+// European plate. One to three stills each, about 640 pixels wide.
+const Vetting = z.object({
+  picks: z.array(
+    z.object({
+      scene: z.number().int(),
+      problem: z.string().nullable().describe("What gives it away as the wrong place or time, in a few words, or null if nothing does"),
+    }),
+  ),
+});
+const VET_PER_CALL = 8;
+const isSingle = (pick) => Boolean(pick) && ["photo", "video"].includes(pick.kind);
+function stillsOf(dir, pick, seconds) {
+  const file = join(dir, pick.file ?? "");
+  if (!pick.file || !existsSync(file)) return [];
+  const grab = (at) => {
+    try {
+      const seek = at == null ? [] : ["-ss", at.toFixed(2)];
+      const args = ["-v", "error", "-nostdin", ...seek, "-i", file, "-vf", "scale=640:-2", "-frames:v", "1", "-f", "image2", "-c:v", "mjpeg", "-q:v", "4", "-"];
+      return execFileSync("ffmpeg", args, { timeout: 30_000, stdio: ["ignore", "pipe", "ignore"] }).toString("base64") || null;
+    } catch {
+      return null;
+    }
+  };
+  if (pick.kind !== "video") return [grab(null)].filter(Boolean);
+  // What plays: a stretch is cut to length already; a whole clip starts half a second in.
+  const skip = pick.encodings ? 0 : 0.5;
+  const span = Math.max(0.5, Math.min((pick.duration ?? seconds) - skip, seconds));
+  return [0.15, 0.5, 0.85].map((k) => grab(skip + span * k)).filter(Boolean);
+}
+// Returns a Map of scene id to the problem found, or null for none; a pick with no
+// readable still isn't in it.
+async function vetPicks(dir, title, places, list) {
+  const problems = new Map();
+  const groups = [];
+  for (let i = 0; i < list.length; i += VET_PER_CALL) groups.push(list.slice(i, i + VET_PER_CALL));
+  await inGroups(groups, 3, async (group) => {
+    const content = [{ type: "text", text: prompt("vet", { title, places }, { lessons: false }) }];
+    const shown = new Set();
+    for (const { scene, entry } of group) {
+      const frames = stillsOf(dir, entry.pick, scene.seconds);
+      if (!frames.length) continue;
+      shown.add(scene.id);
+      content.push({ type: "text", text: `\n## Scene ${scene.id}\nLine: ${scene.narration}\nPicture: ${entry.pick.kind} from ${entry.pick.source}, ${entry.pick.about ?? entry.pick.title ?? ""}` });
+      for (const data of frames) content.push({ type: "image", source: { type: "base64", media_type: "image/jpeg", data } });
+    }
+    if (!shown.size) return;
+    const reply = await ask({
+      label: `footage check, scenes ${group[0].scene.id}-${group.at(-1).scene.id}`,
+      effort: "low",
+      maxTokens: 8000,
+      system: SYSTEM,
+      user: content,
+      format: betaZodOutputFormat(Vetting),
+    });
+    for (const { scene, problem } of Vetting.parse(JSON.parse(reply)).picks) if (shown.has(scene)) problems.set(scene, problem?.trim() || null);
+  });
+  return problems;
 }
 
 const sceneKey = (scene) => JSON.stringify([scene.visual, scene.search, ...(scene.change ? [scene.change] : []), ...(scene.photos ? [scene.photos] : [])]);
@@ -440,6 +513,7 @@ function forScene(scene, pool) {
 // candidates of the main place itself are offered (`hook`, from hookRule()).
 async function pickFootage(title, scenes, all, hook) {
   const chosen = new Map();
+  const loose = [];
   const candidates = new Map([...all].map(([id, list]) => [id, list ?? []]));
   for (const scene of scenes.filter((s) => hook?.early(s))) {
     const list = candidates.get(scene.id) ?? [];
@@ -468,7 +542,8 @@ async function pickFootage(title, scenes, all, hook) {
         const image = c.encodings ? sheet?.image : await still(c.thumbnail);
         if (!image) continue;
         list.push(sheet ? { ...c, windows: sheet.windows } : c);
-        content.push({ type: "text", text: `Candidate ${list.length}: ${c.kind} from ${c.source}, ${c.about}` });
+        const own = c.query === "library" ? " (one of this story's own photos, approved for this video)" : "";
+        content.push({ type: "text", text: `Candidate ${list.length}: ${c.kind} from ${c.source}${own}, ${c.about}` });
         content.push({ type: "image", source: { type: "base64", media_type: "image/jpeg", data: image } });
       }
       shown.set(scene.id, list);
@@ -481,7 +556,14 @@ async function pickFootage(title, scenes, all, hook) {
       user: content,
       format: betaZodOutputFormat(Picks),
     });
-    for (const { scene, candidate, shot } of Picks.parse(JSON.parse(reply)).picks) {
+    for (const { scene, candidate, shot, fit } of Picks.parse(JSON.parse(reply)).picks) {
+      // No pick rather than the least wrong one (the 2026-12-08 review): the scene then
+      // gets the story's own photo or holds the shot before it (src/splits.mjs).
+      if (candidate && fit === "loose") {
+        loose.push(scene);
+        chosen.set(scene, null);
+        continue;
+      }
       const c = shown.get(scene)?.[candidate - 1] ?? null;
       if (!c?.windows) {
         chosen.set(scene, c);
@@ -493,6 +575,7 @@ async function pickFootage(title, scenes, all, hook) {
       chosen.set(scene, { ...pick, start: w.start, duration: w.end - w.start });
     }
   });
+  if (loose.length) console.log(`  Only a loose fit for scenes ${loose.sort((a, b) => a - b).join(", ")}, so they get none.`);
   return chosen;
 }
 
@@ -507,7 +590,16 @@ async function main() {
   const plan = JSON.parse(readFileSync(planPath, "utf8"));
   // Real scene lengths once the narration exists, estimates before.
   const timingPath = join(dir, "timing.json");
-  const timed = existsSync(timingPath) ? new Map(JSON.parse(readFileSync(timingPath, "utf8")).scenes.map((s) => [s.id, s.end - s.start])) : new Map();
+  const timedScenes = existsSync(timingPath) ? JSON.parse(readFileSync(timingPath, "utf8")).scenes : [];
+  const timed = new Map(timedScenes.map((s) => [s.id, s.end - s.start]));
+  // Each scene's start: the narration's, or the estimates added up.
+  const startOf = new Map();
+  let clock = 0;
+  for (const s of plan.scenes) {
+    const voiced = timedScenes.find((x) => x.id === s.id);
+    startOf.set(s.id, voiced ? voiced.start : clock);
+    clock = voiced ? voiced.end : clock + (s.estSeconds ?? 0);
+  }
   const footageDir = join(dir, "footage");
   mkdirSync(footageDir, { recursive: true });
   const footagePath = join(dir, "footage.json");
@@ -548,22 +640,20 @@ async function main() {
     );
   const library = loadLibrary(dir);
   if (library.length) console.log(`  ${library.length} real photos in photos/library.json to choose from`);
-  // Library photos (not of a person) that share at least two words with what the scene shows.
-  // Two shared words at least, one of them a name ("Rolling Meadows", "Lansing"),
-  // so a photo of one town's meeting is never offered for another's.
-  const MONTHS = /^(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)/i;
-  const libraryFor = (scene) => {
-    const words = (t) => new Set(t.toLowerCase().match(/\p{L}{4,}/gu) ?? []);
-    const about = words(`${scene.visual} ${scene.place ?? ""}`);
-    const names = (t) => new Set((t.match(/\b\p{Lu}\p{Ll}{3,}/gu) ?? []).filter((w) => !MONTHS.test(w) && !["The", "Mayor", "People", "More"].includes(w)).map((w) => w.toLowerCase()));
-    return library
+  // Library photos (not of a person) that fit what the scene shows or says: two
+  // shared words at least, one of them a name ("Rolling Meadows", "Lansing"), so a
+  // photo of one town's meeting is never offered for another's (src/splits.mjs).
+  // The narration counts too, so a stock scene under a line about the place is
+  // offered the place's own photos first (the 2026-12-08 review: eleven hand swaps
+  // from stock to the library in the mall video).
+  const libraryFor = (scene) =>
+    library
       .filter((e) => !e.person)
-      .map((e) => ({ e, n: [...words(e.shows)].filter((w) => about.has(w)).length, named: [...names(e.shows)].some((w) => about.has(w)) }))
-      .filter((x) => x.n >= 2 && x.named)
+      .map((e) => ({ e, n: fitScore(`${scene.visual} ${scene.place ?? ""} ${scene.narration ?? ""}`, e.shows) }))
+      .filter((x) => x.n)
       .sort((a, b) => b.n - a.n)
-      .slice(0, 3)
+      .slice(0, 4)
       .map((x) => fromLibrary(dir, x.e));
-  };
 
   // Each candidate goes to one scene only, and each uploader gets at most two slots
   // per scene, since popular results are often one shoot.
@@ -583,7 +673,8 @@ async function main() {
       for (const item of items) if (added < PER_QUERY && add(bucket, limit, item)) added++;
     };
     const commonsLimit = scene.type === "aerial" ? PER_SCENE.aerialCommons : PER_SCENE.commons;
-    for (const c of libraryFor(scene)) add("library", 3, c);
+    // The story's own photos go to every scene they fit, not just the first.
+    found.library.push(...libraryFor(scene));
     for (const { photo, video, query } of forScene(scene, pool)) {
       if (photo && allowed(scene, photo.title, "commons") && photoLike(scene, photo.title)) add("company", PER_SCENE.company, fromCommons(photo, query));
       if (video && video.duration >= scene.seconds * MIN_LENGTH_SHARE && (scene.type !== "stock" || video.width >= 1280) && allowed(scene, video.title, "commons")) {
@@ -697,6 +788,13 @@ async function main() {
     for (const scene of retry) more.set(scene.id, scene.parent ? await gatherShot(scene, queries.get(scene.id) ?? []) : await gather(scene, queries.get(scene.id) ?? [], queries.get(scene.id) ?? []));
     for (const [id, pick] of await pickFootage(video.title, retry, more, hook)) chosen.set(id, pick);
     for (const scene of retry) candidates.set(scene.id, [...candidates.get(scene.id), ...more.get(scene.id)]);
+  }
+
+  // A library photo picked for two scenes close together stays with the first.
+  const inOrder = plan.scenes.map((s) => ({ id: s.id, start: startOf.get(s.id), pick: chosen.has(s.id) ? chosen.get(s.id) : kept.get(s.id)?.pick }));
+  for (const id of repeatedLibrary(inOrder).filter((id) => chosen.has(id))) {
+    console.log(`  Scene ${id}: "${chosen.get(id).title}" is on screen just before, so this scene gets none.`);
+    chosen.set(id, null);
   }
 
   // A photo set with enough of its shots found shows them; with too few, the
@@ -816,7 +914,9 @@ async function main() {
     // copyright claim on them.
     const creditKey = (p) => ({ aerial: "usgs", change: "naip" })[p.kind] ?? p.id;
     const credit = (p) => ({ source: p.source, title: p.title, author: p.author, license: p.license, pageURL: p.pageURL });
-    const credits = [...new Map(picks.filter((p) => p.kind !== "website").map((p) => [creditKey(p), credit(p)])).values(), ...logos.filter((l) => l.file).map(credit)];
+    // A second picture or a stand-in (src/splits.mjs) is credited like a pick.
+    const extras = all.flatMap((e) => [e.then, e.standIn]).filter(Boolean);
+    const credits = [...new Map([...picks, ...extras].filter((p) => p.kind !== "website").map((p) => [creditKey(p), credit(p)])).values(), ...logos.filter((l) => l.file).map(credit)];
     writeFileSync(footagePath, `${JSON.stringify({ title: video.title, slug: video.slug, fetchedAt: new Date().toISOString(), scenes: all, logos, credits }, null, 2)}\n`);
     return { all, sets, picks, credits };
   };
@@ -840,6 +940,41 @@ async function main() {
     bytes += data.length;
   });
 
+  // The new picks from outside the story's own photos, looked at for the wrong place or time.
+  const vetting = todo
+    .filter((s) => !s.person && !s.photos)
+    .map((s) => ({ scene: s, entry: entries.get(s.id) }))
+    .filter(({ entry }) => isSingle(entry?.pick) && !entry.pick.local && !entry.pick.vetted);
+  if (vetting.length) {
+    const places = [...new Set([...(hook?.names ?? []), ...plan.scenes.map((s) => s.place).filter(Boolean)])].slice(0, 6).join("; ") || "the United States";
+    console.log(`Checking ${vetting.length} picks for the wrong place or time (plates, signs, masks)...`);
+    const problems = await vetPicks(dir, video.title, places, vetting);
+    for (const { scene, entry } of vetting) {
+      if (!problems.has(scene.id)) continue;
+      const problem = problems.get(scene.id);
+      if (!problem) {
+        entry.pick.vetted = true;
+        continue;
+      }
+      // Kept first among the alternates, to swap back by hand if the check was wrong.
+      console.log(`  Scene ${scene.id}: dropped "${String(entry.pick.title ?? entry.pick.about ?? "").replace(/^(File:|Title: )/, "").slice(0, 60)}" (${problem})`);
+      entry.rejected = { id: entry.pick.id, problem };
+      entry.alternates = [entry.pick, ...entry.alternates.filter((c) => c.id !== entry.pick.id)];
+      entry.pick = null;
+    }
+  }
+
+  // No picture up much past SPLIT_SECONDS (src/splits.mjs).
+  for (const s of scenes) if (entries.has(s.id)) entries.get(s.id).seconds = s.seconds;
+  const splits = planSplits(plan.scenes, entries, startOf, library.filter((e) => !e.person).map((e) => fromLibrary(dir, e)));
+  const nameOf = (p) => String(p.title ?? p.about ?? "").replace(/^(File:|Title: )/, "").slice(0, 60);
+  for (const s of splits) {
+    if (s.kind === "then") console.log(`  Scene ${s.id}: cuts halfway to "${nameOf(s.pick)}" (one picture for ${s.seconds.toFixed(1)} s otherwise)`);
+    else console.log(`  Scene ${s.id}: shows "${nameOf(s.pick)}" rather than hold the shot before for ${s.seconds.toFixed(1)} s`);
+  }
+  const long = scenes.filter((s) => ["image", "stock"].includes(entries.get(s.id)?.type) && isSingle(entries.get(s.id)?.pick) && !entries.get(s.id).then && s.seconds > SPLIT_SECONDS && !s.person);
+  if (long.length) console.log(`  One picture for over ${SPLIT_SECONDS} s with none of the story's own to cut to: scenes ${long.map((s) => s.id).join(", ")} (photos push in at the middle; a second library photo would be better)`);
+
   const { all, sets, picks, credits } = save();
 
   // Files no scene uses any more, e.g. after a swap.
@@ -861,7 +996,7 @@ Done: ${all.filter((e) => e.pick).length - docs.filter((d) => d.pick).length} of
 ${docs.length ? `  Document scenes showing the real page: ${docs.filter((d) => d.pick).length} of ${docs.length} (the rest keep the paper card)\n` : ""}${
     logos.length ? `  Logos in flow diagrams: ${logos.filter((l) => l.file).length} of ${logos.length} named parties${logos.some((l) => !l.file) ? ` (none for ${logos.filter((l) => !l.file).map((l) => `${l.brand}: ${l.reason}`).join("; ")})` : ""}\n` : ""
   }  Downloaded: ${downloads.length} files, ${(bytes / 1e6).toFixed(0)} MB, to media/${video.slug}/footage/${unused.length ? ` (removed ${unused.length} unused)` : ""}${
-    missing.length ? `\n  Nothing fit, so these get a graphic instead: scenes ${missing.map((e) => e.id).join(", ")}` : ""
+    missing.length ? `\n  Nothing fit (none rather than the wrong place), so these take a stand-in, hold the shot before or get a graphic: scenes ${missing.map((e) => `${e.id}${e.standIn ? " (stand-in)" : ""}`).join(", ")}` : ""
   }${bare.length ? `\n  Numbers with no shot of their own (they go over the shot before, or the plain background): scenes ${bare.map((e) => e.id).join(", ")}` : ""}
   Credits needed in the description: ${credits.filter((c) => c.source !== "Pixabay" && c.license && !/^(CC0|Public domain)/i.test(c.license)).length} Wikimedia Commons, Internet Archive and Coverr videos and photos
   Claude cost: about $${totalSpent().toFixed(2)}

@@ -66,6 +66,29 @@ const clamp = (x, [lo, hi]) => Math.min(hi, Math.max(lo, x));
 const radians = (deg) => (deg * Math.PI) / 180;
 // Web Mercator, the projection the imagery is served in.
 export const mercator = (lon, lat) => [radians(lon) * EARTH_RADIUS, Math.log(Math.tan(Math.PI / 4 + radians(lat) / 2)) * EARTH_RADIUS];
+/**
+ * What a before-and-after calls its site in each year: `label` is the new
+ * building ("Amazon Fulfillment Center"), and `change` is the scene's (was,
+ * gone, opened, hidden). The old place's name until its buildings are gone,
+ * then "Former … site"; the new name only from the year it stood, and only once
+ * the narration has said it (`hidden` keeps a reveal for later). Without the
+ * years, the before side keeps `was` and the after side the new name, as before.
+ * Returns { was, label }: the name until the wipe (null when it's the same) and after it.
+ */
+export function changeNames(label, change, before, after) {
+  const { was = null, gone = null, opened = null, hidden = false } = change ?? {};
+  const former = was ? `Former ${was} site` : null;
+  const nameIn = (year, side) => {
+    const built = opened != null ? year >= opened : side === "after";
+    if (built) return hidden ? (former ?? "The site") : label;
+    if (!was) return hidden ? "The site" : opened != null ? `Future ${label} site` : label;
+    return gone != null && year >= gone ? former : was;
+  };
+  const then = nameIn(before, "before");
+  const now = nameIn(after, "after");
+  return { was: then === now ? null : then, label: now };
+}
+
 function kmBetween(a, b) {
   const h = Math.sin(radians(b.lat - a.lat) / 2) ** 2 + Math.cos(radians(a.lat)) * Math.cos(radians(b.lat)) * Math.sin(radians(b.lon - a.lon) / 2) ** 2;
   return 2 * 6371 * Math.asin(Math.sqrt(h));
@@ -346,9 +369,8 @@ export async function prepareAerials(video, dir, scenes, prior = []) {
           author: "USDA NAIP, via Microsoft Planetary Computer",
           license: "Public domain",
           pageURL: "https://planetarycomputer.microsoft.com/dataset/naip",
-          label,
-          // What the site was in the before year ("Randall Park Mall"), the label until the wipe.
-          was: scene.change.was ?? null,
+          // What stood there in each year: the label until the wipe (`was`) and after it.
+          ...changeNames(label, scene.change, shots.before.year, shots.after.year),
           sublabel: plan.place.label,
           circle: !/^highway\//.test(site.kind),
           ...shots,
