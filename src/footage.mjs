@@ -1,8 +1,10 @@
 // Footage (guide stages 6 and 7): for every stock and image scene, gathers
 // candidates from Pixabay (videos and photos), Coverr (videos, when COVERR_API_KEY
 // is set; see src/coverr.mjs), Wikimedia Commons (real videos and
-// photos of the places and companies named) and, for scenes about the past, the
-// Internet Archive (public-domain old film), has Claude pick the best from a still
+// photos of the places and companies named), the Library of Congress (old photos
+// with no known restrictions; src/loc.mjs) and, for scenes about the past, the
+// Internet Archive (public-domain old film) and old newspaper pages from Chronicling
+// America (for a dated event before 1964), has Claude pick the best from a still
 // of each (a sheet of numbered stills for a Commons or Archive video, one per
 // uninterrupted stretch), and downloads the pick to media/<slug>/footage/. Photos
 // get a slow pan and zoom in the render. Aerial scenes fly down onto the real place
@@ -33,6 +35,10 @@ import { z } from "zod";
 import { ask, prompt, totalSpent } from "./claude.mjs";
 import { prepareAerials } from "./aerial.mjs";
 import { searchArchive } from "./archive.mjs";
+import { findFiling, formOf, isSEC, looksLikeFiling } from "./edgar.mjs";
+import { loadEnv } from "./env.mjs";
+import { watchClips } from "./gemini-watch.mjs";
+import { searchLocPhotos, searchNewspapers, trimBorders } from "./loc.mjs";
 import { agentFor, photoURL, politeFetch, searchCommons, searchCommonsPeople, searchCommonsVideos } from "./commons.mjs";
 import { coverrPage, searchCoverr } from "./coverr.mjs";
 import { prepareLogos } from "./logos.mjs";
@@ -56,7 +62,7 @@ const FOOTAGE_TYPES = ["stock", "image", "aerial"];
 const BACKDROP_TYPES = ["number"];
 // Most candidates per scene from each source. Aerial scenes only use Commons: stock
 // drone shots can't show the actual place.
-const PER_SCENE = { company: 3, video: 4, coverr: 3, commonsVideo: 2, archive: 2, pixabayPhoto: 2, commons: 3, aerialCommons: 5 };
+const PER_SCENE = { company: 3, video: 4, coverr: 3, commonsVideo: 2, archive: 2, loc: 2, newspaper: 2, pixabayPhoto: 2, commons: 3, aerialCommons: 5 };
 // An Archive film runs ten to twenty minutes, so its sheet samples more of it.
 const ARCHIVE_STILLS = 12;
 const PER_QUERY = 2;
@@ -139,6 +145,16 @@ const Picks = z.object({
   ),
 });
 const Searches = z.object({ scenes: z.array(z.object({ scene: z.number().int(), queries: z.array(z.string()) })) });
+const NewsSearches = z.object({
+  scenes: z.array(
+    z.object({
+      scene: z.number().int(),
+      query: z.string().describe("Two to four words a headline or story of the time would print, like 'Southdale opens' or 'steel mill strike Fairfield'"),
+      from: z.number().int().describe("The first year to search"),
+      to: z.number().int().describe("The last year to search, 1963 at the latest"),
+    }),
+  ),
+});
 const CommonsPlan = z.object({
   company: z.string().nullable(),
   companySearches: z.array(z.string()),
@@ -438,6 +454,46 @@ const fromArchive = (film, query) => ({
   query,
 });
 
+// The Library of Congress (src/loc.mjs): old photos it marks "No known
+// restrictions", credited to their collection, and newspaper pages from
+// Chronicling America cropped around the words searched, which land as a print
+// like any clipping.
+const titleCase = (s = "") => s.replace(/\b\p{L}/gu, (c) => c.toUpperCase()).replace(/\b(And|Of|The|In|On|For)\b/g, (w) => w.toLowerCase());
+const fromLoc = (photo, query) => ({
+  id: `loc-${photo.id}`,
+  source: "Library of Congress",
+  kind: "photo",
+  about: `Title: ${photo.title}${photo.date ? ` (${String(photo.date).slice(0, 4)})` : ""}${photo.states.length ? `, in ${photo.states.join(", ")}` : ""}, from the ${titleCase(photo.collection)}`,
+  title: photo.title,
+  year: Number(String(photo.date ?? "").slice(0, 4)) || null,
+  pageURL: photo.pageURL,
+  author: titleCase(photo.collection),
+  license: "No known restrictions",
+  width: photo.width,
+  height: photo.height,
+  url: photo.url,
+  thumbnail: photo.thumbnail,
+  query,
+});
+const fromNewspaper = (page, query) => ({
+  id: `news-${page.id}`,
+  source: "Library of Congress, Chronicling America",
+  kind: "photo",
+  about: `A crop of a newspaper page, ${page.title}, around the words "${query}"${page.states.length ? ` (a paper in ${page.states.join(", ")})` : ""}. Its text reads: ${page.snippet}`,
+  title: page.title,
+  year: Number(String(page.date ?? "").slice(0, 4)) || null,
+  pageURL: page.pageURL,
+  author: page.title,
+  license: "No known restrictions",
+  width: page.width,
+  height: page.height,
+  url: page.url,
+  thumbnail: page.thumbnail,
+  clipping: true,
+  newspaper: true,
+  query,
+});
+
 const sceneList = (scenes, tried = new Map()) =>
   scenes
     .map((s) => {
@@ -459,6 +515,25 @@ async function suggestSearches(label, promptName, title, scenes, tried = new Map
     format: betaZodOutputFormat(Searches),
   });
   return new Map(Searches.parse(JSON.parse(reply)).scenes.map((s) => [s.scene, s.queries.slice(0, 3)]));
+}
+
+// Newspaper searches for the scenes about a dated event before 1964. Returns scene
+// ID → { query, from, to }.
+async function planNewspapers(title, scenes) {
+  const reply = await ask({
+    label: "newspaper searches",
+    effort: "medium",
+    maxTokens: 8000,
+    system: SYSTEM,
+    user: prompt("newspapers", { title, scenes: sceneList(scenes) }),
+    format: betaZodOutputFormat(NewsSearches),
+  });
+  const ids = new Set(scenes.map((s) => s.id));
+  return new Map(
+    NewsSearches.parse(JSON.parse(reply))
+      .scenes.filter((s) => ids.has(s.scene) && s.query.trim() && s.from <= 1963)
+      .map((s) => [s.scene, { query: s.query.trim(), from: Math.max(1770, s.from), to: Math.min(1963, Math.max(s.from, s.to)) }]),
+  );
 }
 
 // Commons searches scene by scene and, when the video is about a company, searches
@@ -658,8 +733,8 @@ async function main() {
   // Each candidate goes to one scene only, and each uploader gets at most two slots
   // per scene, since popular results are often one shoot.
   const taken = new Set([...kept.values()].flatMap((e) => [e.pick, ...e.alternates].filter(Boolean).map((c) => c.id)));
-  async function gather(scene, pixabayQueries, commonsQueries, archiveQueries = [], pool = []) {
-    const found = { library: [], company: [], video: [], coverr: [], commonsVideo: [], archive: [], pixabayPhoto: [], commons: [] };
+  async function gather(scene, pixabayQueries, commonsQueries, archiveQueries = [], pool = [], news = null) {
+    const found = { library: [], company: [], video: [], coverr: [], commonsVideo: [], archive: [], newspaper: [], loc: [], pixabayPhoto: [], commons: [] };
     const add = (bucket, limit, candidate) => {
       const list = found[bucket];
       const sameAuthor = list.filter((c) => c.author === candidate.author).length;
@@ -699,6 +774,19 @@ async function main() {
         );
         take("archive", PER_SCENE.archive, films.map((f) => fromArchive(f, q)));
       }
+      // Library of Congress photos: of the place by name (its first Commons search),
+      // and of the kind of place back then for a scene about the past.
+      for (const q of [...commonsQueries.slice(0, 1), ...archiveQueries.slice(0, 1)]) {
+        const photos = (await searchLocPhotos(q).catch(() => [])).filter((p) => allowed(scene, `${p.title} ${p.states.join(" ")}`, "commons") && photoLike(scene, p.title));
+        take("loc", PER_SCENE.loc, photos.map((p) => fromLoc(p, q)));
+      }
+      if (news) {
+        const pages = await searchNewspapers(news.query, news).catch((err) => {
+          console.log(`  Scene ${scene.id}: the newspaper search failed (${err.message}).`);
+          return [];
+        });
+        take("newspaper", PER_SCENE.newspaper, pages.filter((p) => allowed(scene, p.title)).map((p) => fromNewspaper(p, news.query)));
+      }
       // One Coverr search a scene, since the free plan allows 50 an hour. No
       // AI-generated clips: the channel shows real things.
       for (const q of pixabayQueries.slice(0, 1)) {
@@ -719,7 +807,7 @@ async function main() {
         take("pixabayPhoto", PER_SCENE.pixabayPhoto, byTags(photos, q).map((h) => fromPixabayPhoto(h, q)));
       }
     }
-    return [...found.library, ...found.company, ...found.commonsVideo, ...found.archive, ...found.coverr, ...found.video, ...found.commons, ...found.pixabayPhoto];
+    return [...found.library, ...found.company, ...found.commonsVideo, ...found.archive, ...found.newspaper, ...found.loc, ...found.coverr, ...found.video, ...found.commons, ...found.pixabayPhoto];
   }
 
   // A photo set's shot: real photos only. A person's comes from the library or
@@ -761,7 +849,11 @@ async function main() {
     const archiveScenes = searching.filter((s) => s.type !== "aerial" && !s.parent);
     const archiveQueries = archiveScenes.length ? await suggestSearches("archive searches", "archive", video.title, archiveScenes) : new Map();
     const looking = [...archiveQueries.values()].filter((q) => q.length).length;
-    console.log(`Searching Pixabay and Wikimedia Commons${looking ? `, and the Internet Archive for ${looking} ${looking === 1 ? "scene" : "scenes"} about the past` : ""}...`);
+    // Old newspapers only for scenes about a dated event before 1964 that papers
+    // would have printed; Claude leaves the rest out.
+    const newsSearches = archiveScenes.length ? await planNewspapers(video.title, archiveScenes) : new Map();
+    if (newsSearches.size) console.log(`Searching old newspapers (Chronicling America) for ${newsSearches.size} ${newsSearches.size === 1 ? "scene" : "scenes"}; each search takes a minute or two...`);
+    console.log(`Searching Pixabay, Wikimedia Commons and the Library of Congress${looking ? `, and the Internet Archive for ${looking} ${looking === 1 ? "scene" : "scenes"} about the past` : ""}...`);
     // A set's own shots first, so its scene's fallback search doesn't take their photos.
     for (const scene of [...searching.filter((s) => s.parent), ...searching.filter((s) => !s.parent)]) {
       if (scene.parent) {
@@ -769,7 +861,7 @@ async function main() {
         continue;
       }
       const offered = companyScenes.has(scene.id) && scene.type !== "aerial" ? pool : [];
-      candidates.set(scene.id, await gather(scene, scene.search, commonsQueries.get(scene.id) ?? [], archiveQueries.get(scene.id) ?? [], offered));
+      candidates.set(scene.id, await gather(scene, scene.search, commonsQueries.get(scene.id) ?? [], archiveQueries.get(scene.id) ?? [], offered, newsSearches.get(scene.id)));
     }
   }
   // The first minute shows only the main place (lesson 7).
@@ -825,6 +917,15 @@ async function main() {
   // page or a PDF show the real article or pages, with the quoted words
   // highlighted, whenever the quote is really on it; otherwise they keep the
   // paper card.
+  // A document quoting an SEC filing, with no link to the filing itself, is shown
+  // as the real filing when EDGAR's full-text search finds the quote (src/edgar.mjs).
+  for (const s of plan.scenes.filter((s) => s.type === "document" && s.document?.quote && looksLikeFiling(s.document) && !isSEC(s.document.url ?? ""))) {
+    const year = String(s.document.date ?? "").match(/\b(19|20)\d\d\b/)?.[0] ?? null;
+    const filing = await findFiling({ quote: s.document.quote, company: s.document.source, year, form: formOf(s.document) }).catch(() => null);
+    if (!filing) continue;
+    console.log(`  Scene ${s.id}: the quote is in ${filing.company}'s ${filing.form} of ${filing.date} on EDGAR; showing that filing.`);
+    s.document = { ...s.document, url: filing.url, date: s.document.date ?? filing.date };
+  }
   const webScenes = plan.scenes.filter((s) => (s.type === "website" && s.website) || (s.type === "document" && s.document?.url));
   const requestFor = (s) => {
     if (s.type === "website") return { id: s.id, ...s.website };
@@ -899,7 +1000,8 @@ async function main() {
     const fresh = pick.local ? library.find((e) => e.file === pick.file) : null;
     if (fresh) Object.assign(pick, { width: fresh.width, height: fresh.height });
     if (pick.local) continue;
-    const ext = pick.kind === "video" ? ".mp4" : extname(pick.title ?? new URL(pick.url).pathname).toLowerCase();
+    // A Commons file's title ends in its extension; other sources' links do.
+    const ext = pick.kind === "video" ? ".mp4" : extname(pick.source === "Wikimedia Commons" ? pick.title : new URL(pick.url).pathname).toLowerCase();
     pick.file = `footage/${id}-${k === undefined ? "" : `${k + 1}-`}${pick.id}${ext}`;
   }
   // footage.json, written before the downloads too, so picks that cost Claude
@@ -938,6 +1040,12 @@ async function main() {
     const data = Buffer.from(await res.arrayBuffer());
     writeFileSync(join(dir, pick.file), data);
     bytes += data.length;
+    // A Library of Congress scan often shows the print's mount, the negative's edge
+    // or, on a newspaper crop, the scanner's black margin past the page.
+    if (pick.source.startsWith("Library of Congress")) {
+      const trimmed = trimBorders(join(dir, pick.file), { light: !pick.newspaper });
+      if (trimmed) Object.assign(pick, { width: trimmed.width, height: trimmed.height });
+    }
   });
 
   // The new picks from outside the story's own photos, looked at for the wrong place or time.
@@ -959,6 +1067,33 @@ async function main() {
       // Kept first among the alternates, to swap back by hand if the check was wrong.
       console.log(`  Scene ${scene.id}: dropped "${String(entry.pick.title ?? entry.pick.about ?? "").replace(/^(File:|Title: )/, "").slice(0, 60)}" (${problem})`);
       entry.rejected = { id: entry.pick.id, problem };
+      entry.alternates = [entry.pick, ...entry.alternates.filter((c) => c.id !== entry.pick.id)];
+      entry.pick = null;
+    }
+  }
+
+  // Gemini watches each new video pick that passed, since stills can't show a
+  // clip drifting, a caption fading in or a presenter turning to the camera
+  // (src/gemini-watch.mjs).
+  const watching = todo
+    .filter((s) => !s.person && !s.photos)
+    .map((s) => ({ scene: s, entry: entries.get(s.id) }))
+    .filter(({ entry }) => entry?.pick?.kind === "video" && !entry.pick.local && !entry.pick.watched && entry.pick.file && existsSync(join(dir, entry.pick.file)));
+  if (watching.length && loadEnv().GEMINI_API_KEY) {
+    console.log(`Gemini is watching ${watching.length} video ${watching.length === 1 ? "pick" : "picks"}...`);
+    const verdicts = await watchClips(
+      watching.map(({ scene, entry }) => ({ id: scene.id, file: join(dir, entry.pick.file), visual: scene.visual, narration: scene.narration, place: scene.place ?? null })),
+      video.title,
+    );
+    for (const { scene, entry } of watching) {
+      if (!verdicts.has(scene.id)) continue;
+      const problem = verdicts.get(scene.id);
+      if (!problem) {
+        entry.pick.watched = true;
+        continue;
+      }
+      console.log(`  Scene ${scene.id}: Gemini dropped "${String(entry.pick.title ?? entry.pick.about ?? "").replace(/^(File:|Title: )/, "").slice(0, 60)}" (${problem})`);
+      entry.rejected = { id: entry.pick.id, problem: `Gemini: ${problem}` };
       entry.alternates = [entry.pick, ...entry.alternates.filter((c) => c.id !== entry.pick.id)];
       entry.pick = null;
     }

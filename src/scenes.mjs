@@ -12,6 +12,7 @@ import { MODEL, ask, prompt, totalSpent } from "./claude.mjs";
 import { cleanEdits } from "./cleanup.mjs";
 import { directionFor, makeDirection } from "./direction.mjs";
 import { APPROVED, findVideo, getMarkdown, pageSection, unescapeMarkdown } from "./notion.mjs";
+import { officialChart } from "./officialdata.mjs";
 import { videoDir } from "./paths.mjs";
 import { planPhotos } from "./photos.mjs";
 import { WORDS_PER_SECOND, bracketNotes, fitToSentences, parseScript, splitSentences } from "./script.mjs";
@@ -51,6 +52,15 @@ const Scene = z.object({
         }),
       ),
       source: z.string(),
+      data: z
+        .object({
+          source: z.enum(["census", "fred"]).describe("census: a town's, county's or state's population (2000 on); fred: a series the Federal Reserve's FRED database holds, like retail sales, jobs, unemployment, prices, or a county's population back to 1970"),
+          place: z.string().nullable().describe("census: 'Fairfield, Alabama', 'Jefferson County, Alabama' or 'Alabama'; fred: null"),
+          search: z.string().nullable().describe("fred: the words of the series' title, every one of which must be in it, like 'unemployment rate Jefferson County Alabama' or 'advance retail sales department stores'; census: null"),
+          series: z.string().nullable().describe("fred: the series' FRED id when you know it for certain, like 'UNRATE' or 'RSDSELD' (it's checked against `search`); otherwise null. census: null"),
+        })
+        .nullable()
+        .describe("When the chart's figures are a series an agency publishes, where to fetch them, so the chart shows the official numbers; null for anything else (a company's own figures, a budget, a survey)"),
     })
     .nullable()
     .describe("For chart scenes only, otherwise null"),
@@ -101,6 +111,9 @@ const Scene = z.object({
       highlight: z.string().nullable().describe("A few words copied exactly from the quote to highlight, or null"),
       speaker: z.string().nullable().describe("Who said or wrote the quote, with their role, or null"),
       url: z.string().nullable().describe("The source's link from the brief, or null"),
+      trail: z
+        .boolean()
+        .describe("True when the narration ties this record to ones shown before it, as a paper trail (the deal, then the bond, then the filing): it swings forward out of the earlier records floating behind it. Otherwise false"),
     })
     .nullable()
     .describe("For document scenes only, otherwise null"),
@@ -134,9 +147,20 @@ const Scene = z.object({
     .describe("For compare scenes only, otherwise null"),
   map: z
     .object({
-      style: z.enum(["tally", "lines"]).describe("tally: a US map with a dot for every place in a set; lines: the boundaries around a site"),
-      title: z.string().nullable().describe("tally: what's counted, two to four words, like 'local ballot measures'; lines: null"),
-      state: z.string().nullable().describe("lines: the state the points are in, like 'North Dakota'; tally: null"),
+      style: z
+        .enum(["tally", "lines", "bars", "relief", "then", "sanborn"])
+        .describe("tally: a US map with a dot for every place in a set; lines: the boundaries around a site; bars: a bar rising from each place, its height the place's number; relief: the land around a place raised in 3D from its real heights; then: the place on an old USGS map, wiping to today's aerial photo; sanborn: a block as an old fire insurance map drew it, building by building"),
+      title: z.string().nullable().describe("tally: what's counted, two to four words, like 'local ballot measures'; bars: what the bars measure, two to five words, like 'sales tax a year'; relief: the land's name as the narration says it, like 'the Cuyahoga Valley', or null; then: the place's name, or null; sanborn: the city, like 'Akron'; lines: null"),
+      state: z.string().nullable().describe("lines, relief, then and sanborn: the state, like 'North Dakota'; tally and bars: null"),
+      spot: z.string().nullable().describe("sanborn: the corner, block or building to find, by its streets as a map of the time would name them, like 'Main and Market streets' or 'the Union Depot on Market Street'. Others: null"),
+      years: z
+        .array(z.number().int())
+        .nullable()
+        .describe("then: one to three years the narration looks back to, oldest first, like [1958] or [1940, 1975]; each shows the old map's nearest edition, wiping to the next and then to today. Empty for the oldest detailed one. sanborn: the one year the narration looks back to. Others: null"),
+      cues: z
+        .array(z.string())
+        .nullable()
+        .describe("then: for each change, two to four words copied exactly from the narration where it comes in: one per year after the first, then one where the narration turns to today. Others: null"),
       places: z
         .array(
           z.object({
@@ -168,7 +192,7 @@ const Scene = z.object({
           }),
         )
         .nullable()
-        .describe("lines: the site and one or two nearby points the narration names; tally: null"),
+        .describe("lines: the site and one or two nearby points the narration names; relief: the place and up to three features the narration names (a river, a ridge, a dam, a neighbouring town), each pinned on the land; then: the place and up to two others the narration names nearby; tally and bars: null"),
       areas: z
         .array(
           z.object({
@@ -180,9 +204,25 @@ const Scene = z.object({
         )
         .nullable()
         .describe("lines: the districts or city limits the story turns on; tally: null"),
+      bars: z
+        .array(
+          z.object({
+            label: z.string().describe("The place's name, like 'Eastvale'"),
+            state: z.string().describe("Its state, spelled out"),
+            query: z.string().nullable().describe("A place to look up, or null when lat and lon are given"),
+            lat: z.number().nullable(),
+            lon: z.number().nullable(),
+            value: z.number().describe("The number the bar stands for, in one unit for every bar (dollars, people, percent)"),
+            display: z.string().describe("How it's shown on the bar, as the narration says it, at most 8 characters, like '$4.4M' or '12%'"),
+            cue: z.string().nullable().describe("Two to four words copied exactly from the narration where this place's number is said, so its bar rises then; or null"),
+            tone: z.enum(["accent", "danger", "plain"]).describe("accent for the one that matters, danger for one that loses out, plain for the rest"),
+          }),
+        )
+        .nullable()
+        .describe("bars: two to twelve places, every number from the brief and in the same unit; tally and lines: null"),
     })
     .nullable()
-    .describe("For map scenes that are a tally or lines map, otherwise null"),
+    .describe("For map scenes that are a tally, lines or bar map, otherwise null"),
   website: z
     .object({
       url: z.string().describe("The page: a company's homepage like 'https://www.amazon.com/', or a link from the brief's Sources"),
@@ -347,11 +387,19 @@ async function main() {
     for (const [list, key] of [[details.flows, "flow"], [details.charts, "chart"], [details.documents, "document"]]) {
       for (const { scene, ...rest } of list) if (scenes[scene - 1]?.type === key) scenes[scene - 1][key] = rest;
     }
+    // Charts of a series an agency publishes take its official figures (src/officialdata.mjs).
+    for (const { s, n } of detailed.filter(({ s }) => s.type === "chart" && s.chart?.data)) {
+      const { chart, notes } = await officialChart(s.chart).catch((err) => ({ chart: s.chart, notes: [`couldn't fetch the official data (${err.message})`] }));
+      if (chart !== s.chart) console.log(`  Scene ${n}'s chart: official figures from ${chart.source}${chart.data?.title ? ` (${chart.data.title})` : ""}.`);
+      for (const note of notes) console.log(`  Scene ${n}'s chart: ${note}. Check the narration says the same.`);
+      s.chart = chart;
+    }
     const missing = detailed.filter(({ s }) => !s[s.type]).map(({ n }) => n);
     if (missing.length) console.log(`  No details for scenes ${missing.join(", ")}, so they'll be shown another way.`);
   }
-  // Map scenes that are a tally of places or the lines around a site, filled in
-  // from the brief; the rest are drawn from their place.
+  // Map scenes that are a tally of places, the lines around a site, a bar map, a
+  // relief map or a then-and-now map, filled in from the brief; the rest are
+  // drawn from their place.
   for (const s of scenes) s.map = null;
   const maps = scenes.map((s, i) => ({ s, n: i + 1 })).filter(({ s }) => s.type === "map");
   if (maps.length) {
@@ -364,7 +412,7 @@ async function main() {
     });
     for (const { scene, ...rest } of MapDetails.parse(JSON.parse(reply)).maps) if (scenes[scene - 1]?.type === "map") scenes[scene - 1].map = rest;
     const filled = maps.filter(({ s }) => s.map).map(({ n }) => n);
-    if (filled.length) console.log(`  Tally and lines maps: scenes ${filled.join(", ")}.`);
+    if (filled.length) console.log(`  Maps filled in from the brief: ${maps.filter(({ s }) => s.map).map(({ s, n }) => `${n} (${s.map.style})`).join(", ")}.`);
   }
   // Image and stock scenes shown as several real photos edited together
   // (src/photos.mjs): a named person, a pair, prints, or a quick sequence.

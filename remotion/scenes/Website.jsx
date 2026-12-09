@@ -1,6 +1,6 @@
 import { AbsoluteFill, Easing, Img, interpolate, spring, staticFile, useCurrentFrame, useVideoConfig } from "remotion";
 import { BOTTOM_SPACE, colors, fonts, lookStyle } from "../theme.js";
-import { Desk } from "./Document.jsx";
+import { Desk, Trail } from "./Document.jsx";
 import { Mark, loopPath, seedOf, strokePath } from "./Scribble.jsx";
 
 const WINDOW = { width: 1560, top: 64 };
@@ -128,6 +128,8 @@ function PaperGrain() {
 // they can be read, and they get marked. Without marks, it scrolls gently down the
 // page. A page over time stays at its top and wipes from one date's copy to the
 // next. The caption says where the page is from and, for an archived copy, when.
+// With `trail` (a paper trail: the records shown before it), those float in the
+// dark behind the printed page.
 export function Website({ website }) {
   // Words on a page sit among other lines, which a circle around them would cut
   // through, so they're highlighted instead.
@@ -135,8 +137,11 @@ export function Website({ website }) {
   const frame = useCurrentFrame();
   const { fps, durationInFrames } = useVideoConfig();
   const seed = seedOf(`${w.url}${w.archived ?? ""}`);
-  const enter = spring({ frame, fps, config: { damping: 18, mass: 0.8 } });
   const paper = Boolean(w.paper);
+  // A paper trail shows on its own a moment before the page lands on it.
+  const trail = paper && w.trail?.length ? w.trail : null;
+  const delay = trail ? 0.6 * fps : 0;
+  const enter = spring({ frame: frame - delay, fps, config: { damping: 18, mass: 0.8 } });
   const top = paper ? PAPER.top : WINDOW.top;
   const width = paper ? PAPER.width : WINDOW.width;
   const bar = paper ? 0 : BAR;
@@ -152,7 +157,7 @@ export function Website({ website }) {
 
   // Down to the marked words, or a gentle way down the page.
   const target = versions ? 0 : focus ? Math.min(maxScroll, Math.max(0, (focus.y + focus.height / 2) * scale - viewHeight * 0.45)) : Math.min(maxScroll, viewHeight * 0.5);
-  const scrollStart = 0.9 * fps;
+  const scrollStart = 0.9 * fps + delay;
   const scrollEnd = focus
     ? scrollStart + Math.min(durationInFrames * 0.4, Math.max(0.6 * fps, (target / 900) * fps))
     : Math.max(1.2 * fps, durationInFrames * 0.6);
@@ -187,6 +192,7 @@ export function Website({ website }) {
 
   return (
     <Desk>
+      {trail && <Trail trail={trail} land={enter} dolly={interpolate(frame, [0, durationInFrames], [0, 160], clamp)} />}
       <AbsoluteFill style={{ transform: camera, transformOrigin: `${fx}px ${fy}px` }}>
         {paper ? (
           <AbsoluteFill style={{ alignItems: "center", perspective: 2600, perspectiveOrigin: `50% ${fy}px` }}>

@@ -17,7 +17,7 @@
 //
 // Writes media/<slug>/direction.md, which the stages read (edit it freely before
 // npm run scenes), and direction.json. Which stage reads what:
-//   - the scene planner: Structure, Opening, Signature visual, Mix, Look and Avoid;
+//   - the scene planner: Structure, Opening, Signature visual, Ending, Mix, Look and Avoid;
 //   - the beats: Signature visual, Tags, Look and Avoid;
 //   - the music: Music and Avoid;
 //   - the render: the look in direction.json.
@@ -38,7 +38,7 @@ import { parseScript } from "./script.mjs";
 const MEDIA = fileURLToPath(new URL("../media/", import.meta.url));
 const TESTS_PATH = join(MEDIA, "channel", "tests.md");
 const READS = {
-  scenes: ["Structure", "Opening", "Signature visual", "Mix", "Look", "Avoid"],
+  scenes: ["Structure", "Opening", "Signature visual", "Ending", "Mix", "Look", "Avoid"],
   beats: ["Signature visual", "Tags", "Look", "Avoid"],
   music: ["Music", "Avoid"],
 };
@@ -47,6 +47,7 @@ const Direction = z.object({
   structure: z.string(),
   opening: z.string(),
   signature: z.object({ name: z.string(), what: z.string(), where: z.string().describe("Where it appears, comes back and pays off") }),
+  ending: z.string().describe("What the last shot shows, and why"),
   mix: z.object({ more: z.array(z.string()), less: z.array(z.string()), why: z.string() }),
   tags: z.string(),
   music: z.string(),
@@ -90,6 +91,10 @@ export function summary(slug, title) {
     ["compares", count((s) => s.compare)],
     ["photo sets", count((s) => s.photos)],
     ["tally maps", count((s) => /^tally map/i.test(s.visual ?? ""))],
+    ["bar maps", count((s) => /^bar map/i.test(s.visual ?? ""))],
+    ["relief maps", count((s) => /^relief map/i.test(s.visual ?? ""))],
+    ["then-and-now maps", count((s) => /^then-and-now map/i.test(s.visual ?? ""))],
+    ["paper trails", count((s) => s.document?.trail)],
     ["lines maps", count((s) => /^lines map/i.test(s.visual ?? ""))],
     ["pages wiping between dates", count((s) => s.website?.dates?.length)],
     ["key lines", count((s) => s.text && s.type !== "title" && s.type !== "number")],
@@ -128,6 +133,8 @@ function markdownOf(d, title) {
     d.opening,
     "## Signature visual",
     `**${d.signature.name}.** ${d.signature.what} ${d.signature.where}`,
+    "## Ending",
+    d.ending,
     "## Mix",
     `More: ${d.mix.more.join(", ") || "as usual"}. Less: ${d.mix.less.join(", ") || "as usual"}. ${d.mix.why}`,
     "## Tags",

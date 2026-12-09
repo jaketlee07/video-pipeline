@@ -13,7 +13,7 @@ The pitch the owner picked this topic from: the titles and thumbnails viewers wi
 
 Use web search to build a research brief. Jake should be able to fact-check it in about an hour, and a script will be written from it. Look for the surprising, concrete material that makes the video worth watching: real numbers, named places and companies, dated events, studies and what they found, and the mechanism that connects them. Find at least one specific real case the video can follow, such as a named town, store or company. Find the history too: how things got this way, in dated steps, and the people, companies and funds whose decisions drove it. Also find the non-obvious conclusion the evidence actually supports, which becomes the video's twist.
 
-The video puts its evidence on screen, so look for primary documents worth showing: court records, company filings and announcements, deeds, laws, studies and local news reports, and the exact words in them that matter.
+The video puts its evidence on screen, so look for primary documents worth showing: court records, company filings and announcements, deeds, laws, studies and local news reports, and the exact words in them that matter. For a public company, its own SEC filings (the 10-K's business and risk sections, an 8-K announcing a closing or a deal, a proxy statement on pay) are often the strongest: the company saying it in its own words. For the past, newspapers of the time and old government reports count too.
 
 Write the brief in markdown inside <brief> tags. Start with this line, before any heading:
 

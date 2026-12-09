@@ -83,6 +83,8 @@ The core stack is free apart from ElevenLabs for narration and an optional paid 
 | Extra stock (optional) | Storyblocks or similar | Optional, verify price | Only if free libraries run thin |
 | Aerials and maps | Google Earth Studio | Free | Real flyovers of actual towns; follow attribution rules |
 | Real places and brands | Press kits, Wikimedia Commons | Free | Logos, storefronts, executives |
+| Old photos, newspapers and maps | Library of Congress (photos with no known restrictions; Chronicling America newspapers to 1963; Sanborn fire insurance maps), Internet Archive film, USGS historical topographic maps | Free | The past, shown with its own pictures; credited in the description |
+| Filings and official figures | SEC EDGAR (full-text search of company filings), Census Bureau, FRED (St. Louis Fed, carrying BLS series) | Free (EDGAR asks for a contact, `SEC_CONTACT`; Census and FRED keys are free) | A quote shown in the real filing; chart figures straight from the agency |
 | Assembly and motion graphics | Remotion (React) | Free for individuals | Places clips on voice timing; animates charts, maps, numbers, captions; check license if you form a company with employees |
 | Narration | ElevenLabs | About $22 (verify) | Pick one voice and use it in every video; API returns word timestamps for Remotion; paid tier needed for commercial rights |
 | Music | YouTube Audio Library | Free | Epidemic Sound later |
@@ -164,6 +166,7 @@ Every video was planned from the same rules: the same mix of scene types, the sa
 - one signature visual that comes back and pays off;
 - which kinds of scene to lean on;
 - how its tags work, and its music arc;
+- how it ends: on the takeaway's strongest image, or back on the opening image, changed by the story, when the case earns it (a mall's empty lot that opened the video, now a warehouse). That's a choice for each story, not a rule;
 - what it won't repeat;
 - one or two tests;
 - any new visual device worth building.
@@ -189,11 +192,20 @@ Run `npm run review`. It makes stills, contact sheets and measurements of the fi
 
 It can't hear audio, so it lists the clips to listen to. It only writes inside `review/`.
 
+Gemini watches each render as a second reviewer (`npm run gemini-review`, run by the youtube-reviewer agent first). Gemini can see the video move and hear it, so it catches what stills miss: a cut on the wrong word, music over a clip's speech, a caption out of step. It makes two passes, the whole video and then the first minute at full resolution as a new viewer would see it, and writes `review/gemini.md` with each spot timed and tied to its scene. The agent checks every picture spot against a still before passing it on, since Gemini sometimes reports a number caught mid-count, or a date it thinks is in the future. It runs on Gemini's free tier, so Google may use what it's sent to improve its products; the render is uploaded at 960 pixels and deleted from Gemini afterwards.
+
 ### Maps that carry the story
 
 Two map scenes are planned from the brief rather than from a place name (`src/prompts/map-details.md`):
 - **Tally map:** a US map with a dot for every place in a set the narration counts (every local vote on the same question), coloured by how it went, lighting up as the total is said, with the odd one out singled out and named. It can come back later with the others pulsing, and close in on the odd one out to lead into its aerial.
 - **Lines map:** the boundaries that decide who collects a site's taxes or who gets a vote (school districts, city limits), from the Census Bureau's TIGERweb (public domain, `src/tiger.mjs`), over a tilted satellite view, with the site and a nearby school or town pinned and what each gets ("$0") coming in as it's said.
+
+Five more are drawn in 3D or from old maps:
+- **Bar map:** a bar rising from each place on a tilted map, its height the place's number, as an alternative to a bar chart that keeps the places on the map. Every bar measures the same thing.
+- **Relief map:** the aerial photo of the place, then the land rises into its real shape as the camera tilts, from USGS 3D Elevation Program heights (`src/relief.mjs`), with the place and nearby features pinned. Heights are raised a few times over, since true scale is nearly flat across a town, and the credit on screen says by how much. For a story where the land matters: a valley, a floodplain, a ridge, a river.
+- **Then and now:** the place on the USGS topographic map of the year the story looks back to (every edition since 1884, through Esri's service of the USGS collection; `src/oldmap.mjs`), wiping across to today's aerial photo of the same ground as the narration turns to today. Given two or three years, it steps through each year's map first (1955, then 1980, then today), each wipe on the words that bring it in. Where two map sheets meet, their print colours can differ: they're the real maps.
+- **Fire insurance map:** the block or corner the story is about on a Sanborn map from the Library of Congress (public domain, about 1870 to the 1960s; `src/sanborn.mjs`, `remotion/scenes/Sanborn.jsx`). The atlases aren't mapped to coordinates, so Claude finds the spot the way a person would: it reads the atlas's index sheet for the sheet that shows the named streets, then finds the corner on that sheet (two calls with images, about $0.10). The shot starts on the whole sheet and pushes in until the street names and the buildings around the spot fill the frame, then circles it. If the town has no atlas online, or the streets can't be read, the scene gets the regional map instead.
+- **Paper trail:** a document scene where the earlier documents the video has shown float behind in depth, and the new one lands in front, for a story that builds a case document by document. Each earlier record floats as it was shown: its captured page, a newspaper clipping, or the typed sheet. A document shown as its real page keeps its trail too, with the trail floating alone for a moment before the page lands.
 
 The brief lists every counted place and where the site sits, so these can be drawn. Aerial zooms over the sea fill the gaps in the imagery with the photo's own water colour, and city limits that run out over water are drawn only along the land.
 
@@ -210,6 +222,16 @@ The photos come from Wikimedia Commons and from the video's own library (`npm ru
 - clippings of news articles, with the photo inside the outlet's page and the outlet credited on screen. A paywall pop-up is never got around: that clipping is dropped.
 - stills from official meeting recordings.
 
+The footage search also looks in the Library of Congress (`src/loc.mjs`): old photos from its collections (the Farm Security Administration, the historic buildings surveys, John Margolies' roadside America and more), only those it marks "No known restrictions", credited to their collection; and, for a scene about a dated event before 1964, a page from Chronicling America cropped around the words of the story, which lands as a print like any clipping. Newspaper searches are slow (a minute or two each), so Claude plans them only for scenes where a paper of the time would have printed the event.
+
+Old photos and film from the archives (Library of Congress, Internet Archive) carry their year in the corner when it's 15 or more years back, so the past is never mistaken for today; the footage prompt asks for them only under lines about that time.
+
+Gemini watches every new video pick after the still check (`src/gemini-watch.mjs`): Claude chose it from stills, which can't show a clip that drifts somewhere else, a caption that fades in, a presenter turning to the camera, a road sign from another country or the warped shapes of AI footage. Each clip goes as a small silent copy of its first 15 seconds, six to a request, on the free tier (stock and archive footage is public). A clip it drops goes first among the scene's alternates, to swap back by hand if the call was wrong, as with the still check. In the first test it dropped three of six mall clips: a shoe shop on a European street (cobbles, a parked car outside) standing in for a mall, produce crates with Portuguese labels, and escalators running when the scene wanted them still.
+
+Quotes from a public company's own reports are shown in the real filing (`src/edgar.mjs`): a document scene that cites a 10-K, 10-Q, 8-K, proxy or prospectus, and isn't already on sec.gov, is searched for in EDGAR's full-text search by the quote's longest run of words, and the filing it's in becomes the document's page, captured and highlighted like any other. Among the filings that carry the words, the form the document names comes first (a 10-K's sentence is often in that day's 8-K press release too). EDGAR asks automated tools to say who they are, so it needs `SEC_CONTACT` (an email) in `.env`; it's sent only to sec.gov. sec.gov turns away headless browsers even when they say who they are, so the filing and its pictures are fetched as plain requests carrying that contact, as SEC's access policy asks, and drawn by the browser; the filing's type is enlarged by 40% before the screenshot, since 10-point type across a whole page can't be read on screen.
+
+A chart of a series an agency publishes (a town's population, a county's jobs or unemployment, prices, retail sales) gets its figures straight from the source (`src/officialdata.mjs`): the Census Bureau for a place's population from 2000 on (`CENSUS_API_KEY`), FRED for the rest (`FRED_API_KEY`), skipping FRED series a company owns. FRED's own search ranks badly ("department stores" brings up the price of ground beef first), so a series is taken only when its title has every word the planner gave, or when the id the planner remembers has a title that says the same. The official series is used only when it's the same measure as the brief's, so most years are within a tenth of it, trying both the year's average and the year's total for a monthly series (department store sales in a year, not a month), and in whatever thousands or millions the brief uses. Then any year that differs by more than the brief's own rounding (8.7% against the official 8.4%) takes the official figure and the run says so, since the narration may need the same fix. A series that matches nowhere leaves the chart as the brief has it, with a note to check which is right.
+
 A caption only shows when the photo's own title supports it, so a stand-in is never labelled as the real place.
 
 Real voices come from official meeting recordings (`npm run clips`):
@@ -221,6 +243,7 @@ Real voices come from official meeting recordings (`npm run clips`):
   - The clip shows where and when it was recorded, who's speaking (residents by role only) and captions.
   - `render/timing.json` holds the timing as rendered, for review, packaging and Shorts.
 - **Clean edges:** a clip ends in the quiet between words, found in its sound; a dropout inside it can be skipped, and a roll call can carry hand-checked captions.
+- **Checked by ear:** after cutting, Gemini watches and listens to each clip (`clips/check.json`): a start or end inside a word or a breath, the time from the last word to the narration (about 0.8 s, counting the render's own pause), caption words that differ from what's said, burned-in banners to crop, and sound trouble. It changes nothing; listen at the times it gives. On the data center video's clips it heard one ending on half a word ("al-") and found a disclaimer banner burned in, and it disagreed with some hand-checked roll call captions, which is why a person decides.
 - **Cutting a sentence after voicing:** list it in `edits.json` (`cuts`). The render splices it out of the voiced narration and moves everything after it, so a claim that turns out wrong or unconfirmed can go without paying to voice the paragraph again. The script on Notion keeps the text, with a note saying it was cut. Cut the sentences that only set the claim up too.
 - **Hand fixes in `scenes.json`:**
   - An aerial whose site isn't on OpenStreetMap yet (a campus still being built) takes `site: { label, lat, lon }`. The zoom then ends on those coordinates and circles them. Run `npm run footage -- <video> --redo=<id>`.

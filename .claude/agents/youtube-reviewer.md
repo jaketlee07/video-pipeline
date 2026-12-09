@@ -111,6 +111,8 @@ These are measured notes from earlier research, plus your own knowledge. Web sea
    - `scenes.md`: every scene with its time, kind, picture source, beats and narration;
    - `frames/`: a still every second to 1:30, then every 15 s, named by time;
    - `sheets/`: the first minute every 3 s, the whole video every 20 s, and key screens at 390 px phone width.
+
+   Then run `npm run gemini-review -- "<title words>"` (free; a few minutes; it skips itself when it has already watched this render). Gemini, a second reviewer, watches the render moving and with its sound, which you can't, and writes `review/gemini.md`: the opening at high resolution, then the whole video, each spot with its time, scene and fix. If it fails (no key, the free quota used up), say so in the review and go on without it.
 2. **Look.** Open the sheets and frames with Read, especially every frame of the first 60 s. To check a moment more closely, grab a still into the review folder:
    `ffmpeg -ss <seconds> -i media/<slug>/render/<slug>.mp4 -frames:v 1 media/<slug>/review/frames/x-<time>.jpg`
 3. **Read.**
@@ -136,14 +138,15 @@ These are measured notes from earlier research, plus your own knowledge. Web sea
       - phone legibility;
       - glitches;
       - whether tags, labels and motion land.
-   5. **Audio,** inferred: you can't hear. Say so. Judge from loudness, the sound-effect counts and the narration check, and list the clips the owner should listen to.
-   6. **Compared with competitors:** behind, at par or ahead, concretely, against the channels above.
-   7. **Channel-level factors:**
+   5. **Audio,** inferred: you can't hear. Say so. Judge from loudness, the sound-effect counts, the narration check and Gemini's sound spots (mix, sound effect), and list the moments the owner should listen to.
+   6. **Gemini's second opinion:** where it agrees with you, where it doesn't, and what it saw that you missed. Check each of its picture spots against a still before you adopt it, and say which you couldn't confirm. Its sound spots go to the owner's ears, never straight into a fix.
+   7. **Compared with competitors:** behind, at par or ahead, concretely, against the channels above.
+   8. **Channel-level factors:**
       - topic and its browse or search appeal;
       - title options within the rules, plus what the thumbnail needs;
       - niche consistency;
       - upload rhythm.
-   8. **Prioritised fixes,** each with its likely impact, split into two lists:
+   9. **Prioritised fixes,** each with its likely impact, split into two lists:
       - (a) before upload, in this video;
       - (b) pipeline changes for the next videos.
 
