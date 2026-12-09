@@ -16,7 +16,16 @@
 //   npm run clips -- walmart                cuts the clips listed in
 //                                           clips/sources.json (copy the ones you
 //                                           want from suggested.json) and writes
-//                                           clips/clips.json for the render
+//                                           clips/clips.json for the render; then
+//                                           Gemini watches and listens to each cut
+//   npm run clips -- walmart --check        only that check, of the clips as cut
+//
+// Gemini's check (clips/check.json) hears what Claude can't: a cut that starts or
+// ends inside a word or a breath, how long the quiet after the last word is (about
+// 0.8 s in all, with the render's own pause, reads best), caption words that don't match what's said, burned-in
+// captions or logos to crop, and sound trouble. It changes nothing: listen at the
+// times it gives, then set `to`, `skip`, `crop` or `captions` in sources.json.
+// Official meeting recordings are public, so they're fine for the free tier.
 //
 // A clip in sources.json:
 //   { id, recording: "recordings/x.mp4", from: 3725.4, to: 3741.0,
@@ -34,6 +43,9 @@ import { basename, extname, join } from "node:path";
 import { betaZodOutputFormat } from "@anthropic-ai/sdk/helpers/beta/zod";
 import { z } from "zod";
 import { ask, prompt, totalSpent } from "./claude.mjs";
+import { loadEnv } from "./env.mjs";
+import { BREATH } from "./inserts.mjs";
+import { listen } from "./gemini.mjs";
 import { transcribe, whisperInstalled } from "./listen.mjs";
 import { findVideo } from "./notion.mjs";
 import { videoDir } from "./paths.mjs";
@@ -216,13 +228,88 @@ Done: ${clips.length} clips cut, ${Math.round(clips.reduce((sum, c) => sum + c.d
   Next: npm run render (the narration pauses for each clip)`);
 }
 
+const CHECK = {
+  type: "object",
+  properties: {
+    clips: {
+      type: "array",
+      items: {
+        type: "object",
+        properties: {
+          clip: { type: "integer", description: "The clip's number" },
+          start: { type: "string", enum: ["clean", "cut"], description: "cut: it begins inside a word or a breath, or on the end of someone else's words" },
+          end: { type: "string", enum: ["clean", "cut"], description: "cut: it stops inside a word or a breath, or catches the start of the next words" },
+          quietAfter: { type: "number", description: "Seconds of quiet after the last word, to the clip's end" },
+          wrongWords: {
+            type: "array",
+            items: {
+              type: "object",
+              properties: { at: { type: "number", description: "Seconds into the clip" }, caption: { type: "string" }, said: { type: "string" } },
+              required: ["at", "caption", "said"],
+            },
+            description: "Caption words that differ from what's said; empty when they match",
+          },
+          burnedIn: { type: "string", description: "Captions, a logo or a ticker burned into the picture, and where; empty when none" },
+          sound: { type: "string", description: "Sound trouble a viewer would notice (a dropout, crosstalk, a cough, the mic cutting out), with the second; empty when clear" },
+          speaker: { type: "string", description: "Who's seen while they talk, in a few words (the speaker, the board, a slide, an empty podium)" },
+        },
+        required: ["clip", "start", "end", "quietAfter", "wrongWords", "burnedIn", "sound", "speaker"],
+      },
+    },
+  },
+  required: ["clips"],
+};
+
+// A clip's video and sound together, small: 640 px wide, mono.
+function clipForGemini(dir, c, out) {
+  execFileSync("ffmpeg", ["-v", "error", "-y", "-i", join(dir, c.file), "-i", join(dir, c.audio), "-map", "0:v", "-map", "1:a", "-vf", "scale=640:-2,fps=10", "-c:v", "libx264", "-preset", "veryfast", "-crf", "32", "-c:a", "aac", "-ac", "1", "-b:a", "64k", "-shortest", out]);
+  return readFileSync(out);
+}
+
+// Gemini watches and listens to each cut clip and writes clips/check.json.
+async function check(dir) {
+  if (!loadEnv().GEMINI_API_KEY) return console.log("  (No GEMINI_API_KEY in .env, so the clips weren't checked by ear.)");
+  const clips = JSON.parse(readFileSync(join(dir, "clips", "clips.json"), "utf8"));
+  console.log(`Gemini is watching and listening to ${clips.length} ${clips.length === 1 ? "clip" : "clips"}...`);
+  const parts = [
+    "You're checking short clips cut from official recordings of public meetings, for a documentary YouTube video. Each plays in place of the narration for a few seconds, so its edges and captions must be clean. For each clip: does it start and end cleanly, between words and breaths? How many seconds of quiet follow the last word? Do our caption words (given with their times) match what's said, word for word? Is anything burned into the picture? Any sound trouble? Who's on screen? Listen closely; report only what you hear and see.",
+  ];
+  const tmp = join(dir, "clips", ".check");
+  mkdirSync(tmp, { recursive: true });
+  clips.forEach((c, i) => {
+    parts.push(`Clip ${i + 1} (${c.id}, ${c.duration} s): ${c.speaker ?? c.role ?? "a speaker"}${c.where ? `, ${c.where}` : ""}. Our captions: ${c.words.map((w) => `[${w.start.toFixed(1)}] ${w.text}`).join(" ")}`);
+    parts.push({ type: "video", data: clipForGemini(dir, c, join(tmp, `${c.id}.mp4`)).toString("base64"), mime_type: "video/mp4" });
+  });
+  parts.push("Now report on each clip, by its number.");
+  const reply = await listen(parts, { schema: CHECK });
+  spawnSync("rm", ["-rf", tmp]);
+  const report = reply.clips.map((r) => ({ id: clips[r.clip - 1]?.id, ...r })).filter((r) => r.id);
+  writeFileSync(join(dir, "clips", "check.json"), `${JSON.stringify({ model: reply.model, checked: new Date().toISOString(), clips: report }, null, 2)}
+`);
+  for (const r of report) {
+    const issues = [
+      r.start === "cut" && "starts mid-word or mid-breath",
+      r.end === "cut" && "ends mid-word or mid-breath",
+      // The render adds BREATH after each clip; about 0.8 s in all reads best.
+      (r.quietAfter + BREATH < 0.55 || r.quietAfter + BREATH > 1.5) && `${(r.quietAfter + BREATH).toFixed(1)} s from the last word to the narration (about 0.8 reads best)`,
+      ...r.wrongWords.map((w) => `at ${w.at.toFixed(1)} s the caption says "${w.caption}", Gemini hears "${w.said}"`),
+      r.burnedIn && `burned in: ${r.burnedIn}`,
+      r.sound && `sound: ${r.sound}`,
+    ].filter(Boolean);
+    console.log(`  ${r.id}: ${issues.length ? issues.join("; ") : "clean"} (on screen: ${r.speaker})`);
+  }
+  console.log(`  Saved: clips/check.json (${reply.model}). Listen at those times before changing sources.json; Gemini can mishear too.`);
+}
+
 async function main() {
   const video = await findVideo(query, "Approved");
   const dir = videoDir(video.slug);
   const narration = existsSync(join(dir, "narration.txt")) ? readFileSync(join(dir, "narration.txt"), "utf8") : "";
   if (args.includes("--transcribe")) return transcribeAll(dir, narration);
   if (args.includes("--suggest")) return suggest(dir, video, narration);
-  return cut(dir, video);
+  if (args.includes("--check")) return check(dir);
+  await cut(dir, video);
+  await check(dir).catch((err) => console.log(`  Gemini couldn't check the clips: ${err.message.split("\n")[0]}`));
 }
 
 main().catch((err) => {

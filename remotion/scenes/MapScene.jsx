@@ -6,6 +6,7 @@ import { BOTTOM_SPACE, colors, fonts, lookStyle } from "../theme.js";
 import { Aerial } from "./Aerial.jsx";
 import { BarMap } from "./BarMap.jsx";
 import { Relief } from "./Relief.jsx";
+import { Sanborn } from "./Sanborn.jsx";
 import { ThenNow } from "./ThenNow.jsx";
 import { Mark, loopPath, seedOf } from "./Scribble.jsx";
 
@@ -190,6 +191,7 @@ export function MapScene({ map }) {
   if (map.style === "bars") return <BarMap map={map} />;
   if (map.style === "relief") return <Relief map={map} />;
   if (map.style === "then") return <ThenNow map={map} />;
+  if (map.style === "sanborn") return <Sanborn map={map} />;
   if (map.sat) return <SatelliteMap map={map} />;
   const frame = useCurrentFrame();
   const { fps } = useVideoConfig();

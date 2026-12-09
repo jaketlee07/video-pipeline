@@ -8,8 +8,8 @@
 // service of it, which needs no key and asks for a credit. The photo is USGS The
 // National Map's orthoimagery, as in the aerials and the relief map.
 //
-// Writes media/<slug>/oldmap/scene-<id>/: then.jpg, now.jpg and oldmap.json,
-// fetched once per view and year.
+// Writes media/<slug>/oldmap/scene-<id>/: then-1.jpg (and then-2, then-3 for more
+// years), now.jpg and oldmap.json, fetched once per view and edition.
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { mercator } from "./aerial.mjs";
@@ -76,8 +76,10 @@ const boxAround = (cx, cy, span) => [cx - span / 2, cy - (span * H) / W / 2, cx 
 
 /**
  * The then-and-now map for a map scene with `style: "then"`: its `points` are
- * looked up, and the old map nearest `year` and today's photo of the same ground
- * fetched. Returns the map for ThenNow.jsx, or null.
+ * looked up, and for each of its `years` (oldest first; none means the oldest
+ * detailed map) the old map edition nearest it, then today's photo of the same
+ * ground. Two years that find the same edition show it once. Returns the map for
+ * ThenNow.jsx, or null.
  */
 export async function thenMap(spec, dir) {
   const found = [];
@@ -93,51 +95,66 @@ export async function thenMap(spec, dir) {
   const lat = (2 * Math.atan(Math.exp(cy / 6378137)) - Math.PI / 2) * (180 / Math.PI);
   const stretch = 1 / Math.cos((lat * Math.PI) / 180);
   const reach = Math.max(...found.map((p) => Math.max(Math.abs(p.m[0] - cx), (Math.abs(p.m[1] - cy) * W) / H)));
-  // Which edition, from the sheets over the middle of the view.
+  // Which editions, from the sheets over the middle of the view.
   const middle = await sheets(boxAround(cx, cy, 2000 * stretch));
-  const pick = choose(middle, spec.year ?? null);
-  if (!pick) {
+  const wanted = [...new Set((spec.years?.length ? spec.years : [spec.year ?? null]).slice(0, 3))].sort((a, b) => (a ?? 0) - (b ?? 0));
+  const picks = [];
+  for (const year of wanted) {
+    // After the first, the same scale when it has an edition near enough, so the maps line up in style.
+    const same = picks.length ? choose(middle.filter((m) => m.scale === picks[0].scale), year) : null;
+    const pick = same && year != null && Math.abs(same.year - year) <= 6 ? same : choose(middle, year);
+    if (pick && !picks.some((p) => p.year === pick.year && p.scale === pick.scale)) picks.push(pick);
+  }
+  if (!picks.length) {
     console.log(`  Then-and-now map for scene ${spec.scene}: no old USGS map covers ${found[0].label}.`);
     return null;
   }
-  const span = Math.max(MIN_SPAN[pick.scale] * stretch, reach * 3);
+  picks.sort((a, b) => a.year - b.year);
+  const span = Math.max(...picks.map((p) => MIN_SPAN[p.scale] * stretch), reach * 3);
   const box = boxAround(cx, cy, span);
-  // Every sheet in the view shows its edition nearest the chosen year.
-  const shown = new Map();
-  for (const s of (await sheets(box)).filter((s) => s.scale === pick.scale)) {
-    const best = shown.get(s.name);
-    if (!best || Math.abs(s.year - pick.year) < Math.abs(best - pick.year)) shown.set(s.name, s.year);
-  }
-  const years = [...shown.values()];
-  const [first, last] = [Math.min(...years, pick.year), Math.max(...years, pick.year)];
-  const yearLabel = first === last ? String(first) : `${first}–${String(last).slice(-2)}`;
-
+  const inView = await sheets(box);
   const rel = `oldmap/scene-${spec.scene}`;
   const out = join(dir, rel);
-  const key = `${box.join(",")}|${pick.scale}|${pick.year}`;
   const saved = existsSync(join(out, "oldmap.json")) ? JSON.parse(readFileSync(join(out, "oldmap.json"), "utf8")) : null;
-  if (saved?.key !== key) {
-    mkdirSync(out, { recursive: true });
-    console.log(`  Then-and-now map for scene ${spec.scene}: the ${yearLabel} USGS map (1:${pick.scale.toLocaleString("en-US")}) and today's imagery...`);
-    const common = { bbox: box.join(","), bboxSR: "3857", imageSR: "3857", size: `${W},${H}`, format: "jpg" };
-    const mosaicRule = JSON.stringify({ mosaicMethod: "esriMosaicAttribute", sortField: "DateCurrent", sortValue: String(pick.year), ascending: true, where: `Map_Scale = ${pick.scale}` });
-    await saveImage(`${TOPO}/exportImage`, { ...common, mosaicRule }, join(out, "then.jpg"), "historical map");
-    await saveImage(IMAGERY, common, join(out, "now.jpg"), "USGS imagery");
-    writeFileSync(join(out, "oldmap.json"), JSON.stringify({ key, scale: pick.scale, year: yearLabel }, null, 2) + "\n");
+  const common = { bbox: box.join(","), bboxSR: "3857", imageSR: "3857", size: `${W},${H}`, format: "jpg" };
+  mkdirSync(out, { recursive: true });
+  const steps = [];
+  for (const [i, pick] of picks.entries()) {
+    // Every sheet in the view shows its edition nearest this one's year, so the
+    // label gives the range of years actually on screen.
+    const shown = new Map();
+    for (const s of inView.filter((s) => s.scale === pick.scale)) {
+      const best = shown.get(s.name);
+      if (best == null || Math.abs(s.year - pick.year) < Math.abs(best - pick.year)) shown.set(s.name, s.year);
+    }
+    const years = [...shown.values(), pick.year];
+    const [first, last] = [Math.min(...years), Math.max(...years)];
+    const label = first === last ? String(first) : `${first}–${String(last).slice(-2)}`;
+    const file = `then-${i + 1}.jpg`;
+    const key = `${box.join(",")}|${pick.scale}|${pick.year}`;
+    if (saved?.steps?.[i]?.key !== key || !existsSync(join(out, file))) {
+      console.log(`  Then-and-now map for scene ${spec.scene}: the ${label} USGS map (1:${pick.scale.toLocaleString("en-US")})...`);
+      const mosaicRule = JSON.stringify({ mosaicMethod: "esriMosaicAttribute", sortField: "DateCurrent", sortValue: String(pick.year), ascending: true, where: `Map_Scale = ${pick.scale}` });
+      await saveImage(`${TOPO}/exportImage`, { ...common, mosaicRule }, join(out, file), "historical map");
+    }
+    steps.push({ key, year: label, src: `${rel}/${file}`, credit: `Map: USGS Historical Topographic Map Collection (${label}), via Esri` });
   }
+  if (saved?.nowKey !== box.join(",") || !existsSync(join(out, "now.jpg"))) {
+    console.log(`  Then-and-now map for scene ${spec.scene}: today's imagery...`);
+    await saveImage(IMAGERY, common, join(out, "now.jpg"), "USGS imagery");
+  }
+  writeFileSync(join(out, "oldmap.json"), JSON.stringify({ steps: steps.map(({ key, year }) => ({ key, year })), nowKey: box.join(",") }, null, 2) + "\n");
   return {
     style: "then",
     title: spec.title ?? null,
-    year: yearLabel,
-    then: `${rel}/then.jpg`,
+    steps: steps.map(({ year, src, credit }) => ({ year, src, credit })),
     now: `${rel}/now.jpg`,
+    nowCredit: "Imagery: USDA, USGS The National Map",
     points: found.map((p) => ({
       label: p.label,
       tone: p.tone,
       fx: Math.round(((p.m[0] - box[0]) / (box[2] - box[0])) * 1e4) / 1e4,
       fy: Math.round(((box[3] - p.m[1]) / (box[3] - box[1])) * 1e4) / 1e4,
     })),
-    thenCredit: `Map: USGS Historical Topographic Map Collection (${yearLabel}), via Esri`,
-    nowCredit: "Imagery: USDA, USGS The National Map",
   };
 }

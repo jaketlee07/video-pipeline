@@ -8,7 +8,7 @@ import { execFileSync } from "node:child_process";
 import { join } from "node:path";
 
 // Silence before and after each clip, in seconds.
-const BREATH = 0.35;
+export const BREATH = 0.35;
 const plainWord = (text) => text.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "");
 
 function findWords(words, phrase, from = 0) {

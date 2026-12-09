@@ -12,6 +12,7 @@ import { MODEL, ask, prompt, totalSpent } from "./claude.mjs";
 import { cleanEdits } from "./cleanup.mjs";
 import { directionFor, makeDirection } from "./direction.mjs";
 import { APPROVED, findVideo, getMarkdown, pageSection, unescapeMarkdown } from "./notion.mjs";
+import { officialChart } from "./officialdata.mjs";
 import { videoDir } from "./paths.mjs";
 import { planPhotos } from "./photos.mjs";
 import { WORDS_PER_SECOND, bracketNotes, fitToSentences, parseScript, splitSentences } from "./script.mjs";
@@ -51,6 +52,15 @@ const Scene = z.object({
         }),
       ),
       source: z.string(),
+      data: z
+        .object({
+          source: z.enum(["census", "fred"]).describe("census: a town's, county's or state's population (2000 on); fred: a series the Federal Reserve's FRED database holds, like retail sales, jobs, unemployment, prices, or a county's population back to 1970"),
+          place: z.string().nullable().describe("census: 'Fairfield, Alabama', 'Jefferson County, Alabama' or 'Alabama'; fred: null"),
+          search: z.string().nullable().describe("fred: words from the series' title, like 'unemployment rate Jefferson County Alabama' or 'retail sales department stores'; census: null"),
+          years: z.array(z.number().int()).nullable().describe("The years to plot, or null for the points' own years"),
+        })
+        .nullable()
+        .describe("When the chart's figures are a series an agency publishes, where to fetch them, so the chart shows the official numbers; null for anything else (a company's own figures, a budget, a survey)"),
     })
     .nullable()
     .describe("For chart scenes only, otherwise null"),
@@ -137,11 +147,20 @@ const Scene = z.object({
     .describe("For compare scenes only, otherwise null"),
   map: z
     .object({
-      style: z.enum(["tally", "lines", "bars", "relief", "then"]).describe("tally: a US map with a dot for every place in a set; lines: the boundaries around a site; bars: a bar rising from each place, its height the place's number; relief: the land around a place raised in 3D from its real heights; then: the place on an old USGS map, wiping to today's aerial photo"),
-      title: z.string().nullable().describe("tally: what's counted, two to four words, like 'local ballot measures'; bars: what the bars measure, two to five words, like 'sales tax a year'; relief: the land's name as the narration says it, like 'the Cuyahoga Valley', or null; then: the place's name, or null; lines: null"),
-      state: z.string().nullable().describe("lines, relief and then: the state the points are in, like 'North Dakota'; tally and bars: null"),
-      year: z.number().int().nullable().describe("then: the year the narration looks back to, like 1958; the nearest edition of the old map is shown. Null for the oldest detailed one. Others: null"),
-      wipeCue: z.string().nullable().describe("then: two to four words copied exactly from the narration where it turns to today; the old map wipes to today's photo there. Others: null"),
+      style: z
+        .enum(["tally", "lines", "bars", "relief", "then", "sanborn"])
+        .describe("tally: a US map with a dot for every place in a set; lines: the boundaries around a site; bars: a bar rising from each place, its height the place's number; relief: the land around a place raised in 3D from its real heights; then: the place on an old USGS map, wiping to today's aerial photo; sanborn: a block as an old fire insurance map drew it, building by building"),
+      title: z.string().nullable().describe("tally: what's counted, two to four words, like 'local ballot measures'; bars: what the bars measure, two to five words, like 'sales tax a year'; relief: the land's name as the narration says it, like 'the Cuyahoga Valley', or null; then: the place's name, or null; sanborn: the city, like 'Akron'; lines: null"),
+      state: z.string().nullable().describe("lines, relief, then and sanborn: the state, like 'North Dakota'; tally and bars: null"),
+      spot: z.string().nullable().describe("sanborn: the corner, block or building to find, by its streets as a map of the time would name them, like 'Main and Market streets' or 'the Union Depot on Market Street'. Others: null"),
+      years: z
+        .array(z.number().int())
+        .nullable()
+        .describe("then: one to three years the narration looks back to, oldest first, like [1958] or [1940, 1975]; each shows the old map's nearest edition, wiping to the next and then to today. Empty for the oldest detailed one. sanborn: the one year the narration looks back to. Others: null"),
+      cues: z
+        .array(z.string())
+        .nullable()
+        .describe("then: for each change, two to four words copied exactly from the narration where it comes in: one per year after the first, then one where the narration turns to today. Others: null"),
       places: z
         .array(
           z.object({
@@ -367,6 +386,13 @@ async function main() {
     const details = Details.parse(JSON.parse(reply));
     for (const [list, key] of [[details.flows, "flow"], [details.charts, "chart"], [details.documents, "document"]]) {
       for (const { scene, ...rest } of list) if (scenes[scene - 1]?.type === key) scenes[scene - 1][key] = rest;
+    }
+    // Charts of a series an agency publishes take its official figures (src/officialdata.mjs).
+    for (const { s, n } of detailed.filter(({ s }) => s.type === "chart" && s.chart?.data)) {
+      const { chart, notes } = await officialChart(s.chart).catch((err) => ({ chart: s.chart, notes: [`couldn't fetch the official data (${err.message})`] }));
+      if (chart !== s.chart) console.log(`  Scene ${n}'s chart: official figures from ${chart.source}${chart.data?.title ? ` (${chart.data.title})` : ""}.`);
+      for (const note of notes) console.log(`  Scene ${n}'s chart: ${note}. Check the narration says the same.`);
+      s.chart = chart;
     }
     const missing = detailed.filter(({ s }) => !s[s.type]).map(({ n }) => n);
     if (missing.length) console.log(`  No details for scenes ${missing.join(", ")}, so they'll be shown another way.`);

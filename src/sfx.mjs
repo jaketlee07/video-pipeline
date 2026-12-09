@@ -17,6 +17,7 @@ import { spawnSync } from "node:child_process";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { steppedLine } from "../remotion/chartTimes.js";
+import { wipeTimes } from "../remotion/wipeTimes.js";
 import { soundEffect } from "./elevenlabs.mjs";
 import { keepEarlier } from "./paths.mjs";
 
@@ -201,7 +202,12 @@ export function sfxEvents(scenes, fps, clips = [], { silent = new Set(), tab = n
     // A relief map's land rising; a then-and-now map's wipe to today (timed as in ThenNow.jsx).
     if (s.kind === "map" && s.map.style === "relief") add("whoosh", at(0.6 * fps), VOLUME.whoosh * 0.6);
     if (s.kind === "map" && s.map.style === "then") {
-      add("whoosh", at(s.map.wipeAt ?? Math.round(Math.min(Math.max(2.5 * fps, s.frames * 0.42), s.frames - 2.5 * fps))));
+      for (const t of wipeTimes(s.map.steps.length, s.map.wipeAt, s.frames, fps)) add("whoosh", at(t));
+    }
+    // A fire insurance map: the push in from the whole sheet, then the pen round the spot (Sanborn.jsx).
+    if (s.kind === "map" && s.map.style === "sanborn") {
+      add("whoosh", at(0.6 * fps), VOLUME.whoosh * 0.6);
+      add("pen", at(Math.round(s.frames * 0.6)));
     }
     // Photos edited together (Photos.jsx): a print landing or a panel wiping in
     // gets a paper swish, a cut to the next full-screen photo a whoosh.

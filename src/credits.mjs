@@ -123,6 +123,10 @@ export async function creditsFor({ dir, plan, footage, sceneIds = null, extraPic
   const styles = new Set(plan.scenes.filter((s) => shown(s.id) && s.type === "map").map((s) => s.map?.style));
   if (styles.has("relief")) credits.push("Terrain: USGS 3D Elevation Program; imagery: USDA, USGS The National Map (public domain)");
   if (styles.has("then")) credits.push("Historical maps: USGS Historical Topographic Map Collection (public domain), via Esri; today's imagery: USDA, USGS The National Map");
+  if (styles.has("sanborn")) credits.push("Fire insurance maps: Library of Congress, Geography and Map Division, Sanborn Maps Collection");
+  // Charts filled from official data (src/officialdata.mjs).
+  const data = [...new Set(plan.scenes.filter((s) => shown(s.id) && s.type === "chart" && s.chart?.data && s.chart.source).map((s) => s.chart.source.replace(/\s*\(.*\)$/, "")))];
+  if (data.length) credits.push(`Chart data: ${data.join("; ")}`);
   // Outlines of towns and buildings, and the places on maps, come from OpenStreetMap,
   // whose license (ODbL) asks for this credit.
   if (scenes.some((e) => ["aerial", "change"].includes(e.pick?.kind)) || plan.scenes.some((s) => shown(s.id) && s.type === "map")) {

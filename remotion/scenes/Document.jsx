@@ -1,4 +1,4 @@
-import { AbsoluteFill, interpolate, spring, useCurrentFrame, useVideoConfig } from "remotion";
+import { AbsoluteFill, Img, interpolate, spring, staticFile, useCurrentFrame, useVideoConfig } from "remotion";
 import { BOTTOM_SPACE, colors, fonts, lookStyle } from "../theme.js";
 import { Mark, seedOf, strokePath } from "./Scribble.jsx";
 
@@ -226,40 +226,74 @@ function PaperTrail({ doc }) {
   const land = spring({ frame: frame - 0.35 * fps, fps, config: { damping: 20, stiffness: 60, mass: 1.1 } });
   const sweep = interpolate(frame, [1.7 * fps, 2.4 * fps], [0, 1], clamp);
   const dolly = interpolate(frame, [0, durationInFrames], [0, 220], clamp);
-  const drift = (i) => Math.sin(frame / fps / 2.2 + i * 1.7) * 14;
-  const trail = doc.trail.slice(0, SLOTS.length);
 
   return (
     <Desk>
-      <AbsoluteFill style={{ perspective: 1800, overflow: "hidden" }}>
-        <div style={{ position: "absolute", inset: 0, transformStyle: "preserve-3d", transform: `translateZ(${dolly}px)` }}>
-          {trail.map((page, i) => {
-            const slot = SLOTS[i];
-            // Each steps back a little as the new one lands.
-            const z = slot.z - 220 * land;
-            return (
-              <Floating
-                key={i}
-                transform={`translate3d(${slot.x}px, ${slot.y + drift(i)}px, ${z}px) rotateY(${slot.turn}deg) rotateZ(${(i % 2 ? 1 : -1) * 2.5}deg)`}
-                filter={`blur(${Math.min(7, 1 + (-z / 700) * 1.3 + 1.5 * land)}px) brightness(${0.8 - 0.3 * land})`}
-                opacity={interpolate(frame, [i * 3, i * 3 + 10], [0, 1], clamp)}
-              >
-                <Sheet doc={page} sweep={1} seed={seedOf(page.heading)} tilt={0} />
-                <Year year={yearOf(page.date)} size={110} />
-              </Floating>
-            );
-          })}
-          {/* This record: from the back of the trail, swinging round into the front,
-              a little smaller than a single document so the trail shows around it. */}
-          <Floating
-            transform={`translate3d(${interpolate(land, [0, 1], [300, 0])}px, ${interpolate(land, [0, 1], [-200, 20])}px, ${interpolate(land, [0, 1], [-2800, -dolly])}px) rotateY(${interpolate(land, [0, 1], [-50, 0])}deg) rotateZ(${tilt}deg) scale(0.9)`}
-            opacity={interpolate(frame, [0.2 * fps, 0.6 * fps], [0, 1], clamp)}
-          >
-            <Sheet doc={doc} sweep={sweep} seed={seed} tilt={tilt} />
-            <Year year={yearOf(doc.date)} size={84} opacity={land} />
-          </Floating>
-        </div>
-      </AbsoluteFill>
+      <Trail trail={doc.trail} land={land} dolly={dolly}>
+        {/* This record: from the back of the trail, swinging round into the front,
+            a little smaller than a single document so the trail shows around it. */}
+        <Floating
+          transform={`translate3d(${interpolate(land, [0, 1], [300, 0])}px, ${interpolate(land, [0, 1], [-200, 20])}px, ${interpolate(land, [0, 1], [-2800, -dolly])}px) rotateY(${interpolate(land, [0, 1], [-50, 0])}deg) rotateZ(${tilt}deg) scale(0.9)`}
+          opacity={interpolate(frame, [0.2 * fps, 0.6 * fps], [0, 1], clamp)}
+        >
+          <Sheet doc={doc} sweep={sweep} seed={seed} tilt={tilt} />
+          <Year year={yearOf(doc.date)} size={84} opacity={land} />
+        </Floating>
+      </Trail>
     </Desk>
+  );
+}
+
+// A record shown before as a picture: the top of its captured page, or a
+// newspaper clipping whole, on white with the light falling across it.
+function Clipping({ page }) {
+  const { src, width, height } = page.image;
+  const shown = 1260;
+  const full = (height / width) * shown;
+  // A long web page shows its top (or the part around its marked words), a clipping all of itself.
+  const view = Math.min(full, shown * 0.68);
+  const focusY = page.image.focus ? (page.image.focus.y / height) * full : 0;
+  const offset = Math.max(0, Math.min(full - view, focusY - view * 0.35));
+  return (
+    <div style={{ position: "relative", width: shown, height: view, overflow: "hidden", borderRadius: 6, background: "#FFFFFF", boxShadow: "0 30px 80px rgba(0, 0, 0, 0.55)" }}>
+      <Img src={staticFile(src)} style={{ position: "absolute", left: 0, top: -offset, width: shown, height: full }} />
+      <div style={{ position: "absolute", inset: 0, mixBlendMode: "multiply", background: "linear-gradient(160deg, rgba(255, 252, 240, 0) 0%, rgba(236, 228, 210, 0.35) 55%, rgba(200, 190, 170, 0.45) 100%)" }} />
+    </div>
+  );
+}
+
+/**
+ * The records shown before (`trail`, most recent first) floating in the dark at
+ * different distances, each tagged with its year and drifting slowly; they step
+ * back as `land` goes from 0 to 1, and the whole trail eases toward the camera by
+ * `dolly`. A record shown as its captured page, or a newspaper clipping, floats as
+ * that picture. `children` (the record in front) share the trail's 3D space.
+ */
+export function Trail({ trail, land, dolly, children = null }) {
+  const frame = useCurrentFrame();
+  const { fps } = useVideoConfig();
+  const drift = (i) => Math.sin(frame / fps / 2.2 + i * 1.7) * 14;
+  return (
+    <AbsoluteFill style={{ perspective: 1800, overflow: "hidden" }}>
+      <div style={{ position: "absolute", inset: 0, transformStyle: "preserve-3d", transform: `translateZ(${dolly}px)` }}>
+        {trail.slice(0, SLOTS.length).map((page, i) => {
+          const slot = SLOTS[i];
+          // Each steps back a little as the new one lands.
+          const z = slot.z - 220 * land;
+          return (
+            <Floating
+              key={i}
+              transform={`translate3d(${slot.x}px, ${slot.y + drift(i)}px, ${z}px) rotateY(${slot.turn}deg) rotateZ(${(i % 2 ? 1 : -1) * 2.5}deg)`}
+              filter={`blur(${Math.min(7, 1 + (-z / 700) * 1.3 + 1.5 * land)}px) brightness(${0.8 - 0.3 * land})`}
+              opacity={interpolate(frame, [i * 3, i * 3 + 10], [0, 1], clamp)}
+            >
+              {page.image ? <Clipping page={page} /> : <Sheet doc={page} sweep={1} seed={seedOf(page.heading)} tilt={0} />}
+              <Year year={yearOf(page.date)} size={110} />
+            </Floating>
+          );
+        })}
+        {children}
+      </div>
+    </AbsoluteFill>
   );
 }

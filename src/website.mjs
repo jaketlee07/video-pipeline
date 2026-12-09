@@ -22,6 +22,7 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { chromium } from "playwright";
+import { isSEC, secAgent } from "./edgar.mjs";
 import { capturePDF } from "./pdf.mjs";
 
 const VIEW = { width: 1440, height: 900 };
@@ -332,7 +333,9 @@ export async function captureWebsites(requests, dir) {
 
 async function capture(browser, request, dir) {
   const { url, quote, article = false } = request;
-  const context = await browser.newContext({ viewport: VIEW, deviceScaleFactor: 2, locale: "en-US", timezoneId: "America/Los_Angeles" });
+  // SEC answers automated browsers only when they name themselves (src/edgar.mjs).
+  const agent = isSEC(url) ? secAgent() : null;
+  const context = await browser.newContext({ viewport: VIEW, deviceScaleFactor: 2, locale: "en-US", timezoneId: "America/Los_Angeles", ...(agent ? { userAgent: agent } : {}) });
   await context.route((u) => AD_REQUEST.test(u.href), (route) => route.abort());
   try {
     const asPDF = () => capturePDF(context, request, fragmentsOf(quote), () => archivedCopies(url, request.date, true), dir);

@@ -35,6 +35,9 @@ import { z } from "zod";
 import { ask, prompt, totalSpent } from "./claude.mjs";
 import { prepareAerials } from "./aerial.mjs";
 import { searchArchive } from "./archive.mjs";
+import { findFiling, isSEC, looksLikeFiling } from "./edgar.mjs";
+import { loadEnv } from "./env.mjs";
+import { watchClips } from "./gemini-watch.mjs";
 import { searchLocPhotos, searchNewspapers, trimBorders } from "./loc.mjs";
 import { agentFor, photoURL, politeFetch, searchCommons, searchCommonsPeople, searchCommonsVideos } from "./commons.mjs";
 import { coverrPage, searchCoverr } from "./coverr.mjs";
@@ -914,6 +917,15 @@ async function main() {
   // page or a PDF show the real article or pages, with the quoted words
   // highlighted, whenever the quote is really on it; otherwise they keep the
   // paper card.
+  // A document quoting an SEC filing, with no link to the filing itself, is shown
+  // as the real filing when EDGAR's full-text search finds the quote (src/edgar.mjs).
+  for (const s of plan.scenes.filter((s) => s.type === "document" && s.document?.quote && looksLikeFiling(s.document) && !isSEC(s.document.url ?? ""))) {
+    const year = String(s.document.date ?? "").match(/\b(19|20)\d\d\b/)?.[0] ?? null;
+    const filing = await findFiling({ quote: s.document.quote, company: s.document.source, year }).catch(() => null);
+    if (!filing) continue;
+    console.log(`  Scene ${s.id}: the quote is in ${filing.company}'s ${filing.form} of ${filing.date} on EDGAR; showing that filing.`);
+    s.document = { ...s.document, url: filing.url, date: s.document.date ?? filing.date };
+  }
   const webScenes = plan.scenes.filter((s) => (s.type === "website" && s.website) || (s.type === "document" && s.document?.url));
   const requestFor = (s) => {
     if (s.type === "website") return { id: s.id, ...s.website };
@@ -1032,7 +1044,7 @@ async function main() {
     // or, on a newspaper crop, the scanner's black margin past the page.
     if (pick.source.startsWith("Library of Congress")) {
       const trimmed = trimBorders(join(dir, pick.file), { light: !pick.newspaper });
-      if (trimmed) Object.assign(pick, trimmed);
+      if (trimmed) Object.assign(pick, { width: trimmed.width, height: trimmed.height });
     }
   });
 
@@ -1055,6 +1067,33 @@ async function main() {
       // Kept first among the alternates, to swap back by hand if the check was wrong.
       console.log(`  Scene ${scene.id}: dropped "${String(entry.pick.title ?? entry.pick.about ?? "").replace(/^(File:|Title: )/, "").slice(0, 60)}" (${problem})`);
       entry.rejected = { id: entry.pick.id, problem };
+      entry.alternates = [entry.pick, ...entry.alternates.filter((c) => c.id !== entry.pick.id)];
+      entry.pick = null;
+    }
+  }
+
+  // Gemini watches each new video pick that passed, since stills can't show a
+  // clip drifting, a caption fading in or a presenter turning to the camera
+  // (src/gemini-watch.mjs).
+  const watching = todo
+    .filter((s) => !s.person && !s.photos)
+    .map((s) => ({ scene: s, entry: entries.get(s.id) }))
+    .filter(({ entry }) => entry?.pick?.kind === "video" && !entry.pick.local && !entry.pick.watched && entry.pick.file && existsSync(join(dir, entry.pick.file)));
+  if (watching.length && loadEnv().GEMINI_API_KEY) {
+    console.log(`Gemini is watching ${watching.length} video ${watching.length === 1 ? "pick" : "picks"}...`);
+    const verdicts = await watchClips(
+      watching.map(({ scene, entry }) => ({ id: scene.id, file: join(dir, entry.pick.file), visual: scene.visual, narration: scene.narration, place: scene.place ?? null })),
+      video.title,
+    );
+    for (const { scene, entry } of watching) {
+      if (!verdicts.has(scene.id)) continue;
+      const problem = verdicts.get(scene.id);
+      if (!problem) {
+        entry.pick.watched = true;
+        continue;
+      }
+      console.log(`  Scene ${scene.id}: Gemini dropped "${String(entry.pick.title ?? entry.pick.about ?? "").replace(/^(File:|Title: )/, "").slice(0, 60)}" (${problem})`);
+      entry.rejected = { id: entry.pick.id, problem: `Gemini: ${problem}` };
       entry.alternates = [entry.pick, ...entry.alternates.filter((c) => c.id !== entry.pick.id)];
       entry.pick = null;
     }

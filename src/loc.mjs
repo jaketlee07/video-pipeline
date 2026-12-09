@@ -183,8 +183,9 @@ export async function searchNewspapers(query, { from = 1770, to = 1963 } = {}) {
  * place: the rows and columns at each edge that are almost all near-white or
  * near-black (a frame number or a pencil mark is allowed), at most 30% of the
  * picture a side. With `light: false` only dark edges go, since a newspaper's
- * blank paper is part of the page. Returns its new { width, height }, or null
- * when there was nothing to trim.
+ * blank paper is part of the page. Returns its new { width, height } and `box`,
+ * where the kept part was in the original ({ x, y, width, height, of: { width,
+ * height } }), or null when there was nothing to trim.
  */
 export function trimBorders(path, { light: trimLight = true, again = true } = {}) {
   const probe = JSON.parse(execFileSync("ffprobe", ["-v", "error", "-select_streams", "v:0", "-show_entries", "stream=width,height", "-of", "json", path])).streams?.[0];
@@ -227,5 +228,7 @@ export function trimBorders(path, { light: trimLight = true, again = true } = {}
   execFileSync("ffmpeg", ["-nostdin", "-v", "error", "-y", "-i", path, "-vf", `crop=${cw}:${ch}:${cx}:${cy}`, "-q:v", "2", tmp]);
   renameSync(tmp, path);
   // Once more, for a second edge inside the first (a mount's inner line).
-  return (again && trimBorders(path, { light: trimLight, again: false })) || { width: cw, height: ch };
+  const inner = again ? trimBorders(path, { light: trimLight, again: false }) : null;
+  const box = { x: cx + (inner?.box.x ?? 0), y: cy + (inner?.box.y ?? 0), width: inner?.width ?? cw, height: inner?.height ?? ch, of: { width: probe.width, height: probe.height } };
+  return { width: box.width, height: box.height, box };
 }

@@ -1,5 +1,6 @@
 import { AbsoluteFill, Img, interpolate, spring, staticFile, useCurrentFrame, useVideoConfig } from "remotion";
 import { BOTTOM_SPACE, colors, fonts, graded, lookStyle } from "../theme.js";
+import { YearTag } from "./YearTag.jsx";
 
 // Several real photos edited together in one scene (src/photos.mjs plans them,
 // src/footage.mjs finds them), each coming in as the narrator gets to it
@@ -53,8 +54,17 @@ export function Photos({ photos, seed = 0 }) {
       {/* Darkens the bottom edge so photo credits stay readable. */}
       <AbsoluteFill style={{ background: "linear-gradient(to top, rgba(8, 12, 20, 0.55) 0%, rgba(8, 12, 20, 0) 14%)" }} />
       <Credits shots={shots} />
+      <ShotYear shots={layout === "pair" || layout === "sequence" || layout === "person" ? shots : shots.slice(0, 3)} />
     </AbsoluteFill>
   );
+}
+
+// The year of the last old photo in (archive material only), changing as the next comes in.
+function ShotYear({ shots }) {
+  const frame = useCurrentFrame();
+  const shown = shots.filter((s) => s.at <= frame).at(-1);
+  if (!shown?.year) return null;
+  return <YearTag key={shown.src} year={shown.year} at={shown.at} />;
 }
 
 // A photo blurred and darkened to fill the frame behind the prints.

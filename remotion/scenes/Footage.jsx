@@ -4,6 +4,7 @@ import { colors, fonts, graded, lookStyle } from "../theme.js";
 import { Aerial, PlaceLabel } from "./Aerial.jsx";
 import { Backdrop } from "./Backdrop.jsx";
 import { Change } from "./Change.jsx";
+import { YearTag } from "./YearTag.jsx";
 
 // Directions for the slow drift, picked by scene so consecutive photos move differently.
 const DRIFTS = [
@@ -82,6 +83,7 @@ function Print({ media, seed }) {
         </div>
       </AbsoluteFill>
       {media.credit && <div style={{ position: "absolute", right: 28, bottom: 22, fontFamily: fonts.body, fontWeight: 500, fontSize: 20, color: "rgba(243, 239, 230, 0.7)", textShadow: "0 1px 3px rgba(0, 0, 0, 0.8)" }}>{media.credit}</div>}
+      <YearTag year={media.year} />
     </Backdrop>
   );
 }
@@ -137,6 +139,7 @@ function Shot({ media, seed, dim }) {
           {media.credit}
         </div>
       )}
+      {!dim && <YearTag year={media.year} />}
     </AbsoluteFill>
   );
 }

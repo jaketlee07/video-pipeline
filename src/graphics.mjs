@@ -21,6 +21,7 @@ import { ask, prompt } from "./claude.mjs";
 import { geocode } from "./geocode.mjs";
 import { townOutline } from "./osm.mjs";
 import { thenMap } from "./oldmap.mjs";
+import { sanbornMap } from "./sanborn.mjs";
 import { reliefMap } from "./relief.mjs";
 import { areaAt, shortName } from "./tiger.mjs";
 
@@ -390,7 +391,7 @@ export async function barsMap(spec) {
 // Map scenes the scene planner drew up itself from the brief (a tally of places,
 // the lines around a site, or bars rising from places), rather than from a place
 // description.
-export const DETAIL_MAPS = ["tally", "lines", "bars", "relief", "then"];
+export const DETAIL_MAPS = ["tally", "lines", "bars", "relief", "then", "sanborn"];
 
 // Returns scene ID → { number } | { title } | { map } for the scenes passed in.
 export async function prepareGraphics(video, dir, numberScenes, titleScenes, allMapScenes) {
@@ -441,7 +442,7 @@ export async function prepareGraphics(video, dir, numberScenes, titleScenes, all
   }
   for (const s of detailed) {
     const spec = { ...s.map, scene: s.id };
-    const build = { tally: () => tallyMap(spec), bars: () => barsMap(spec), relief: () => reliefMap(spec, dir), then: () => thenMap(spec, dir) }[spec.style] ?? (() => linesMap(spec, dir));
+    const build = { tally: () => tallyMap(spec), bars: () => barsMap(spec), relief: () => reliefMap(spec, dir), then: () => thenMap(spec, dir), sanborn: () => sanbornMap(spec, dir) }[spec.style] ?? (() => linesMap(spec, dir));
     const map = await build().catch((err) => {
       console.log(`  The ${spec.style} map for scene ${s.id} failed: ${err.message}`);
       return null;

@@ -234,6 +234,14 @@ function srt(words) {
 
 // The credit shown on a shot whose license asks for one. A library photo
 // (photos/library.json) carries its own, like "Video: Town of Lansing".
+// The year to tag an old picture with (YearTag.jsx): archive material only, and
+// only when it's old enough to need saying.
+const ARCHIVES = /^(Library of Congress|Internet Archive)/;
+function yearOf(pick) {
+  const year = Number(pick?.year) || null;
+  return year && ARCHIVES.test(pick.source ?? "") && year <= new Date().getFullYear() - 15 ? year : null;
+}
+
 function creditOf(pick) {
   if (pick.credit !== undefined) return pick.credit;
   return pick.source !== "Pixabay" && pick.license && !/^(CC0|public domain)/i.test(pick.license)
@@ -253,6 +261,7 @@ function photosFor(pick, words, start, end) {
     role: p.role ?? null,
     label: p.label ?? null,
     credit: creditOf(p),
+    year: yearOf(p),
   }));
   // Cues out of order come in one after another instead.
   for (let i = 1; i < shots.length; i++) if (shots[i].at <= shots[i - 1].at) shots[i].at = shots[i - 1].at + frameAt(1.2);
@@ -285,12 +294,32 @@ function mediaFor(pick, frames) {
   const credit = creditOf(pick);
   // A `flat` photo (an aerial frame used as a still) keeps the slow zoom: a 3D
   // photo's depth guess bends the ground of a picture taken from straight above.
-  if (pick.kind === "photo") return { kind: "photo", src: pick.file, credit, ...(pick.flat ? { flat: true } : {}) };
+  const year = yearOf(pick);
+  if (pick.kind === "photo") return { kind: "photo", src: pick.file, credit, ...(pick.flat ? { flat: true } : {}), ...(year ? { year } : {}) };
   // Skip the first half second (often a fade in) when the clip is long enough, and
   // slow clips a little that are shorter than the scene.
   const rate = Math.max(0.75, Math.min(1, pick.duration / seconds));
   const trimBefore = pick.duration - seconds > 0.5 ? frameAt(0.5) : 0;
-  return { kind: "video", src: pick.file, duration: pick.duration, rate, trimBefore, credit };
+  return { kind: "video", src: pick.file, duration: pick.duration, rate, trimBefore, credit, ...(year ? { year } : {}) };
+}
+
+// The records shown before scene `s`, most recent first, at most four: the
+// documents (as their captured page where there is one) and newspaper clippings.
+function trailBefore(scenes, s, picks) {
+  const image = (p) => ({ src: p.file ?? p.versions?.[0]?.file, width: p.width, height: p.height, focus: p.focus ?? p.box ?? null });
+  return scenes
+    .slice(0, scenes.indexOf(s))
+    .map((x) => {
+      const p = picks.get(x.id);
+      if (x.type === "document" && x.document && x.document.heading !== s.document.heading) {
+        return p?.kind === "website" && image(p).src ? { ...x.document, image: image(p) } : x.document;
+      }
+      if (p?.newspaper && p.file) return { heading: String(p.title ?? "").replace(/\s*\[volume\].*$/i, ""), date: p.year ? String(p.year) : null, image: image(p) };
+      return null;
+    })
+    .filter(Boolean)
+    .reverse()
+    .slice(0, 4);
 }
 
 // A captured web page (or PDF) for the browser-window scene. A document's page
@@ -418,21 +447,14 @@ async function main() {
       const at = moveTimes(flow.moves, timing.words, start, end);
       return { ...base, kind: "flow", flow: { ...flow, moves: flow.moves.map((m, i) => ({ ...m, at: at[i] })) } };
     }
+    // A paper trail: the records shown before this one float behind it, most
+    // recent first, each as it was shown: its captured page, a newspaper clipping,
+    // or the typed sheet.
+    const trail = s.type === "document" && s.document?.trail ? trailBefore(plan.scenes, s, picks) : [];
     // A document whose source page was captured, quote and all, shows that page.
     const page = picks.get(s.id)?.kind === "website" ? picks.get(s.id) : null;
-    if (s.type === "document" && s.document && page) return { ...base, kind: "website", website: websiteFor(page, s.document) };
-    // A paper trail: the records shown before this one float behind it, most recent first.
-    if (s.type === "document" && s.document) {
-      const trail = s.document.trail
-        ? plan.scenes
-            .slice(0, plan.scenes.indexOf(s))
-            .filter((x) => x.type === "document" && x.document && x.document.heading !== s.document.heading)
-            .map((x) => x.document)
-            .reverse()
-            .slice(0, 4)
-        : [];
-      return { ...base, kind: "document", document: { ...s.document, trail } };
-    }
+    if (s.type === "document" && s.document && page) return { ...base, kind: "website", website: { ...websiteFor(page, s.document), ...(trail.length ? { trail } : {}) } };
+    if (s.type === "document" && s.document) return { ...base, kind: "document", document: { ...s.document, trail } };
     if (s.type === "website" && page) return { ...base, kind: "website", website: websiteFor(page) };
     // Each bar grows as the narrator says its number, or its `cue` (words copied
     // from the narration, for a number said rounded: "4.4 million" for 4.36). The
@@ -472,7 +494,7 @@ async function main() {
     // A bar map's bars rise as each place's number is said.
     if (g.map?.style === "bars") return { ...base, kind: "map", map: { ...g.map, bars: g.map.bars.map((b) => ({ ...b, at: cueFrames(b.cue) })) } };
     // A then-and-now map wipes to today where the narration turns to it.
-    if (g.map?.style === "then") return { ...base, kind: "map", map: { ...g.map, wipeAt: cueFrames(s.map.wipeCue) } };
+    if (g.map?.style === "then") return { ...base, kind: "map", map: { ...g.map, wipeAt: (s.map.cues ?? []).map(cueFrames) } };
     if (g.map?.style === "lines") {
       const pins = g.map.sat.pins.map((pin) => ({ ...pin, noteAt: cueFrames(s.map.points.find((p) => p.label === pin.label)?.noteCue) }));
       return { ...base, kind: "map", map: { ...g.map, sat: { ...g.map.sat, pins } } };

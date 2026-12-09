@@ -14,7 +14,7 @@ A faceless YouTube channel's videos, made by a chain of npm commands (README, "H
   - `publish`: the upload package, and the Notion row afterwards.
   - `channel-review`: performance and competitor snapshots, test grades and lessons before each new video.
   - `checkup`: the checks after upload (48h, 7d, 28d), comments and replies to draft.
-- `.claude/agents/youtube-reviewer.md`: the video review after each render and the channel review before each draft. Gemini watches each render as a second reviewer (`npm run gemini-review`), since it can see the video move and hear it.
+- `.claude/agents/youtube-reviewer.md`: the video review after each render and the channel review before each draft. Gemini watches each render as a second reviewer (`npm run gemini-review`), since it can see the video move and hear it; it also watches each new video pick (`src/gemini-watch.mjs`) and listens to each cut meeting clip (`clips/check.json`).
 - `.claude/workflows/review-fix.js`: one round of review, fix and check after each full render, when the owner asks for the loop.
 - `docs/YouTube-Automation-Guide-Book.md` explains why things are the way they are.
 
