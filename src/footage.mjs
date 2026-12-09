@@ -35,7 +35,7 @@ import { z } from "zod";
 import { ask, prompt, totalSpent } from "./claude.mjs";
 import { prepareAerials } from "./aerial.mjs";
 import { searchArchive } from "./archive.mjs";
-import { searchLocPhotos, searchNewspapers } from "./loc.mjs";
+import { searchLocPhotos, searchNewspapers, trimBorders } from "./loc.mjs";
 import { agentFor, photoURL, politeFetch, searchCommons, searchCommonsPeople, searchCommonsVideos } from "./commons.mjs";
 import { coverrPage, searchCoverr } from "./coverr.mjs";
 import { prepareLogos } from "./logos.mjs";
@@ -1028,6 +1028,12 @@ async function main() {
     const data = Buffer.from(await res.arrayBuffer());
     writeFileSync(join(dir, pick.file), data);
     bytes += data.length;
+    // A Library of Congress scan often shows the print's mount, the negative's edge
+    // or, on a newspaper crop, the scanner's black margin past the page.
+    if (pick.source.startsWith("Library of Congress")) {
+      const trimmed = trimBorders(join(dir, pick.file), { light: !pick.newspaper });
+      if (trimmed) Object.assign(pick, trimmed);
+    }
   });
 
   // The new picks from outside the story's own photos, looked at for the wrong place or time.

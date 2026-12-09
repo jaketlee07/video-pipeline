@@ -11,18 +11,25 @@
 //   picture is the story on the page rather than the whole sheet.
 //
 // loc.gov allows about 20 searches a minute, so they go one at a time, 3.2 s apart.
+import { execFileSync } from "node:child_process";
+import { renameSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { AGENT, cached } from "./commons.mjs";
 
 const CACHE_DIR = fileURLToPath(new URL("../media/.cache/loc/", import.meta.url));
 const GAP_MS = 3200;
 const PER_SEARCH = 8;
-// A newspaper crop, in the page's own pixels (a full page is about 5,600 wide).
+// A newspaper crop, in the page's own pixels (a full page is about 5,600 wide): at
+// least this, wider for a big headline, and never wider than MAX_CROP.
 const CROP = [1920, 1080];
+const MAX_CROP = 3600;
+// Searched words this close (in page pixels) belong to one headline or story.
+const NEAR = { x: 320, y: 240 };
 let queue = Promise.resolve();
 let last = 0;
 
-// One request at a time, spaced out, retrying a 429 or 503 after a wait.
+// One request at a time, spaced out, retrying a 429 or 503, a timeout or a
+// connection dropped partway through (loc.gov does that now and then) after a wait.
 function get(url) {
   const run = async () => {
     for (let attempt = 0; ; attempt++) {
@@ -30,9 +37,12 @@ function get(url) {
       if (wait > 0) await new Promise((r) => setTimeout(r, wait));
       last = Date.now();
       // The newspaper search can take a minute or more.
-      const res = await fetch(url, { headers: { "User-Agent": AGENT }, signal: AbortSignal.timeout(150000) }).catch((err) => ({ ok: false, status: err.name === "TimeoutError" ? "timeout" : err.message }));
-      if (res.ok) return res.json();
-      if (![429, 503, "timeout"].includes(res.status) || attempt >= (res.status === "timeout" ? 1 : 3)) throw new Error(`loc.gov ${res.status}`);
+      const reply = await fetch(url, { headers: { "User-Agent": AGENT }, signal: AbortSignal.timeout(150000) })
+        .then(async (res) => (res.ok ? { ok: true, json: await res.json() } : { ok: false, status: res.status }))
+        .catch((err) => ({ ok: false, status: err.name === "TimeoutError" ? "timeout" : "dropped", why: err.message }));
+      if (reply.ok) return reply.json;
+      const tries = { 429: 3, 503: 3, timeout: 1, dropped: 2 }[reply.status] ?? 0;
+      if (attempt >= tries) throw new Error(`loc.gov ${reply.status}${reply.why ? ` (${reply.why})` : ""}`);
       await new Promise((r) => setTimeout(r, 15000 * (attempt + 1)));
     }
   };
@@ -89,19 +99,31 @@ export async function searchLocPhotos(query) {
   return cache.save(photos);
 }
 
-// The crop of a page around the searched words: the spot where most of them sit
-// close together, as a box of CROP pixels in the page image.
+// The crop of a page around the searched words: the group of them that sit close
+// together (a headline's words can be far apart), with the most different words,
+// as a 16:9 box in the page image wide enough for the whole group.
 function cropAround(terms, altoWidth, pageWidth, pageHeight) {
   const k = pageWidth / altoWidth;
-  const boxes = Object.entries(terms).flatMap(([term, list]) => list.map(([x, y, w, h]) => ({ term, x: (x + w / 2) * k, y: (y + h / 2) * k })));
+  const boxes = Object.entries(terms).flatMap(([term, list]) => list.map(([x, y, w, h]) => ({ term, x0: x * k, y0: y * k, x1: (x + w) * k, y1: (y + h) * k })));
   if (!boxes.length) return null;
-  const near = (a) => new Set(boxes.filter((b) => Math.abs(b.x - a.x) < CROP[0] / 3 && Math.abs(b.y - a.y) < CROP[1] / 4).map((b) => b.term)).size;
-  const at = boxes.reduce((best, b) => (near(b) > near(best) ? b : best), boxes[0]);
-  const [w, h] = [Math.min(CROP[0], pageWidth), Math.min(CROP[1], pageHeight)];
+  const close = (a, b) => Math.max(0, a.x0 - b.x1, b.x0 - a.x1) < NEAR.x && Math.max(0, a.y0 - b.y1, b.y0 - a.y1) < NEAR.y;
+  // Each word's group: the words reached through close neighbours.
+  const groupOf = (seed) => {
+    const group = [seed];
+    for (let i = 0; i < group.length; i++) for (const b of boxes) if (!group.includes(b) && close(group[i], b)) group.push(b);
+    return group;
+  };
+  const groups = boxes.map(groupOf);
+  const distinct = (g) => new Set(g.map((b) => b.term)).size;
+  const group = groups.reduce((best, g) => (distinct(g) > distinct(best) ? g : best), groups[0]);
+  const [gx0, gy0] = [Math.min(...group.map((b) => b.x0)), Math.min(...group.map((b) => b.y0))];
+  const [gx1, gy1] = [Math.max(...group.map((b) => b.x1)), Math.max(...group.map((b) => b.y1))];
+  const w = Math.round(Math.min(pageWidth, MAX_CROP, Math.max(CROP[0], gx1 - gx0 + 360)));
+  const h = Math.round(Math.min(pageHeight, (w * CROP[1]) / CROP[0]));
   // The words a third of the way down, so the story under them shows.
-  const x = Math.round(Math.min(Math.max(0, at.x - w / 2), pageWidth - w));
-  const y = Math.round(Math.min(Math.max(0, at.y - h / 3), pageHeight - h));
-  return { x, y, w, h, terms: near(at) };
+  const x = Math.round(Math.min(Math.max(0, (gx0 + gx1) / 2 - w / 2), pageWidth - w));
+  const y = Math.round(Math.min(Math.max(0, (gy0 + gy1) / 2 - h / 3), pageHeight - h));
+  return { x, y, w, h, terms: distinct(group) };
 }
 
 /**
@@ -122,10 +144,15 @@ export async function searchNewspapers(query, { from = 1770, to = 1963 } = {}) {
   const pages = [];
   for (const r of json.results ?? []) {
     const iiif = (r.image_url ?? []).find((u) => /image-services\/iiif\/.+\/full\/pct:/.test(u));
-    const m = iiif?.match(/^(.+)\/full\/pct:([\d.]+)\/0\/default\.jpg#h=(\d+)&w=(\d+)/);
-    if (!m || !r.word_coordinates_url) continue;
-    const [base, pct, h, w] = [m[1], Number(m[2]) / 100, Number(m[3]), Number(m[4])];
-    const [pageWidth, pageHeight] = [Math.round(w / pct), Math.round(h / pct)];
+    const base = iiif?.match(/^(.+)\/full\/pct:/)?.[1];
+    if (!base || !r.word_coordinates_url) continue;
+    // The page's exact size from the image server (the size the search lists
+    // with a preview can be far off, and a crop past the edge is refused).
+    const info = await fetch(`${base}/info.json`, { headers: { "User-Agent": AGENT }, signal: AbortSignal.timeout(30000) })
+      .then((res) => (res.ok ? res.json() : null))
+      .catch(() => null);
+    if (!info?.width || !info?.height) continue;
+    const [pageWidth, pageHeight] = [info.width, info.height];
     const coords = await get(r.word_coordinates_url).catch(() => null);
     const page = coords && Object.values(coords)[0];
     if (!page?.searchTerms) continue;
@@ -139,14 +166,66 @@ export async function searchNewspapers(query, { from = 1770, to = 1963 } = {}) {
       paper,
       date: r.date ?? null,
       pageURL: String(r.url ?? "").replace(/&q=.*$/, ""),
-      url: `${base}/${region}/full/0/default.jpg`,
+      url: `${base}/${region}/${CROP[0]},/0/default.jpg`,
       thumbnail: `${base}/${region}/640,/0/default.jpg`,
-      width: crop.w,
-      height: crop.h,
+      width: CROP[0],
+      height: Math.round((crop.h * CROP[0]) / crop.w),
       snippet: String(page.relevant_snippet ?? "").replace(/\[\[\/?tag\]\]/g, "").replace(/\s+/g, " ").trim().slice(0, 400),
       states: (r.location_state ?? []).map(STATE_NAME),
     });
     if (pages.length >= 4) break;
   }
   return cache.save(pages);
+}
+
+/**
+ * Trims a scanned print's mount or a negative's edge from a downloaded photo, in
+ * place: the rows and columns at each edge that are almost all near-white or
+ * near-black (a frame number or a pencil mark is allowed), at most 30% of the
+ * picture a side. With `light: false` only dark edges go, since a newspaper's
+ * blank paper is part of the page. Returns its new { width, height }, or null
+ * when there was nothing to trim.
+ */
+export function trimBorders(path, { light: trimLight = true, again = true } = {}) {
+  const probe = JSON.parse(execFileSync("ffprobe", ["-v", "error", "-select_streams", "v:0", "-show_entries", "stream=width,height", "-of", "json", path])).streams?.[0];
+  if (!probe?.width) return null;
+  const w = 400;
+  const h = Math.max(1, Math.round((probe.height * w) / probe.width));
+  const px = execFileSync("ffmpeg", ["-nostdin", "-v", "error", "-i", path, "-vf", `scale=${w}:${h}`, "-f", "rawvideo", "-pix_fmt", "gray", "-"], { maxBuffer: 1 << 26 });
+  const plain = (values) => {
+    let dark = 0;
+    let light = 0;
+    for (const v of values) {
+      if (v < 55) dark++;
+      else if (v > 212) light++;
+    }
+    return Math.max(dark, trimLight ? light : 0) >= values.length * 0.85;
+  };
+  const row = (y) => px.subarray(y * w, y * w + w);
+  const col = (x) => Array.from({ length: h }, (_, y) => px[y * w + x]);
+  const most = 0.3;
+  const edge = (count, line) => {
+    // Past a scanner's thin grey line at the very edge, then the mount itself.
+    const slack = Math.max(2, Math.ceil(count * 0.01));
+    let n = 0;
+    while (n < slack && !plain(line(n))) n++;
+    if (n === slack) return 0;
+    while (n < count * most && plain(line(n))) n++;
+    // A little more, past the soft edge of the print.
+    return Math.min(Math.round(count * most), n + Math.ceil(count * 0.01));
+  };
+  const top = edge(h, row);
+  const bottom = edge(h, (n) => row(h - 1 - n));
+  const left = edge(w, col);
+  const right = edge(w, (n) => col(w - 1 - n));
+  if (!top && !bottom && !left && !right) return null;
+  const k = probe.width / w;
+  const [cx, cy] = [Math.round(left * k), Math.round(top * k)];
+  const [cw, ch] = [Math.round((w - left - right) * k), Math.round((h - top - bottom) * k)];
+  if (cw < probe.width / 2 || ch < probe.height / 2) return null;
+  const tmp = `${path}.trim.jpg`;
+  execFileSync("ffmpeg", ["-nostdin", "-v", "error", "-y", "-i", path, "-vf", `crop=${cw}:${ch}:${cx}:${cy}`, "-q:v", "2", tmp]);
+  renameSync(tmp, path);
+  // Once more, for a second edge inside the first (a mount's inner line).
+  return (again && trimBorders(path, { light: trimLight, again: false })) || { width: cw, height: ch };
 }
