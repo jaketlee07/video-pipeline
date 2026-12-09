@@ -114,6 +114,8 @@ async function load(page, url) {
   const heading = await page.evaluate(() => `${document.title} ${document.querySelector("h1")?.innerText ?? ""}`);
   if (MISSING.test(heading)) return { error: "the page says it doesn't exist" };
   await declineCookies(page);
+  // A filing runs 10-point type across the whole page; larger, it reads on screen.
+  if (isSEC(url)) await page.addStyleTag({ content: "html { zoom: 1.4; }" }).catch(() => {});
   const height = await page.evaluate(() => document.documentElement.scrollHeight);
   await scrollThrough(page, 0, Math.min(height, MAX_SCREENS * VIEW.height));
   const { loaded, total } = await page.evaluate((limit) => {
@@ -337,6 +339,19 @@ async function capture(browser, request, dir) {
   const agent = isSEC(url) ? secAgent() : null;
   const context = await browser.newContext({ viewport: VIEW, deviceScaleFactor: 2, locale: "en-US", timezoneId: "America/Los_Angeles", ...(agent ? { userAgent: agent } : {}) });
   await context.route((u) => AD_REQUEST.test(u.href), (route) => route.abort());
+  // sec.gov turns headless browsers away even when they name themselves, but
+  // serves plain requests that do, as its access policy asks: its pages and
+  // pictures are fetched that way, one at a time, and handed to the browser.
+  if (agent) {
+    await context.route(
+      (u) => isSEC(u.href),
+      async (route) => {
+        const res = await fetch(route.request().url(), { headers: { "User-Agent": agent }, signal: AbortSignal.timeout(60000) }).catch(() => null);
+        if (!res) return route.abort();
+        await route.fulfill({ status: res.status, contentType: res.headers.get("content-type") ?? undefined, body: Buffer.from(await res.arrayBuffer()) });
+      },
+    );
+  }
   try {
     const asPDF = () => capturePDF(context, request, fragmentsOf(quote), () => archivedCopies(url, request.date, true), dir);
     if (/\.pdf($|[?#])/i.test(url)) return await asPDF();
@@ -407,7 +422,8 @@ async function captureVersions(context, { id, url, dates }, dir) {
 }
 
 async function capturePage(context, { id, url, date, highlight, quote, article = false }, dir) {
-  const copies = await archivedCopies(url, date, article).catch(() => []);
+  // A filing on EDGAR never changes, so it's loaded from sec.gov itself.
+  const copies = isSEC(url) ? [] : await archivedCopies(url, date, article).catch(() => []);
   if (!copies.length && date && !article) return { error: `the Wayback Machine has no copy of ${url} within ${PAST_TOLERANCE_DAYS} days of ${date}` };
   const wanted = { fragments: fragmentsOf(quote), highlight: highlight ?? null, headline: article };
   let chosen = null;

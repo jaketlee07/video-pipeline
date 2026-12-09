@@ -35,7 +35,7 @@ import { z } from "zod";
 import { ask, prompt, totalSpent } from "./claude.mjs";
 import { prepareAerials } from "./aerial.mjs";
 import { searchArchive } from "./archive.mjs";
-import { findFiling, isSEC, looksLikeFiling } from "./edgar.mjs";
+import { findFiling, formOf, isSEC, looksLikeFiling } from "./edgar.mjs";
 import { loadEnv } from "./env.mjs";
 import { watchClips } from "./gemini-watch.mjs";
 import { searchLocPhotos, searchNewspapers, trimBorders } from "./loc.mjs";
@@ -921,7 +921,7 @@ async function main() {
   // as the real filing when EDGAR's full-text search finds the quote (src/edgar.mjs).
   for (const s of plan.scenes.filter((s) => s.type === "document" && s.document?.quote && looksLikeFiling(s.document) && !isSEC(s.document.url ?? ""))) {
     const year = String(s.document.date ?? "").match(/\b(19|20)\d\d\b/)?.[0] ?? null;
-    const filing = await findFiling({ quote: s.document.quote, company: s.document.source, year }).catch(() => null);
+    const filing = await findFiling({ quote: s.document.quote, company: s.document.source, year, form: formOf(s.document) }).catch(() => null);
     if (!filing) continue;
     console.log(`  Scene ${s.id}: the quote is in ${filing.company}'s ${filing.form} of ${filing.date} on EDGAR; showing that filing.`);
     s.document = { ...s.document, url: filing.url, date: s.document.date ?? filing.date };

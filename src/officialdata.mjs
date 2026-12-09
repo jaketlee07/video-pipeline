@@ -7,9 +7,11 @@
 //   (2000, 2010, 2020) and, between them, the American Community Survey's
 //   five-year estimates (2009 on). Needs CENSUS_API_KEY in .env (free).
 //
-// A chart scene with `data` (src/scenes.mjs) is filled from here; where the
-// brief's own figures differ by more than rounding, the official ones are used and
-// the difference is reported, since the narration may need the same correction.
+// A chart scene with `data` (src/scenes.mjs) is filled from here, when the series
+// found is the same measure as the brief's (officialChart): then any year the
+// brief has wrong takes the official figure and is reported, since the narration
+// may need the same correction. A series that doesn't match leaves the chart as
+// the brief has it, with a note to check.
 import { fileURLToPath } from "node:url";
 import { cached } from "./commons.mjs";
 import { loadEnv } from "./env.mjs";
@@ -37,36 +39,69 @@ async function getJSON(url, what) {
   return cache.save(await res.json());
 }
 
-const words = (s) => (s.toLowerCase().match(/[a-z0-9]+/g) ?? []).filter((w) => w.length > 2 && !["the", "and", "for", "all", "total"].includes(w));
+const POSTAL = {
+  Alabama: "AL", Alaska: "AK", Arizona: "AZ", Arkansas: "AR", California: "CA", Colorado: "CO", Connecticut: "CT", Delaware: "DE", "District of Columbia": "DC",
+  Florida: "FL", Georgia: "GA", Hawaii: "HI", Idaho: "ID", Illinois: "IL", Indiana: "IN", Iowa: "IA", Kansas: "KS", Kentucky: "KY", Louisiana: "LA", Maine: "ME",
+  Maryland: "MD", Massachusetts: "MA", Michigan: "MI", Minnesota: "MN", Mississippi: "MS", Missouri: "MO", Montana: "MT", Nebraska: "NE", Nevada: "NV",
+  "New Hampshire": "NH", "New Jersey": "NJ", "New Mexico": "NM", "New York": "NY", "North Carolina": "NC", "North Dakota": "ND", Ohio: "OH", Oklahoma: "OK",
+  Oregon: "OR", Pennsylvania: "PA", "Rhode Island": "RI", "South Carolina": "SC", "South Dakota": "SD", Tennessee: "TN", Texas: "TX", Utah: "UT", Vermont: "VT",
+  Virginia: "VA", Washington: "WA", "West Virginia": "WV", Wisconsin: "WI", Wyoming: "WY",
+};
+// FRED titles a county's series "Summit County, OH": a state's name in a search is
+// matched as its postal code (longest names first, so "West Virginia" isn't "Virginia").
+const STATE_NAME = new RegExp(`\\b(${Object.keys(POSTAL).sort((a, b) => b.length - a.length).join("|")})\\b`, "gi");
+const CODES = new Set(Object.values(POSTAL).map((c) => c.toLowerCase()));
+const byCode = (s) => s.replace(STATE_NAME, (m) => POSTAL[Object.keys(POSTAL).find((k) => k.toLowerCase() === m.toLowerCase())]);
+const words = (s) => (byCode(s).toLowerCase().match(/[a-z0-9]+/g) ?? []).filter((w) => (w.length > 2 || CODES.has(w)) && !["the", "and", "for", "all", "total"].includes(w));
+// Words are compared by their first five letters, so "store" finds "Stores".
+const stem = (w) => w.slice(0, 5);
+const hasWords = (title, want) => {
+  const have = new Set(words(title).map(stem));
+  return want.filter((w) => have.has(stem(w))).length;
+};
 
 /**
- * A FRED series found by `search` (words from its title, like 'retail sales
- * department stores'), as yearly values for `years` (or every year from `from` to
- * `to`): { title, units, id, points: [{ label, value }] }, or null.
+ * A FRED series as yearly values for `years`: the one `id` names, when its title
+ * matches `search`, or else the most popular series whose title has every word of
+ * `search` (FRED's own ranking puts "Average Price: Ground Beef" first for
+ * "department stores", so the words are checked here). `aggregation` is how a
+ * monthly or quarterly series becomes yearly: "avg" (a rate, a price, a count of
+ * jobs) or "sum" (a year's sales). Returns { title, units, id, frequency, points:
+ * [{ label, value }], source }, or null.
  */
-export async function fredSeries({ search, years = null, from = null, to = null }) {
+export async function fredSeries({ search, id = null, years = null, from = null, to = null, aggregation = "avg" }) {
   const key = loadEnv().FRED_API_KEY;
   if (!key) {
     console.log("  Official data: add FRED_API_KEY to .env (free at fred.stlouisfed.org) for FRED series.");
     return null;
   }
-  const found = await getJSON(`${FRED}/series/search?${new URLSearchParams({ search_text: search, api_key: key, file_type: "json", limit: "25", order_by: "search_rank" })}`, "fred search");
-  // The series whose title has the most of the search's words, then the most popular.
-  const want = words(search);
-  const score = (s) => want.filter((w) => words(s.title).includes(w)).length * 1000 + (s.popularity ?? 0);
-  // FRED also carries some series a company owns (an index, a survey), marked by a
-  // copyright notice; only the agencies' own public figures are used.
-  const series = [...(found.seriess ?? [])].filter((s) => !/discontinued/i.test(s.title) && !/copyright|©/i.test(s.notes ?? "")).sort((a, b) => score(b) - score(a))[0];
+  const want = words(search ?? "");
+  // A company's own series (an index, a survey) carries a copyright notice; only
+  // the agencies' own public figures are used.
+  const usable = (s) => !/discontinued/i.test(s.title) && !/copyright|©/i.test(s.notes ?? "");
+  let series = null;
+  if (id) {
+    const named = (await getJSON(`${FRED}/series?${new URLSearchParams({ series_id: id, api_key: key, file_type: "json" })}`, "fred series").catch(() => null))?.seriess?.[0];
+    // A remembered id is only trusted when its title says the same thing.
+    if (named && usable(named) && (!want.length || hasWords(named.title, want) >= Math.ceil(want.length * 0.6))) series = named;
+    else if (named) console.log(`  FRED ${id} is "${named.title}", not ${search}; searching instead.`);
+  }
+  if (!series && want.length) {
+    const found = await getJSON(`${FRED}/series/search?${new URLSearchParams({ search_text: search, api_key: key, file_type: "json", limit: "1000", order_by: "search_rank" })}`, "fred search");
+    series = (found.seriess ?? []).filter((s) => usable(s) && hasWords(s.title, want) === want.length).sort((a, b) => (b.popularity ?? 0) - (a.popularity ?? 0))[0] ?? null;
+    if (!series) console.log(`  FRED has no series titled with all of: ${want.join(", ")}.`);
+  }
   if (!series) return null;
   const span = years?.length ? [Math.min(...years), Math.max(...years)] : [from ?? 1950, to ?? new Date().getFullYear()];
   const obs = await getJSON(
-    `${FRED}/series/observations?${new URLSearchParams({ series_id: series.id, api_key: key, file_type: "json", observation_start: `${span[0]}-01-01`, observation_end: `${span[1]}-12-31`, frequency: "a", aggregation_method: "avg" })}`,
+    `${FRED}/series/observations?${new URLSearchParams({ series_id: series.id, api_key: key, file_type: "json", observation_start: `${span[0]}-01-01`, observation_end: `${span[1]}-12-31`, frequency: "a", aggregation_method: aggregation })}`,
     "fred observations",
   );
   const byYear = new Map((obs.observations ?? []).filter((o) => o.value !== ".").map((o) => [Number(o.date.slice(0, 4)), Number(o.value)]));
   const wanted = years?.length ? years : [...byYear.keys()];
   const points = wanted.filter((y) => byYear.has(y)).map((y) => ({ label: String(y), value: byYear.get(y) }));
-  return points.length ? { title: series.title, units: series.units, id: series.id, points, source: `FRED, Federal Reserve Bank of St. Louis (${series.id})` } : null;
+  const units = `${series.units}${series.frequency_short !== "A" ? (aggregation === "sum" ? ", a year's total" : ", the year's average") : ""}`;
+  return points.length ? { title: series.title, units, id: series.id, frequency: series.frequency_short, points, source: `FRED, Federal Reserve Bank of St. Louis (${series.id})` } : null;
 }
 
 /**
@@ -103,35 +138,72 @@ export async function censusPopulation({ place, years }) {
   return points.length ? { title: `Population of ${place}`, points, source: "U.S. Census Bureau" } : null;
 }
 
+const yearOf = (label) => Number(String(label).match(/\b(1[89]|20)\d\d\b/)?.[0]) || null;
+const SCALES = [1, 1e-3, 1e-6, 1e-9, 1e3, 1e6, 1e9];
+// The brief's own rounding: 8.7 allows 0.05 either way, 199,000 allows 500.
+function rounding(b) {
+  if (!b) return 0.5;
+  const text = String(b);
+  if (text.includes(".")) return 10 ** -text.split(".")[1].length / 2;
+  return 10 ** text.match(/0*$/)[0].length / 2;
+}
+// The same figure, as the brief rounded it.
+const exact = (a, b) => Math.abs(a - b) <= Math.max(rounding(b), 0.005 * Math.abs(b));
+// Near enough to be the same measure (a rough "about 200,000" included).
+const near = (a, b) => Math.abs(a - b) <= 0.1 * Math.abs(b) + rounding(b);
+
+// How official figures line up with the brief's: the power of a thousand that
+// brings them to the brief's scale (FRED gives some in millions), and how many agree.
+function lineUp(official, brief) {
+  const pairs = official.map((p) => [p.value, brief.find((q) => yearOf(q.label) === Number(p.label))?.value]).filter(([, b]) => b != null);
+  let best = { scale: 1, agree: 0, pairs: pairs.length };
+  for (const scale of SCALES) {
+    const agree = pairs.filter(([a, b]) => near(a * scale, b)).length;
+    if (agree > best.agree) best = { scale, agree, pairs: pairs.length };
+  }
+  return best;
+}
+
 /**
- * Fills a planned chart from its `data` (see src/scenes.mjs), returning the chart
- * with official points and source, and notes on where the brief's figures differ;
- * or the chart as it was, when nothing was found.
+ * Fills a planned chart from its `data` (see src/scenes.mjs): each point whose
+ * label has a year takes the official figure for that year. The official series
+ * is only used when it's the same measure as the brief's, so at least half the
+ * years are within a tenth of it; then any year that differs by more than the
+ * brief's own rounding is noted, as the narration may say it too. A series that agrees nowhere measures something else (another area, a
+ * year's total against a monthly average), so the chart keeps the brief's figures
+ * and the note says to check. Returns { chart, notes }.
  */
 export async function officialChart(chart) {
   const d = chart?.data;
   if (!d) return { chart, notes: [] };
-  const years = (chart.points ?? []).map((p) => Number(p.label.match(/\b(19|20)\d\d\b/)?.[0])).filter(Boolean);
-  const got =
+  const years = (chart.points ?? []).map((p) => yearOf(p.label)).filter(Boolean);
+  if (!years.length) return { chart, notes: ["its points have no years to fetch official figures for"] };
+  // A monthly or quarterly series could mean the year's average or its total; the brief's figures say which.
+  const tries =
     d.source === "census" && d.place
-      ? await censusPopulation({ place: d.place, years: d.years?.length ? d.years : years })
-      : d.source === "fred" && d.search
-        ? await fredSeries({ search: d.search, years: d.years?.length ? d.years : years.length ? years : null })
-        : null;
-  if (!got) return { chart, notes: [] };
-  // FRED gives some series in thousands or millions; the chart keeps the brief's scale when they're about the same.
-  const scale = (() => {
-    const pairs = got.points.map((p) => [p.value, chart.points.find((q) => q.label.includes(p.label))?.value]).filter(([, b]) => b);
-    if (!pairs.length) return 1;
-    const ratio = pairs.reduce((s, [a, b]) => s + b / a, 0) / pairs.length;
-    return [1, 1e-3, 1e-6, 1e-9, 1e3, 1e6].sort((x, y) => Math.abs(Math.log(ratio / x)) - Math.abs(Math.log(ratio / y)))[0];
-  })();
-  const notes = [];
-  for (const p of got.points) {
-    const theirs = chart.points.find((q) => q.label.includes(p.label));
-    const value = Math.round(p.value * scale * 100) / 100;
-    if (theirs && Math.abs(theirs.value - value) > Math.max(0.03 * Math.abs(value), 0.5)) notes.push(`${p.label}: the brief has ${theirs.value}, ${got.source} has ${value}`);
+      ? [await censusPopulation({ place: d.place, years })]
+      : d.source === "fred" && (d.search || d.series)
+        ? await (async () => {
+            const avg = await fredSeries({ search: d.search, id: d.series ?? null, years });
+            return avg && ["M", "Q", "W", "BW", "D"].includes(avg.frequency) ? [avg, await fredSeries({ search: d.search, id: avg.id, years, aggregation: "sum" })] : [avg];
+          })()
+        : [];
+  const found = tries.filter(Boolean).map((got) => ({ got, fit: lineUp(got.points, chart.points) }));
+  if (!found.length) return { chart, notes: [] };
+  const { got, fit } = found.sort((a, b) => b.fit.agree - a.fit.agree)[0];
+  if (fit.agree * 2 < fit.pairs || !fit.agree) {
+    const first = got.points.find((p) => years.includes(Number(p.label)));
+    const theirs = chart.points.find((q) => yearOf(q.label) === Number(first?.label));
+    return { chart, notes: [`${got.source}, "${got.title}" (${got.units}), doesn't match the brief (${first?.label}: ${first?.value} against ${theirs?.value}), so the chart keeps the brief's figures; check which is right`] };
   }
-  const points = got.points.map((p) => ({ label: p.label, value: Math.round(p.value * scale * 100) / 100, display: null }));
-  return { chart: { ...chart, points, source: got.source, data: { ...d, title: got.title } }, notes };
+  const notes = [];
+  const official = new Map(got.points.map((p) => [Number(p.label), Math.round(p.value * fit.scale * 1000) / 1000]));
+  const points = chart.points.map((p) => {
+    const value = official.get(yearOf(p.label));
+    if (value == null) return p;
+    if (exact(value, p.value)) return { ...p, value };
+    notes.push(`${p.label}: the brief has ${p.value}, ${got.source} has ${value}`);
+    return { ...p, value, display: null };
+  });
+  return { chart: { ...chart, points, source: got.source, data: { ...d, title: got.title, units: got.units } }, notes };
 }

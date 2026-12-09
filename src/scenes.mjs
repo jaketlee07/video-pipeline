@@ -56,8 +56,8 @@ const Scene = z.object({
         .object({
           source: z.enum(["census", "fred"]).describe("census: a town's, county's or state's population (2000 on); fred: a series the Federal Reserve's FRED database holds, like retail sales, jobs, unemployment, prices, or a county's population back to 1970"),
           place: z.string().nullable().describe("census: 'Fairfield, Alabama', 'Jefferson County, Alabama' or 'Alabama'; fred: null"),
-          search: z.string().nullable().describe("fred: words from the series' title, like 'unemployment rate Jefferson County Alabama' or 'retail sales department stores'; census: null"),
-          years: z.array(z.number().int()).nullable().describe("The years to plot, or null for the points' own years"),
+          search: z.string().nullable().describe("fred: the words of the series' title, every one of which must be in it, like 'unemployment rate Jefferson County Alabama' or 'advance retail sales department stores'; census: null"),
+          series: z.string().nullable().describe("fred: the series' FRED id when you know it for certain, like 'UNRATE' or 'RSDSELD' (it's checked against `search`); otherwise null. census: null"),
         })
         .nullable()
         .describe("When the chart's figures are a series an agency publishes, where to fetch them, so the chart shows the official numbers; null for anything else (a company's own figures, a budget, a survey)"),

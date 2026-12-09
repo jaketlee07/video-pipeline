@@ -52,14 +52,30 @@ function phraseOf(quote) {
 
 // "Walmart Inc. (WMT) (CIK 0000104169)" → "walmart inc"
 const nameOf = (display = "") => display.replace(/\(.*$/, "").toLowerCase().replace(/[^a-z0-9 ]+/g, " ").replace(/\s+/g, " ").trim();
-const firstWord = (name = "") => nameOf(name).split(" ").find((w) => w.length > 2) ?? "";
+// The company's first word in a document's source ("Walmart Inc. Form 10-K" →
+// "walmart"), past words that name the filing rather than the company.
+const NOT_NAMES = new Set(["sec", "the", "form", "annual", "quarterly", "report", "filing", "filed", "securities", "exchange", "commission", "proxy", "statement", "prospectus", "fiscal"]);
+const firstWord = (name = "") => nameOf(name).split(" ").find((w) => w.length > 2 && !NOT_NAMES.has(w) && !/^\d/.test(w)) ?? "";
+
+// The form a document's source or heading names, to prefer among the filings
+// that carry the same words (a 10-K's sentence is often in that day's press release too).
+export function formOf(doc) {
+  const text = `${doc?.source ?? ""} ${doc?.heading ?? ""}`;
+  if (/10-K|annual report/i.test(text)) return "10-K";
+  if (/10-Q|quarterly report/i.test(text)) return "10-Q";
+  if (/8-K|current report/i.test(text)) return "8-K";
+  if (/proxy/i.test(text)) return "DEF 14A";
+  if (/S-1|prospectus|registration statement/i.test(text)) return "S-1";
+  return null;
+}
 
 /**
  * The filing a quote comes from: { url, form, date, company } for the earliest
- * filing whose text has the quote, by `company` when it's given (a word of its
+ * filing whose text has the quote, of `form` when there's one (a 10-K over the
+ * 8-K press release that repeats it), by `company` when it's given (a word of its
  * name must match), or null. `year` narrows the search to that year and the next.
  */
-export async function findFiling({ quote, company = null, year = null }) {
+export async function findFiling({ quote, company = null, year = null, form = null }) {
   const agent = secAgent();
   const phrase = phraseOf(quote ?? "");
   if (!agent || phrase.split(" ").length < 4) return null;
@@ -88,7 +104,8 @@ export async function findFiling({ quote, company = null, year = null }) {
   }
   const word = company ? firstWord(company) : "";
   const fits = hits.filter((h) => h.adsh && h.file && h.cik && (!word || nameOf(h.company).includes(word)));
-  const first = fits.sort((a, b) => a.date.localeCompare(b.date))[0];
+  const isForm = (h) => (form && h.form.replace(/\/A$/, "").startsWith(form) ? 0 : 1);
+  const first = fits.sort((a, b) => isForm(a) - isForm(b) || a.date.localeCompare(b.date))[0];
   if (!first) return null;
   return {
     url: `https://www.sec.gov/Archives/edgar/data/${first.cik}/${first.adsh.replace(/-/g, "")}/${first.file}`,
