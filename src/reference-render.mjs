@@ -15,12 +15,12 @@
 // similarity to the reference falls below 0.98 (SSIM) is a difference, listed
 // by time; the command fails if there's any.
 import { execFileSync } from "node:child_process";
-import { copyFileSync, existsSync, linkSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { bundle } from "@remotion/bundler";
 import { renderMedia, selectComposition } from "@remotion/renderer";
-import { SFX_DIR } from "./sfx.mjs";
+import { publicFor } from "./public-dir.mjs";
 
 const MEDIA = fileURLToPath(new URL("../media/", import.meta.url));
 const ENTRY = fileURLToPath(new URL("../remotion/index.jsx", import.meta.url));
@@ -28,20 +28,11 @@ const OUT = join(MEDIA, "channel", "reference");
 const SECONDS = 20;
 const LEAD = 3; // seconds before the first clip
 const SIMILAR = 0.98;
-const FILE = /\.(mp4|mov|webm|wav|mp3|m4a|png|jpe?g|webp|gif|svg)$/i;
 
 const args = process.argv.slice(2);
 const update = args.includes("--update");
 const atArg = args.find((a) => a.startsWith("--at="))?.slice(5);
 const words = args.filter((a) => !a.startsWith("--")).join(" ").toLowerCase();
-
-// Every file path the props mention.
-function filesIn(value, out = new Set()) {
-  if (Array.isArray(value)) value.forEach((v) => filesIn(v, out));
-  else if (value && typeof value === "object") Object.values(value).forEach((v) => filesIn(v, out));
-  else if (typeof value === "string" && FILE.test(value)) out.add(value);
-  return out;
-}
 
 function pickVideo() {
   const meta = join(OUT, "reference.json");
@@ -61,25 +52,6 @@ function pickVideo() {
   return { slug, at: atArg ? Number(atArg) : saved?.slug === slug ? saved.at : null };
 }
 const mtime = (slug) => Number(execFileSync("stat", ["-f", "%m", join(MEDIA, slug, "render", "props.json")]).toString());
-
-// A public folder holding what the props need, as hard links.
-function publicFor(dir, props) {
-  const pub = join(MEDIA, ".cache", "reference-public");
-  rmSync(pub, { recursive: true, force: true });
-  mkdirSync(pub, { recursive: true });
-  const link = (from, to) => {
-    if (!existsSync(from)) throw new Error(`${from} is missing, so the reference can't be rendered.`);
-    mkdirSync(dirname(join(pub, to)), { recursive: true });
-    if (!existsSync(join(pub, to))) linkSync(from, join(pub, to));
-  };
-  const timing = JSON.parse(readFileSync(join(dir, "render", "timing.json"), "utf8"));
-  link(join(dir, timing.audio ?? "narration.wav"), "narration.wav");
-  if (props.music) link(join(dir, "music.wav"), "music.wav");
-  for (const e of props.sfx ?? []) link(join(SFX_DIR, `${e.sound}.mp3`), `sfx/${e.sound}.mp3`);
-  for (const file of filesIn(props.scenes)) link(join(dir, file), file);
-  for (const file of filesIn(props.clips)) link(join(dir, file), file);
-  return pub;
-}
 
 // Per-frame similarity of two videos: [{ frame, ssim }].
 function compare(a, b) {
@@ -104,7 +76,7 @@ async function main() {
   const reference = join(OUT, "reference.mp4");
 
   console.log(`Rendering ${SECONDS} s of ${slug} from ${at.toFixed(1)} s (frames ${range[0]}–${range[1]}), at half size...`);
-  const publicDir = publicFor(dir, props);
+  const publicDir = publicFor(dir, props, "reference-public");
   try {
     const serveUrl = await bundle({ entryPoint: ENTRY, publicDir });
     const composition = await selectComposition({ serveUrl, id: "LongForm", inputProps: props });

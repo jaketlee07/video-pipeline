@@ -211,6 +211,19 @@ test("a tag that would cover a name on the map moves to the top, or is left out"
   assert.deepEqual(tagPlace(tag, { ground: null, frames }), { place: "bottom" });
 });
 
+test("a building shown in 3D keeps tags off it once its outline is drawn", () => {
+  const frames = 300;
+  const change = { kind: "change", build: "rise", site: { x0: 0.25, x1: 0.75, y0: 0.33, y1: 0.67 }, wipeAt: 90, intro: true };
+  // Before the outline draws, nothing to cover.
+  assert.deepEqual(tagPlace({ text: "~3,500", note: "jobs", at: 0.2, until: 1 }, { change, frames }), { place: "bottom" });
+  // Once it stands, the building fills the middle and reaches down to where a tag
+  // goes: the tag can't go at the bottom.
+  const later = tagPlace({ text: "~3,500", note: "jobs", at: 5, until: 7 }, { change, frames });
+  assert.notEqual(later.place, "bottom");
+  // A plain before-and-after of the same site circles it, later.
+  assert.equal(tagPlace({ text: "~3,500", note: "jobs", at: 0.2, until: 1 }, { change: { ...change, build: null, circle: true }, frames }).place, "bottom");
+});
+
 test("a drop over two steps of the retention curve is one drop", () => {
   // 100 viewers; 15 leave from 0:10 to 0:20 and 22 more by 0:30, then a slow leak.
   const watch = [1, 1, 0.85, 0.63, 0.6, 0.57, 0.54, 0.51, 0.48, 0.45, 0.42];

@@ -1,0 +1,13 @@
+{
+  "id": "desk",
+  "name": "Night desk",
+  "for": "Data-heavy investigations; the channel's standing look",
+  "about": "Navy ground with a drifting dot grid; full-colour photos with a slow push; labels on an amber bar at the top left, numbers big in amber at the bottom; a push-and-blur to a new place, a wipe between parts, dissolves across years, straight cuts otherwise.",
+  "transitions": {
+    "part": "wipe",
+    "time": "dissolve",
+    "place": "zoom",
+    "reveal": "cut",
+    "next": "cut"
+  }
+}

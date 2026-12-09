@@ -1,0 +1,32 @@
+{
+  "id": "archive",
+  "name": "Archive",
+  "for": "Stories carried by their past: decades of history, a place that rose and fell",
+  "about": "Warm charcoal ground with a fine paper grain; photos a little warm and faded, and shown as prints laid on the table; labels typed on paper strips; numbers stamped; dissolves across time and between places, a wipe between parts.",
+  "colors": {
+    "background": "#14110D",
+    "panel": "#221C15",
+    "land": "#1E1812",
+    "landHighlight": "#3A2F22",
+    "line": "#4B3F30",
+    "accent2": "#A3C4A8",
+    "glow": "#241D15",
+    "mapCounty": "#4A3D2E",
+    "mapState": "#66563F",
+    "mapNation": "#85725A"
+  },
+  "label": "typed",
+  "tag": "stamp",
+  "ground": "grain",
+  "layouts": {
+    "photo": "print"
+  },
+  "grade": "sepia(0.32) saturate(0.82) contrast(1.05) brightness(0.98)",
+  "transitions": {
+    "part": "wipe",
+    "time": "dissolve",
+    "place": "dissolve",
+    "reveal": "cut",
+    "next": "cut"
+  }
+}

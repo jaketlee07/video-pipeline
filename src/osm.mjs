@@ -104,12 +104,13 @@ function inside([x, y], ring) {
 // point: North Randall's Amazon warehouse is a named point sitting on an unnamed
 // building outline. From Overpass, cached with the Nominatim searches. Returns
 // { box: [south, north, west, east], rings, area } for the building the point is
-// inside (or, failing that, the largest one within `meters`), or null.
-export async function footprintAt(lat, lon, meters = 60) {
-  const key = `overpass|building|${lat.toFixed(6)},${lon.toFixed(6)}|${meters}`;
+// inside (or, failing that, the largest one within `meters`), or null. With `date`
+// ("2013-06-01T00:00:00Z"), the map as it stood then: a building since torn down.
+export async function footprintAt(lat, lon, meters = 60, date = null) {
+  const key = `overpass|building|${lat.toFixed(6)},${lon.toFixed(6)}|${meters}${date ? `|${date}` : ""}`;
   const cache = existsSync(CACHE) ? JSON.parse(readFileSync(CACHE, "utf8")) : {};
   if (!(key in cache)) {
-    const query = `[out:json][timeout:25];way(around:${meters},${lat},${lon})[building];out geom;`;
+    const query = `[out:json][timeout:25]${date ? `[date:"${date}"]` : ""};way(around:${meters},${lat},${lon})[building];out geom;`;
     let ways = null;
     // The main Overpass server is often busy (502, 504); two mirrors back it up.
     for (const server of OVERPASS) {
@@ -126,7 +127,8 @@ export async function footprintAt(lat, lon, meters = 60) {
         break;
       }
     }
-    const found = ways ? ways.map((w) => w.geometry.map((g) => [Math.round(g.lon * 1e6) / 1e6, Math.round(g.lat * 1e6) / 1e6])) : await buildingsAtAddress(lat, lon);
+    // An address lookup is today's map, no use for an earlier date.
+    const found = ways ? ways.map((w) => w.geometry.map((g) => [Math.round(g.lon * 1e6) / 1e6, Math.round(g.lat * 1e6) / 1e6])) : date ? null : await buildingsAtAddress(lat, lon);
     if (!found) return null;
     const fresh = existsSync(CACHE) ? JSON.parse(readFileSync(CACHE, "utf8")) : {};
     fresh[key] = cache[key] = found;

@@ -1,0 +1,32 @@
+{
+  "id": "ledger",
+  "name": "Ledger",
+  "for": "Follow the money: tax breaks, subsidies, budgets, who paid",
+  "about": "Deep green-black ground ruled like a ledger; photos slightly muted; labels in boxes; numbers as the total on a till receipt, and a number scene laid out as a receipt; an iris between parts, slides between places.",
+  "colors": {
+    "background": "#0C1411",
+    "panel": "#15231D",
+    "land": "#13201A",
+    "landHighlight": "#22382D",
+    "line": "#2E463A",
+    "accent2": "#66C2A0",
+    "glow": "#17261F",
+    "mapCounty": "#2F4A3D",
+    "mapState": "#46685A",
+    "mapNation": "#5F8574"
+  },
+  "label": "box",
+  "tag": "receipt",
+  "ground": "ruled",
+  "layouts": {
+    "number": "receipt"
+  },
+  "grade": "saturate(0.86) contrast(1.06)",
+  "transitions": {
+    "part": "iris",
+    "time": "dissolve",
+    "place": "slide",
+    "reveal": "cut",
+    "next": "cut"
+  }
+}

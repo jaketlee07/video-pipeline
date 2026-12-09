@@ -1,5 +1,5 @@
 import { AbsoluteFill, Easing, Img, interpolate, spring, staticFile, useCurrentFrame, useVideoConfig } from "remotion";
-import { colors, fonts } from "../theme.js";
+import { colors, fonts, lookStyle } from "../theme.js";
 import { Backdrop } from "./Backdrop.jsx";
 
 // Simple line icons on a 64×64 grid, drawn in the card's text color. Functions,
@@ -198,7 +198,7 @@ export function Flow({ flow }) {
     <Backdrop>
       <div style={{ position: "absolute", left: 120, top: 64, opacity: titleIn }}>
         <div style={{ width: interpolate(titleIn, [0, 1], [0, 120]), height: 8, borderRadius: 4, background: colors.accent, marginBottom: 18 }} />
-        <div style={{ fontFamily: fonts.display, fontWeight: 800, fontSize: 64, lineHeight: 1, color: colors.text, textTransform: "uppercase", letterSpacing: 1 }}>
+        <div style={{ fontFamily: fonts.display, fontWeight: 800, fontSize: 64, lineHeight: 1, color: colors.text, textTransform: lookStyle.caps, letterSpacing: 1 }}>
           {flow.title}
         </div>
       </div>
@@ -316,7 +316,7 @@ export function Flow({ flow }) {
                 {arc.kind === "blocked" && <span style={{ color }}>✕ </span>}
                 {arc.label}
               </div>
-              {arc.amount && <div style={{ fontFamily: fonts.display, fontWeight: 800, fontSize: 40, lineHeight: 1.1, color }}>{arc.amount}</div>}
+              {arc.amount && <div style={{ fontFamily: fonts.figure, fontWeight: 800, fontSize: 40, lineHeight: 1.1, color: arc.kind === "money" ? colors.accent : color }}>{arc.amount}</div>}
             </div>
           </AbsoluteFill>
         );

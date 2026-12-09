@@ -1,5 +1,5 @@
 import { AbsoluteFill, Easing, Img, interpolate, spring, staticFile, useCurrentFrame, useVideoConfig } from "remotion";
-import { BOTTOM_SPACE, colors, fonts } from "../theme.js";
+import { BOTTOM_SPACE, colors, fonts, lookStyle } from "../theme.js";
 import { Desk } from "./Document.jsx";
 import { Mark, loopPath, seedOf, strokePath } from "./Scribble.jsx";
 
@@ -55,7 +55,7 @@ function DateTag({ iso, top }) {
         fontSize: 64,
         lineHeight: 1,
         letterSpacing: 1,
-        textTransform: "uppercase",
+        textTransform: lookStyle.caps,
         color: colors.text,
         boxShadow: "0 6px 18px rgba(0, 0, 0, 0.35)",
       }}

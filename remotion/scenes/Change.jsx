@@ -1,5 +1,7 @@
 import { AbsoluteFill, Easing, Img, interpolate, staticFile, useCurrentFrame, useVideoConfig } from "remotion";
-import { colors, fonts } from "../theme.js";
+import { colors, fonts, graded, lookStyle } from "../theme.js";
+import { Build } from "./Build.jsx";
+import { StyledLabel } from "./LookLabel.jsx";
 import { Mark, loopPath, seedOf } from "./Scribble.jsx";
 
 const W = 1920;
@@ -21,7 +23,7 @@ function YearTag({ year }) {
         fontSize: 92,
         lineHeight: 1,
         letterSpacing: 2,
-        color: colors.text,
+        color: colors.overlay,
       }}
     >
       {year}
@@ -37,8 +39,14 @@ function YearTag({ year }) {
 // (`elapsed`, frames, and `wipeAt`, set by src/render.mjs) carries the wipe and
 // the circle on from there, so a short first scene doesn't skip them: the circle
 // draws on screen, never pops in finished. `was` names the site in the before
-// year ("Randall Park Mall"); the label reads it until the line passes.
+// year ("Randall Park Mall"); the label reads it until the line passes. With
+// `build`, the change is shown in 3D instead (Build.jsx).
 export function Change({ media, dim = false }) {
+  if (media.build) return <Build media={media} dim={dim} />;
+  return <Wipe media={media} dim={dim} />;
+}
+
+function Wipe({ media, dim }) {
   const frame = useCurrentFrame();
   const { fps, durationInFrames } = useVideoConfig();
   const t = frame / Math.max(1, durationInFrames - 1);
@@ -64,7 +72,7 @@ export function Change({ media, dim = false }) {
   const layer = (shot, clip) => (
     <AbsoluteFill style={{ clipPath: clip }}>
       <AbsoluteFill style={{ transform: `scale(${push})`, transformOrigin: `${cx}px ${cy}px` }}>
-        <Img src={staticFile(shot.src)} style={{ width: W, height: H, objectFit: "cover", filter: "contrast(1.06) saturate(1.12)" }} />
+        <Img src={staticFile(shot.src)} style={{ width: W, height: H, objectFit: "cover", filter: graded("contrast(1.06) saturate(1.12)") }} />
       </AbsoluteFill>
       {!dim && <YearTag year={shot.year} />}
     </AbsoluteFill>
@@ -94,17 +102,18 @@ export function Change({ media, dim = false }) {
           />
         </svg>
       )}
-      {labelIn > 0 && !dim && (
+      {labelIn > 0 && !dim && lookStyle.label !== "bar" && <StyledLabel text={media.was && now < 0.5 ? media.was : media.label} note={media.sublabel} p={labelIn} />}
+      {labelIn > 0 && !dim && lookStyle.label === "bar" && (
         <>
           <AbsoluteFill style={{ background: "radial-gradient(ellipse at 0% 0%, rgba(8, 12, 20, 0.7) 0%, rgba(8, 12, 20, 0) 42%)", opacity: labelIn }} />
           <div style={{ position: "absolute", left: 70, top: 58, opacity: labelIn, transform: `translateY(${(1 - labelIn) * -12}px)` }}>
-            <div style={{ position: "relative", fontFamily: fonts.display, fontWeight: 800, fontSize: 58, lineHeight: 1, letterSpacing: 1, textTransform: "uppercase", color: colors.text, textShadow: "0 2px 8px rgba(0, 0, 0, 0.7)" }}>
+            <div style={{ position: "relative", fontFamily: fonts.display, fontWeight: 800, fontSize: 58, lineHeight: 1, letterSpacing: 1, textTransform: lookStyle.caps, color: colors.overlay, textShadow: "0 2px 8px rgba(0, 0, 0, 0.7)" }}>
               {/* One name goes before the other comes, never both at once. */}
               <div style={{ opacity: media.was ? Math.max(0, 2 * now - 1) : 1 }}>{media.label}</div>
               {media.was && now < 0.5 && <div style={{ position: "absolute", left: 0, top: 0, whiteSpace: "nowrap", opacity: 1 - 2 * now }}>{media.was}</div>}
             </div>
             {media.sublabel && (
-              <div style={{ marginTop: 8, fontFamily: fonts.body, fontWeight: 600, fontSize: 30, color: colors.text, textShadow: "0 1px 6px rgba(0, 0, 0, 0.8)" }}>{media.sublabel}</div>
+              <div style={{ marginTop: 8, fontFamily: fonts.body, fontWeight: 600, fontSize: 30, color: colors.overlay, textShadow: "0 1px 6px rgba(0, 0, 0, 0.8)" }}>{media.sublabel}</div>
             )}
           </div>
         </>

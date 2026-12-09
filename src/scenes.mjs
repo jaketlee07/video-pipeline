@@ -112,6 +112,10 @@ const Scene = z.object({
       gone: z.number().int().nullable().describe("With `was`: the first year the old buildings were gone (torn down, the ground cleared), from the brief; a photo from then on is labelled as the former site. Null if they still stand or the brief doesn't say"),
       opened: z.number().int().nullable().describe("The first year the new building stood there (built or opened), from the brief; only a photo from then on carries its name. Null if the brief doesn't say"),
       hidden: z.boolean().describe("True when the narration only reveals later what the site became (who moved in), so this scene must not name it yet: the after side reads as the former site. Otherwise false"),
+      build: z
+        .enum(["rise", "sink", "ghost"])
+        .nullable()
+        .describe("To show the change in 3D instead of the wipe: \"rise\" (a big new building on cleared or empty land rises out of the ground), \"sink\" (a building torn down sinks into the ground), \"ghost\" (a building that was proposed and never built rises as a see-through frame over the site as it is today). Only for the change the story turns on, at most one a video, in a scene of five seconds or more. Otherwise null"),
     })
     .nullable()
     .describe("For aerial scenes about what got built, torn down or emptied at the site, otherwise null"),

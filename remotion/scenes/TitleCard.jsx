@@ -41,7 +41,7 @@ export function TitleCard({ title, backdrop, seed, light = false }) {
     );
   }
   // Balanced lines: a two-line title never leaves one word alone on the second.
-  const block = { maxWidth: 1500, textAlign: "center", textWrap: "balance", color: colors.text, textShadow: backdrop ? "0 2px 6px rgba(0, 0, 0, 0.85), 0 4px 30px rgba(0, 0, 0, 0.6)" : "none" };
+  const block = { maxWidth: 1500, textAlign: "center", textWrap: "balance", color: backdrop ? colors.overlay : colors.text, textShadow: backdrop ? "0 2px 6px rgba(0, 0, 0, 0.85), 0 4px 30px rgba(0, 0, 0, 0.6)" : "none" };
 
   let content;
   if (style === "quote") {
@@ -50,7 +50,7 @@ export function TitleCard({ title, backdrop, seed, light = false }) {
         <div style={{ fontFamily: fonts.display, fontWeight: 800, fontSize: 200, lineHeight: 0.6, color: colors.accent, opacity: bar }}>“</div>
         <Words text={text} style={{ ...block, fontFamily: fonts.body, fontWeight: 600, fontSize: sizeFor(text, [[70, 64], [140, 54], [999, 46]]), lineHeight: 1.3 }} />
         {attribution && (
-          <div style={{ marginTop: 36, fontFamily: fonts.body, fontWeight: 500, fontSize: 36, color: colors.muted, opacity: tagIn }}>— {attribution}</div>
+          <div style={{ marginTop: 36, fontFamily: fonts.body, fontWeight: 500, fontSize: 36, color: backdrop ? colors.overlayMuted : colors.muted, opacity: tagIn }}>— {attribution}</div>
         )}
       </>
     );

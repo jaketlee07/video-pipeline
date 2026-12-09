@@ -2,7 +2,7 @@ import { geoPath } from "d3-geo";
 import { feature, mesh } from "topojson-client";
 import us from "us-atlas/counties-albers-10m.json";
 import { AbsoluteFill, Easing, interpolate, spring, useCurrentFrame, useVideoConfig } from "remotion";
-import { BOTTOM_SPACE, colors, fonts } from "../theme.js";
+import { BOTTOM_SPACE, colors, fonts, lookStyle } from "../theme.js";
 import { Aerial } from "./Aerial.jsx";
 import { Mark, loopPath, seedOf } from "./Scribble.jsx";
 
@@ -40,7 +40,7 @@ function Inset({ inset }) {
         </g>
         <circle cx={(inset.x - x0) * k} cy={(inset.y - y0) * k} r={9} fill={colors.accent} stroke={colors.text} strokeWidth={3} />
       </svg>
-      <div style={{ marginTop: 10, fontFamily: fonts.body, fontWeight: 700, fontSize: 22, letterSpacing: 3, textTransform: "uppercase", color: colors.muted }}>{inset.name}</div>
+      <div style={{ marginTop: 10, fontFamily: fonts.body, fontWeight: 700, fontSize: 22, letterSpacing: 3, textTransform: lookStyle.caps, color: colors.muted }}>{inset.name}</div>
     </div>
   );
 }
@@ -109,8 +109,8 @@ function TallyMap({ map }) {
       <svg width={1920} height={1080}>
         <g transform={`translate(${tx} ${ty}) scale(${scale})`}>
           <path d={NATION} fill={colors.land} />
-          <path d={STATE_LINES} stroke="#5A6B8F" strokeWidth={2} {...thin} />
-          <path d={NATION} stroke="#6B7DA3" strokeWidth={2.5} {...thin} />
+          <path d={STATE_LINES} stroke={colors.mapState} strokeWidth={2} {...thin} />
+          <path d={NATION} stroke={colors.mapNation} strokeWidth={2.5} {...thin} />
         </g>
         {order.map((d, i) => {
           const s = spring({ frame: frame - shownAt(d), fps, config: { damping: 12, mass: 0.5 } });
@@ -138,7 +138,7 @@ function TallyMap({ map }) {
             <g opacity={1 - z}>
               <circle cx={x} cy={y} r={20 + 50 * ring} fill="none" stroke={ratings ? (RATING[odd.group] ?? colors.text) : RESULT.for} strokeWidth={4} opacity={(1 - ring) * one} />
               {/* A ratings map names it on the left, clear of the East Coast's dots. */}
-              <text x={ratings ? x - 38 : x + 38} y={y + 16} textAnchor={ratings ? "end" : "start"} fontFamily={fonts.display} fontWeight={800} fontSize={58} letterSpacing={1} fill={colors.text} stroke={colors.background} strokeWidth={9} paintOrder="stroke" opacity={one} style={{ textTransform: "uppercase" }}>
+              <text x={ratings ? x - 38 : x + 38} y={y + 16} textAnchor={ratings ? "end" : "start"} fontFamily={fonts.display} fontWeight={800} fontSize={58} letterSpacing={1} fill={colors.text} stroke={colors.background} strokeWidth={9} paintOrder="stroke" opacity={one} style={{ textTransform: lookStyle.caps }}>
                 {ratings ? odd.label : `${odd.label}, ${STATE_ABBR[odd.state] ?? odd.state}`}
                 {ratings && <tspan fill={RATING[odd.group] ?? colors.text}>{` · ${odd.rating}`}</tspan>}
               </text>
@@ -150,7 +150,7 @@ function TallyMap({ map }) {
       <div style={{ position: "absolute", left: 70, top: 56, opacity: interpolate(frame, [countAt, countAt + 6], [0, 1], clamp) * (1 - z) }}>
         <div style={{ fontFamily: fonts.display, fontWeight: 800, fontSize: 96, lineHeight: 1, color: colors.text }}>
           {counted}
-          <span style={{ fontSize: 44, marginLeft: 16, letterSpacing: 2, color: colors.muted, textTransform: "uppercase" }}>{map.title ?? "local votes"}</span>
+          <span style={{ fontSize: 44, marginLeft: 16, letterSpacing: 2, color: colors.muted, textTransform: lookStyle.caps }}>{map.title ?? "local votes"}</span>
         </div>
         {ratings ? (
           <>
@@ -257,9 +257,9 @@ export function MapScene({ map }) {
               vectorEffect="non-scaling-stroke"
             />
           ))}
-          <path d={COUNTY_LINES} stroke="#3E4F74" strokeWidth={1.2} opacity={countyOpacity} {...thin} />
-          <path d={STATE_LINES} stroke="#5A6B8F" strokeWidth={2.2} {...thin} />
-          <path d={NATION} stroke="#6B7DA3" strokeWidth={2.5} {...thin} />
+          <path d={COUNTY_LINES} stroke={colors.mapCounty} strokeWidth={1.2} opacity={countyOpacity} {...thin} />
+          <path d={STATE_LINES} stroke={colors.mapState} strokeWidth={2.2} {...thin} />
+          <path d={NATION} stroke={colors.mapNation} strokeWidth={2.5} {...thin} />
         </g>
         {map.style === "route" && map.points.length >= 2 && (
           <line

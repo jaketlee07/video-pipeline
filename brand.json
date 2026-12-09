@@ -1,0 +1,49 @@
+{
+  "name": "Everyday Case Study",
+  "about": "What every video keeps, whatever look it wears. A look changes only the ground's tint and texture, the second colour, a light photo tint, how labels, tags and a few layouts are set, and how it cuts; it can't change these, so the looks stay one channel.",
+  "colors": {
+    "accent": "#FFB547",
+    "accentOnPaper": "#955600",
+    "marker": "rgba(255, 181, 71, 0.55)"
+  },
+  "fonts": {
+    "figure": "Barlow Condensed",
+    "display": "Barlow Condensed",
+    "body": "Inter",
+    "serif": "Source Serif 4",
+    "mono": "IBM Plex Mono"
+  },
+  "caps": true,
+  "tab": {
+    "words": [
+      "EVERYDAY",
+      "CASE STUDY"
+    ],
+    "navy": "#0E1420",
+    "paper": "#F3EFE6"
+  },
+  "looksMayChange": {
+    "colors": [
+      "background",
+      "panel",
+      "land",
+      "landHighlight",
+      "line",
+      "accent2",
+      "glow",
+      "mapCounty",
+      "mapState",
+      "mapNation"
+    ]
+  },
+  "keeps": [
+    "Luis narrates every video",
+    "The channel's name on a tab at the top of the opening, coloured as on the banner (EVERYDAY on navy, CASE STUDY on amber), dropping in with a pop for the first four seconds",
+    "A dark ground in every look, with light text: only its tint and texture change",
+    "One type family: Barlow Condensed for headings, labels and numbers, always in capitals; Inter for captions and quotes",
+    "Amber for what matters: the pen circles and underlines, the highlighter on documents, number tags, the line or bar that answers the question",
+    "Real documents, websites and meeting clips on screen, with the line that matters marked",
+    "The thumbnail style: a hook headline with its key words in amber, a bright real photo, one circled callout",
+    "Captions uploaded as the exact .srt"
+  ]
+}

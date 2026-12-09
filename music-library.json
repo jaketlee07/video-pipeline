@@ -1,0 +1,159 @@
+{
+  "about": "The channel's music library: instrumental beds composed once by ElevenLabs Music (npm run music:library) and reused by every video, in media/music/<mood>/<n>-<name>.mp3. Not tied to a look: the music picker (src/music.mjs) gives each part of a script a mood and can ask for the track whose sound fits best, and steers away from the tracks the last two videos used. Add a track by adding it here and running npm run music:library -- --go; only missing ones are composed.",
+  "seconds": 150,
+  "underVoice": "No lead melody, no vocals, no big drops or drum fills; made to sit quietly under a narrator's voice. Instrumental.",
+  "moods": {
+    "curious": {
+      "for": "light and steady, for setting things up and explaining how something works",
+      "tracks": [
+        {
+          "name": "paper-trail",
+          "sound": "Light, curious documentary underscore. Pizzicato strings, soft marimba and felt piano, steady mid tempo around 100 BPM, playful but restrained."
+        },
+        {
+          "name": "receipt",
+          "sound": "Minimal electronic explainer bed. Soft plucked synth arpeggio, warm pad, light brushed percussion, 95 BPM, inquisitive and steady, sparse."
+        },
+        {
+          "name": "main-street",
+          "sound": "Gentle, curious underscore. Acoustic guitar harmonics, glockenspiel and soft upright bass, 90 BPM, warm and thoughtful, sparse arrangement."
+        },
+        {
+          "name": "field-notes",
+          "sound": "Curious, lightly quirky documentary underscore. Muted electric guitar plucks, soft Rhodes chords, brushed snare and shaker, 96 BPM, inquisitive and understated."
+        }
+      ]
+    },
+    "tense": {
+      "for": "dark and building, for reveals, closures and things going wrong",
+      "tracks": [
+        {
+          "name": "undertow",
+          "sound": "Dark, tense documentary underscore. Low sustained cello drones, pulsing synth bass at 80 BPM, soft ticking percussion, slowly building suspense."
+        },
+        {
+          "name": "ledger",
+          "sound": "Ominous investigative score. Deep piano notes, muted string ostinato, subtle heartbeat kick, cold atmosphere, steady tension without big hits."
+        },
+        {
+          "name": "fault-line",
+          "sound": "Brooding minimal electronic tension bed. Dark analog pad, low pulsing bass, distant metallic textures, 85 BPM, restrained and uneasy."
+        },
+        {
+          "name": "paper-cut",
+          "sound": "Tense investigative underscore. Staccato low strings, ticking clock-like percussion, a dark sustained synth, 88 BPM, steady pressure, no hits."
+        }
+      ]
+    },
+    "somber": {
+      "for": "slow and reflective, for the people and places that lose out",
+      "tracks": [
+        {
+          "name": "empty-lot",
+          "sound": "Slow, reflective documentary underscore. Sparse felt piano, soft string pad, gentle and sad, 65 BPM, lots of space, no crescendos."
+        },
+        {
+          "name": "closing-time",
+          "sound": "Melancholy ambient bed. Warm cello and viola long notes, quiet piano, the feeling of an empty small town, slow and still."
+        },
+        {
+          "name": "last-shift",
+          "sound": "Somber acoustic underscore. Fingerpicked acoustic guitar, soft ambient pad, slow 70 BPM, quiet and wistful, minimal."
+        },
+        {
+          "name": "long-winter",
+          "sound": "Bleak, quiet underscore. Bowed double bass and a distant harmonium, slow and spacious, 60 BPM, the feeling of a shuttered place in winter."
+        }
+      ]
+    },
+    "hopeful": {
+      "for": "warm and rising, for turnarounds, the takeaway and the ending",
+      "tracks": [
+        {
+          "name": "new-ground",
+          "sound": "Warm, hopeful documentary underscore. Gentle piano chords, slowly rising strings, soft pulsing synth, 90 BPM, uplifting but restrained."
+        },
+        {
+          "name": "reopening",
+          "sound": "Optimistic ambient bed. Bright plucked guitar, warm pads, light shaker, 100 BPM, steady and positive, sparse."
+        },
+        {
+          "name": "way-forward",
+          "sound": "Quietly hopeful closing theme. Piano and strings, a slow build to a warm resolution, 80 BPM, cinematic but understated."
+        },
+        {
+          "name": "open-road",
+          "sound": "Gently hopeful underscore. Fingerpicked acoustic guitar and soft mandolin, light pads, 92 BPM, warm and moving forward, Americana feel, understated."
+        }
+      ]
+    },
+    "driving": {
+      "for": "steady momentum, for a fast run of facts, numbers stacking up, a business growing or a process in motion",
+      "tracks": [
+        {
+          "name": "conveyor",
+          "sound": "Driving minimal electronic underscore. Pulsing muted synth bass in eighth notes, tight kick and closed hi-hat, a soft arpeggio, 112 BPM, forward momentum, restrained."
+        },
+        {
+          "name": "supply-line",
+          "sound": "Propulsive documentary underscore. Muted electric guitar ostinato, staccato strings, light toms, 108 BPM, purposeful and steady, no big build."
+        },
+        {
+          "name": "night-shift",
+          "sound": "Driving industrial bed. Mechanical percussion loops, low analog bass pulse, metallic textures, 104 BPM, relentless but quiet."
+        }
+      ]
+    },
+    "wonder": {
+      "for": "wide and airy, for scale: aerial shots, maps, how big or far something is",
+      "tracks": [
+        {
+          "name": "overhead",
+          "sound": "Wide, airy ambient underscore. Slow evolving pads, a gentle high piano motif, soft swells, 70 BPM, a sense of scale and distance, calm."
+        },
+        {
+          "name": "grid-lines",
+          "sound": "Expansive minimal underscore. Glassy synth arpeggios over long string chords, 84 BPM, spacious and curious, like looking down at a city at night."
+        },
+        {
+          "name": "horizon",
+          "sound": "Open, cinematic ambient bed. Low warm drones, soft brass-like pads and slow swells, 66 BPM, vast and quiet."
+        }
+      ]
+    },
+    "nostalgic": {
+      "for": "warm and faded, for the past: old photos, how a place used to be, what people remember",
+      "tracks": [
+        {
+          "name": "food-court",
+          "sound": "Nostalgic, slightly faded underscore. Warm Rhodes electric piano, soft tape-saturated drums, gentle bass, 84 BPM, the feel of an old mall in the 1980s, wistful."
+        },
+        {
+          "name": "old-reel",
+          "sound": "Nostalgic underscore with a vintage feel. Soft upright piano with a little tape wobble, light vinyl crackle, brushed drums, 76 BPM, warm memory."
+        },
+        {
+          "name": "grand-opening",
+          "sound": "Bittersweet retro underscore. Clean electric guitar with chorus, soft synth strings, 1980s feel, 88 BPM, warm but fading."
+        }
+      ]
+    },
+    "playful": {
+      "for": "light and wry, for irony, odd details, a company's own marketing, numbers that sound absurd",
+      "tracks": [
+        {
+          "name": "fine-print",
+          "sound": "Playful, wry underscore. Pizzicato strings, bassoon and clarinet staccato, light woodblock, 104 BPM, mischievous but restrained."
+        },
+        {
+          "name": "price-check",
+          "sound": "Light, quirky explainer bed. Plucked ukulele, glockenspiel, soft hand claps, upright bass, 110 BPM, cheeky and bright, sparse."
+        },
+        {
+          "name": "loophole",
+          "sound": "Sly, playful jazz underscore. Walking upright bass, soft brushed drums and vibraphone, 100 BPM, knowing and light."
+        }
+      ]
+    }
+  }
+}

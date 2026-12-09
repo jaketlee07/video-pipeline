@@ -1,6 +1,6 @@
 The script below for "{{title}}" follows one main place, {{place}}, but it goes too long without it. The screen follows the narration, so while the story is elsewhere the main place is off screen too, and viewers drift once it has been gone about two minutes. Every video on this channel so far has broken this rule, so it's checked in the draft.
 
-The stretches without {{place}}, at the narrator's pace of about 170 words a minute:
+The stretches without {{place}}, at the narrator's pace of about 145 words a minute:
 
 {{gaps}}
 

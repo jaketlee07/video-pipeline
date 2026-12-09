@@ -58,5 +58,89 @@
     "seconds": 0.8,
     "made": "2026-12-01T16:22:54.772Z",
     "gainDb": 6.3
+  },
+  "tick-2": {
+    "text": "a short run of soft digital ticks, like a counter rolling up quickly, clean and quiet",
+    "seconds": 0.7,
+    "made": "2026-12-09T17:10:40.296Z",
+    "gainDb": 3.7
+  },
+  "swish-2": {
+    "text": "a light swish of a paper card sliding quickly into place, short and clean",
+    "seconds": 0.5,
+    "made": "2026-12-09T17:10:42.053Z",
+    "gainDb": 4.1
+  },
+  "swish-3": {
+    "text": "a light swish of a paper card sliding quickly into place, short and clean",
+    "seconds": 0.6,
+    "made": "2026-12-09T17:10:43.381Z",
+    "gainDb": 8.8
+  },
+  "rise-2": {
+    "text": "a short soft airy swell as a title appears, subtle, clean, no music",
+    "seconds": 0.9,
+    "made": "2026-12-09T17:10:44.840Z",
+    "gainDb": -0.8
+  },
+  "pen-2": {
+    "text": "a felt-tip marker quickly drawing a circle on paper, close up, short",
+    "seconds": 0.8,
+    "made": "2026-12-09T17:10:46.340Z",
+    "gainDb": 5.6
+  },
+  "slide-1": {
+    "text": "a smooth soft glide of a photo print sliding across a wooden table, short, clean, no impact",
+    "seconds": 0.7,
+    "made": "2026-12-09T17:10:48.465Z",
+    "gainDb": 1
+  },
+  "slide-2": {
+    "text": "a smooth soft glide of a photo print sliding across a wooden table, short, clean, no impact",
+    "seconds": 0.7,
+    "made": "2026-12-09T17:10:49.948Z",
+    "gainDb": 5.8
+  },
+  "shutter": {
+    "text": "a soft mechanical camera iris closing and opening, a quiet click and whirr, short and clean",
+    "seconds": 0.6,
+    "made": "2026-12-09T17:10:51.996Z",
+    "gainDb": 8.5
+  },
+  "stamp": {
+    "text": "a single rubber stamp thumped firmly onto paper on a wooden desk, short, dry, close up",
+    "seconds": 0.5,
+    "made": "2026-12-09T17:10:53.579Z",
+    "gainDb": -2.9
+  },
+  "receipt": {
+    "text": "a short burst of a small receipt printer printing, then a soft paper tear, quiet, close up",
+    "seconds": 1,
+    "made": "2026-12-09T17:10:55.794Z",
+    "gainDb": 12.6
+  },
+  "typed": {
+    "text": "four quick soft typewriter key strikes, close up, dry and quiet",
+    "seconds": 0.6,
+    "made": "2026-12-09T17:10:57.358Z",
+    "gainDb": 10.2
+  },
+  "build-rise": {
+    "text": "a deep soft rumble swelling up as a large building rises out of the ground, low and smooth, no impact, subtle",
+    "seconds": 2.2,
+    "made": "2026-12-09T17:11:01.469Z",
+    "gainDb": -2.7
+  },
+  "build-sink": {
+    "text": "a deep soft rumble as a large building sinks down into the ground, low, settling gently at the end, subtle",
+    "seconds": 2.2,
+    "made": "2026-12-09T17:11:03.738Z",
+    "gainDb": 12.3
+  },
+  "build-ghost": {
+    "text": "a soft glassy shimmer swelling up, airy and light, like a see-through outline appearing, subtle, no music",
+    "seconds": 1.6,
+    "made": "2026-12-09T17:11:05.705Z",
+    "gainDb": 2.3
   }
 }

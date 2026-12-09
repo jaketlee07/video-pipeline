@@ -1,0 +1,29 @@
+{
+  "id": "survey",
+  "name": "Survey",
+  "for": "Land and infrastructure: zoning, water, roads, data centres, where things are built",
+  "about": "Deep blueprint-blue ground on graph paper; photos a little cool; labels as survey tags with the place's coordinates and the frame's corners ticked; numbers on amber blocks; a wipe between parts, slides between places.",
+  "colors": {
+    "background": "#0A1830",
+    "panel": "#12264A",
+    "land": "#0F2240",
+    "landHighlight": "#1D3A68",
+    "line": "#2C4C7C",
+    "accent2": "#7DB8E8",
+    "glow": "#142B50",
+    "mapCounty": "#2B4C7E",
+    "mapState": "#4469A0",
+    "mapNation": "#6189C0"
+  },
+  "label": "survey",
+  "tag": "box",
+  "ground": "grid",
+  "grade": "saturate(0.84) contrast(1.05)",
+  "transitions": {
+    "part": "wipe",
+    "time": "dissolve",
+    "place": "slide",
+    "reveal": "cut",
+    "next": "cut"
+  }
+}

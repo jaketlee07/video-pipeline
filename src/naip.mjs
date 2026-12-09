@@ -91,10 +91,13 @@ async function picture(path, view, photos) {
 }
 
 // The site in the last year flown at or before `before`, and in the first year at
-// or after `after` (or the latest, when it's null). Returns { before, after, site }
-// with each picture's year and file, and the site's outline as shares of the
-// picture's width and height; or { error }.
-export async function beforeAfter(dir, sceneId, site, { before, after }) {
+// or after `after` (or the latest, when it's null). Returns { before, after, site,
+// outline } with each picture's year and file, the site's box as shares of the
+// picture's width and height, and its building's outline from the map (`ring`,
+// [lon, lat] points) the same way, or null; or { error }.
+const round4 = (v) => Math.round(v * 1e4) / 1e4;
+
+export async function beforeAfter(dir, sceneId, site, { before, after }, ring = null) {
   const view = viewAround(site);
   const years = await photosByYear(view);
   const flown = [...years.keys()].filter((y) => covers(years.get(y), view)).sort((a, b) => a - b);
@@ -116,5 +119,6 @@ export async function beforeAfter(dir, sceneId, site, { before, after }) {
     width: SIZE[0],
     height: SIZE[1],
     site: { x0: (west - w) / (e - w), x1: (east - w) / (e - w), y0: (n - north) / (n - s), y1: (n - south) / (n - s) },
+    outline: ring?.length > 2 ? ring.map(([lon, lat]) => [round4((lon - w) / (e - w)), round4((n - lat) / (n - s))]) : null,
   };
 }

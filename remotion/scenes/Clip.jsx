@@ -1,6 +1,6 @@
 import { Video } from "@remotion/media";
 import { AbsoluteFill, interpolate, staticFile, useCurrentFrame, useVideoConfig } from "remotion";
-import { colors, fonts } from "../theme.js";
+import { colors, fonts, graded, lookStyle } from "../theme.js";
 
 // A clip from an official meeting recording (src/clips.mjs), over everything
 // else while it plays. Its sound is mixed into the narration track
@@ -43,20 +43,20 @@ export function Clip({ clip }) {
   return (
     <AbsoluteFill style={{ backgroundColor: colors.background, opacity: fade }}>
       <AbsoluteFill style={{ transform: `scale(${interpolate(frame, [0, durationInFrames], [1.02, 1.06])})` }}>
-        <Video src={staticFile(clip.src)} muted style={{ width: "100%", height: "100%", objectFit: "cover" }} />
+        <Video src={staticFile(clip.src)} muted style={{ width: "100%", height: "100%", objectFit: "cover", filter: graded(undefined, { clip: true }) }} />
       </AbsoluteFill>
       <AbsoluteFill style={{ background: "radial-gradient(ellipse at 0% 0%, rgba(8, 12, 20, 0.78) 0%, rgba(8, 12, 20, 0) 45%)" }} />
       <AbsoluteFill style={{ background: "linear-gradient(to top, rgba(8, 12, 20, 0.25) 0%, rgba(8, 12, 20, 0) 18%)" }} />
       <div style={{ position: "absolute", left: 70, top: 58, opacity: labelIn, transform: `translateY(${(1 - labelIn) * -12}px)` }}>
         {clip.where && (
-          <div style={{ display: "flex", alignItems: "center", gap: 14, fontFamily: fonts.body, fontWeight: 700, fontSize: 28, letterSpacing: 1.5, color: colors.text, textTransform: "uppercase", textShadow: "0 1px 6px rgba(0,0,0,0.8)" }}>
+          <div style={{ display: "flex", alignItems: "center", gap: 14, fontFamily: fonts.body, fontWeight: 700, fontSize: 28, letterSpacing: 1.5, color: colors.overlay, textTransform: lookStyle.caps, textShadow: "0 1px 6px rgba(0,0,0,0.8)" }}>
             <div style={{ width: 16, height: 16, borderRadius: 8, background: colors.danger }} />
             {clip.where}
           </div>
         )}
         {(clip.speaker || clip.role) && (
           <div style={{ marginTop: 16, paddingLeft: 18, borderLeft: `6px solid ${colors.accent}` }}>
-            <div style={{ fontFamily: fonts.display, fontWeight: 800, fontSize: 60, lineHeight: 1, letterSpacing: 1, color: colors.text, textTransform: "uppercase", textShadow: "0 2px 8px rgba(0,0,0,0.7)" }}>
+            <div style={{ fontFamily: fonts.display, fontWeight: 800, fontSize: 60, lineHeight: 1, letterSpacing: 1, color: colors.overlay, textTransform: lookStyle.caps, textShadow: "0 2px 8px rgba(0,0,0,0.7)" }}>
               {clip.speaker ?? clip.role}
             </div>
             {clip.speaker && clip.role && <div style={{ marginTop: 6, fontFamily: fonts.body, fontWeight: 600, fontSize: 30, color: colors.accent, textShadow: "0 1px 6px rgba(0,0,0,0.8)" }}>{clip.role}</div>}
@@ -66,9 +66,9 @@ export function Clip({ clip }) {
       {line && (
         // Above the lower third a city's own video often carries (its name, the date, a note that comments are the speaker's opinions), which stays readable.
         <div style={{ position: "absolute", left: 0, right: 0, bottom: CAPTION_BOTTOM, display: "flex", justifyContent: "center" }}>
-          <div style={{ padding: "12px 26px 14px", background: "rgba(8, 12, 20, 0.78)", borderRadius: 8, fontFamily: fonts.body, fontWeight: 700, fontSize: 46, lineHeight: 1.2, color: colors.text }}>
+          <div style={{ padding: "12px 26px 14px", background: "rgba(8, 12, 20, 0.78)", borderRadius: 8, fontFamily: fonts.body, fontWeight: 700, fontSize: 46, lineHeight: 1.2, color: colors.overlay }}>
             {line.words.map((w, i) => (
-              <span key={i} style={{ color: frame >= w.at - 1 && frame < (line.words[i + 1]?.at ?? line.end + 6) ? colors.accent : colors.text }}>
+              <span key={i} style={{ color: frame >= w.at - 1 && frame < (line.words[i + 1]?.at ?? line.end + 6) ? colors.accent : colors.overlay }}>
                 {i ? " " : ""}
                 {w.text}
               </span>

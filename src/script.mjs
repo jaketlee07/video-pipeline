@@ -95,8 +95,9 @@ export function fitToSentences(scenes, count) {
   return { scenes: fitted, repaired };
 }
 
-// Narrator pace once sped up in the voice step (SPEED): about 170 words a minute.
-export const WORDS_PER_SECOND = 2.83;
+// The narrator's pace in the voice step: about 145 words a minute at its natural
+// speed (170 until 2026-12-09, when the 1.12× speed-up was dropped).
+export const WORDS_PER_SECOND = 2.42;
 
 // The longest a script should go without naming its main place (lesson 6): the
 // screen follows the narration, and viewers drift once the place has been gone a

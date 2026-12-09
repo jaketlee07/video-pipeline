@@ -1,6 +1,7 @@
 Places
 - **Aerial zoom:** the camera comes down from about 50 km onto a real town (its city limits drawn) or a named site in it (outlined or circled), from USDA aerial photos of anywhere in the US. A later visit pulls back or drifts in instead.
 - **Before and after from above:** the same site in two years, wiping from one to the other, for something built, torn down or emptied.
+- **Building in 3D (on a before and after):** the camera tilts down over the site and the building moves in 3D on its real outline: a new one rises out of the ground with its real roof (built), an old one sinks into the ground and leaves its amber outline (torn down), or a proposed one rises as a see-through amber frame over the site as it is today, marked NEVER BUILT (voted down or cancelled). For the change the story turns on; at most one a video.
 - **3D flyover:** Google Earth Studio, rendered by the owner, for a site where the old aerial is redundant or outdated. A photo can also become a slow 3D parallax shot.
 - **Regional map:** a tilted satellite view of the region, with the town outlined and a nearby city named.
 - **Tally map:** a US map with a dot for every place in a set the narration counts, each colored by how it went, lighting up as the total is said, with the odd one out singled out.
