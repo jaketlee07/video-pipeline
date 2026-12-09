@@ -2,7 +2,7 @@ Plan the visuals for this video, scene by scene.
 
 Title: {{title}}
 
-The narration below is split into numbered sentences, grouped under their script parts, with each sentence's word count. The narrator reads about 170 words a minute, so 12 to 23 words take 4 to 8 seconds.
+The narration below is split into numbered sentences, grouped under their script parts, with each sentence's word count. The narrator reads about 145 words a minute, so 10 to 19 words take 4 to 8 seconds.
 
 Group consecutive sentences into scenes so that:
 - every sentence belongs to exactly one scene, in order, from sentence {{first}} through sentence {{count}}

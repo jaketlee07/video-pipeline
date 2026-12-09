@@ -1,8 +1,9 @@
 // Sound effects: a small kit made once with ElevenLabs (assets/sfx/), and where
-// they go in a video: a soft whoosh on each cut to a new picture, a pop as a
+// they go in a video: a whoosh or swish on a cut that moves (src/looks.mjs), a pop as a
 // number, name or quote comes up, ticks while a number counts, a swish as a card
-// or an arrow slides in, and a pen as something gets circled. src/render.mjs
-// places them; they sit well under the narration.
+// or an arrow slides in, and a pen as something gets circled; and a pop as the
+// name tab lands at the top of the opening, which nothing else sounds over.
+// src/render.mjs places them; they sit well under the narration.
 //
 //   npm run sfx               make the sounds that aren't in assets/sfx/ yet
 //                             (about 20 ElevenLabs credits a second of sound)
@@ -40,6 +41,10 @@ const PEAK_DB = -3;
 // How loud each kind of moment is, as a share of full level. The narration
 // peaks near full level, so these sit well under it.
 const VOLUME = { whoosh: 0.16, pop: 0.22, tick: 0.12, swish: 0.18, rise: 0.16, pen: 0.2 };
+// The sound a cut makes, by how it comes in (remotion/LongForm.jsx, from the look):
+// a whoosh on a zoom or a slide, a swish on a wipe or an iris; a straight cut and
+// a dissolve are silent.
+const CUT_SOUND = { zoom: "whoosh", slide: "whoosh", wipe: "swish", iris: "swish", dissolve: null, cut: null };
 // Two sounds closer together than this would blur, so the later one is dropped.
 const MIN_GAP_SECONDS = 0.3;
 
@@ -55,13 +60,15 @@ const zoomCircleAt = (media) => (media.move === "map" ? 0.12 : (media.move ?? "i
  * [{ sound, from, frames, volume }] in frames. `silent` holds the ids of scenes in
  * a part the direction keeps silent (music mood "none"): there only the
  * signature moves sound, a before-and-after's wipe and a circle being drawn.
+ * `tab` is the name tab (src/looks.mjs, nameTab): a pop as it lands.
  */
-export function sfxEvents(scenes, fps, clips = [], { silent = new Set() } = {}) {
+export function sfxEvents(scenes, fps, clips = [], { silent = new Set(), tab = null } = {}) {
   const events = [];
-  const add = (name, frame, volume = VOLUME[name]) => {
+  const add = (name, frame, volume = VOLUME[name], brand = false) => {
     if (frame == null || !Number.isFinite(frame)) return;
-    events.push({ name, from: Math.max(0, Math.round(frame)), volume });
+    events.push({ name, from: Math.max(0, Math.round(frame)), volume, brand });
   };
+  if (tab) add("pop", tab.land, VOLUME.pop, true);
   // Where a meeting clip ends: the speaker's last words get a quiet beat, not a
   // whoosh, so the cut to the next picture there is silent (the owner, Dec 5, 2026:
   // the whoosh made the end of a clip feel rushed, as if it cut the speaker off).
@@ -85,12 +92,14 @@ export function sfxEvents(scenes, fps, clips = [], { silent = new Set() } = {}) 
     // A silent part keeps only those.
     if (silent.has(s.id)) continue;
     // A cut to a new picture, just ahead of it.
-    if (s.cut && s.from > 0 && !afterClip(s.from)) add("whoosh", s.from - 3);
+    const cutSound = s.cut ? CUT_SOUND[s.transition ?? "zoom"] : null;
+    if (cutSound && s.from > 0 && !afterClip(s.from)) add(cutSound, s.from - 3);
     // A map before the scene's own shot (render.mjs, `lead`): the odd one out
     // singled out, then the cut into the shot.
     if (s.lead) {
       if (s.lead.map.oneAt != null) add("pop", at(s.lead.map.oneAt));
-      add("whoosh", at(s.lead.frames - 3));
+      const leadSound = CUT_SOUND[s.lead.transition ?? "zoom"];
+      if (leadSound) add(leadSound, at(s.lead.frames - 3));
     }
     // Words over a shot, a number card, and a key line partway through.
     if (s.kind === "title" && s.title?.style !== "question") add("rise", at(4));
@@ -168,6 +177,14 @@ export function sfxEvents(scenes, fps, clips = [], { silent = new Set() } = {}) 
   // A clip from a meeting recording (Clip.jsx) comes in with a whoosh and ends
   // without one.
   for (const c of clips) add("whoosh", c.from - 3);
+  // The name tab's pop is the channel's own sound, so another sound too close to
+  // it (a logo's swish in the first second) gives way.
+  const gap = MIN_GAP_SECONDS * fps;
+  const brandPops = events.filter((e) => e.brand && e.name !== "tick");
+  for (let i = events.length - 1; i >= 0; i--) {
+    const e = events[i];
+    if (!e.brand && e.name !== "tick" && brandPops.some((b) => Math.abs(e.from - b.from) < gap)) events.splice(i, 1);
+  }
   // In order, nothing on top of anything else, versions taken in turn.
   events.sort((a, b) => a.from - b.from);
   // One whoosh per edge: a clip ending right where the next scene cuts in gets one, not two.

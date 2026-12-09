@@ -1,6 +1,10 @@
 You're the creative director for this Everyday Case Study video. The owner has approved the script. Before the scenes are planned, decide how this video will look and sound, so it doesn't feel like a copy of the last two while staying recognizably the channel.
 
-These are fixed, as the channel's signature, so never change them: the narrator, the thumbnail style, the accent color and the captions.
+These are fixed, as the channel's signature, and every look keeps them, so never change them:
+<brand>
+{{brand}}
+</brand>
+The rest of the look (ground, headings and text type, photo treatment, labels and cuts) is chosen per video, below.
 
 Title: {{title}}
 
@@ -24,6 +28,11 @@ What the renderer can draw:
 {{catalog}}
 </catalog>
 
+The looks a video can wear:
+<looks>
+{{looks}}
+</looks>
+
 Decide:
 
 1. **Structure:** how this story is told on screen, in a sentence or two, grounded in the script's own shape. For example: a countdown of the votes, two towns in parallel, following one dollar, or a case file opened one document at a time.
@@ -38,5 +47,6 @@ Decide:
    - what we expect in the numbers (still watching at 0:30 or 1:00, a drop that shouldn't happen, the click rate);
    - when to grade it (48h, 7d or 28d).
 9. **New devices:** at most two things the renderer can't draw yet that would make this video better. For each, say what it looks like, why this story needs it, and how big a build it is (small or medium). Propose one only when the catalog has nothing close; otherwise list none.
+10. **Look:** which look this video wears, and a runner-up. Pick for the story's material and feeling: a story carried by decades of history, by land and building, by money changing hands, by a company. Say in a sentence why it suits this story. Don't wear the same look as both of the last two videos unless it clearly suits this one far better; the channel shouldn't feel like a template.
 
 Choose only what the script and its material can support: a device needs the facts to fill it. Stay inside the channel's rules: real places and documents over stock, the screen showing what the narration is about, and numbers exactly as strong as the narration.

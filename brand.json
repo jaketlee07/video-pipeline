@@ -1,0 +1,28 @@
+{
+  "name": "Everyday Case Study",
+  "about": "What every video keeps, whatever look it wears. A look (looks/) changes the ground, the headings and body type, the photo grade, how labels and tags are set and how it cuts; it can't change these.",
+  "colors": {
+    "accent": "#FFB547",
+    "marker": "rgba(255, 181, 71, 0.55)"
+  },
+  "fonts": {
+    "figure": "Barlow Condensed"
+  },
+  "tab": {
+    "words": [
+      "EVERYDAY",
+      "CASE STUDY"
+    ],
+    "navy": "#0E1420",
+    "paper": "#F3EFE6"
+  },
+  "keeps": [
+    "Luis narrates every video",
+    "The channel's name on a tab at the top of the opening, coloured as on the banner (EVERYDAY on navy, CASE STUDY on amber), dropping in with a pop for the first four seconds",
+    "Amber for what matters: the pen circles and underlines, the highlighter on documents, number tags, the line or bar that answers the question (on a light ground, the look's darker accentInk for amber words)",
+    "Numbers set in Barlow Condensed, the face of the channel's name, banner and thumbnails",
+    "Real documents, websites and meeting clips on screen, with the line that matters marked",
+    "The thumbnail style: a hook headline with its key words in amber, a bright real photo, one circled callout",
+    "Captions uploaded as the exact .srt"
+  ]
+}

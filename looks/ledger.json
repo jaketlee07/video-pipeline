@@ -1,0 +1,43 @@
+{
+  "id": "ledger",
+  "name": "Ledger",
+  "for": "Follow the money: tax breaks, subsidies, budgets, who paid",
+  "about": "Cream ground, heavy black headings, monospaced text; photos as blue-ink prints; labels in boxes; numbers on amber blocks like a receipt total; hard cuts, an iris between parts.",
+  "fonts": {
+    "display": "Archivo Black",
+    "body": "IBM Plex Mono",
+    "mono": "IBM Plex Mono"
+  },
+  "colors": {
+    "background": "#F2ECE3",
+    "panel": "#E8E0D4",
+    "land": "#E4DACB",
+    "landHighlight": "#CFC2AE",
+    "line": "#B8AC9A",
+    "text": "#2C2925",
+    "muted": "#6B6359",
+    "overlay": "#FFFFFF",
+    "overlayMuted": "#E6E0D6",
+    "shade": "#1F2A33",
+    "accentInk": "#A35F00",
+    "accent2": "#2C7598",
+    "danger": "#C23B3B",
+    "paper": "#FAF6EF",
+    "ink": "#2C2925",
+    "inkMuted": "#6B6359",
+    "glow": "#FAF6EF",
+    "mapCounty": "#D3C7B5",
+    "mapState": "#B0A38F",
+    "mapNation": "#857967"
+  },
+  "label": "box",
+  "tag": "box",
+  "grade": "grayscale(1) contrast(1.35) sepia(1) hue-rotate(160deg) saturate(1.8) brightness(1.05)",
+  "transitions": {
+    "part": "iris",
+    "time": "dissolve",
+    "place": "slide",
+    "reveal": "cut",
+    "next": "cut"
+  }
+}

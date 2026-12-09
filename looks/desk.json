@@ -1,0 +1,13 @@
+{
+  "id": "desk",
+  "name": "Night desk",
+  "for": "Data-heavy investigations; the channel's look so far",
+  "about": "Navy ground, amber and teal, condensed capitals; full-colour photos with a slow push; labels on an amber bar at the top left, numbers big in amber at the bottom.",
+  "transitions": {
+    "part": "zoom",
+    "time": "zoom",
+    "place": "zoom",
+    "reveal": "zoom",
+    "next": "zoom"
+  }
+}

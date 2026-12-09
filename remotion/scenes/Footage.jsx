@@ -1,6 +1,6 @@
 import { Video } from "@remotion/media";
 import { AbsoluteFill, Easing, Img, interpolate, Sequence, staticFile, useCurrentFrame, useVideoConfig } from "remotion";
-import { colors, fonts } from "../theme.js";
+import { colors, fonts, graded } from "../theme.js";
 import { Aerial, PlaceLabel } from "./Aerial.jsx";
 import { Change } from "./Change.jsx";
 
@@ -45,7 +45,7 @@ function Flyover({ media }) {
   const { durationInFrames } = useVideoConfig();
   return (
     <AbsoluteFill style={{ backgroundColor: colors.background }}>
-      <Video src={staticFile(media.src)} muted objectFit="cover" playbackRate={media.rate} trimBefore={media.trimBefore} style={{ width: "100%", height: "100%" }} />
+      <Video src={staticFile(media.src)} muted objectFit="cover" playbackRate={media.rate} trimBefore={media.trimBefore} style={{ width: "100%", height: "100%", filter: graded() }} />
       {media.trimBefore === 0 && <PlaceLabel label={media.label} sublabel={media.sublabel} t={frame / Math.max(1, durationInFrames - 1)} />}
     </AbsoluteFill>
   );
@@ -67,7 +67,7 @@ function Shot({ media, seed, dim }) {
   const shift = interpolate(progress, [0, 1], [-1, 1]) * (isPhoto ? 36 : 0);
   return (
     <AbsoluteFill style={{ backgroundColor: colors.background }}>
-      <AbsoluteFill style={{ transform: `scale(${scale}) translate(${dx * shift}px, ${dy * shift}px)` }}>
+      <AbsoluteFill style={{ transform: `scale(${scale}) translate(${dx * shift}px, ${dy * shift}px)`, filter: graded() }}>
         {isPhoto ? (
           <Img src={staticFile(media.src)} style={{ width: "100%", height: "100%", objectFit: "cover" }} />
         ) : (

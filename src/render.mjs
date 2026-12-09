@@ -9,6 +9,8 @@
 //   npm run render -- walmart --beats       plan the beats over the shots again
 //                                           (src/beats.mjs), even if nothing changed
 //   npm run render -- walmart --studio      open it in Remotion Studio to scrub through
+//   npm run render -- walmart --look=archive  wear another look than the direction's
+//                                           (looks/; the standing one is "desk")
 //   npm run music -- walmart                just the music (src/music.mjs), with
 //                                           render/music-preview.m4a to listen to
 import { spawn } from "node:child_process";
@@ -24,6 +26,7 @@ import { fitClips, mixNarration } from "./inserts.mjs";
 import { prepareMusic, previewMix } from "./music.mjs";
 import { parallaxClips } from "./parallax.mjs";
 import { APPROVED, findVideo, updateVideo } from "./notion.mjs";
+import { DEFAULT_LOOK, applyTransitions, loadLook, lookProp, nameTab } from "./looks.mjs";
 import { keepEarlier, videoDir } from "./paths.mjs";
 import { SFX_DIR, kitReady, sfxEvents } from "./sfx.mjs";
 import { SPLIT_SECONDS } from "./splits.mjs";
@@ -35,6 +38,7 @@ const musicOnly = args.includes("--music");
 const previewAt = args.includes("--preview") ? Number(args[args.indexOf("--preview") + 1] ?? 0) : null;
 const previewSeconds = Number(args.find((a) => a.startsWith("--seconds="))?.split("=")[1]) || 30;
 const replanBeats = args.includes("--beats");
+const lookArg = args.find((a) => a.startsWith("--look="))?.slice(7);
 const query = args.filter((a, i) => !a.startsWith("--") && args[i - 1] !== "--preview").join(" ") || undefined;
 
 const FPS = 30;
@@ -317,6 +321,9 @@ async function main() {
   };
   const plan = read("scenes.json", "npm run scenes");
   const voiced = read("timing.json", "npm run voice");
+  // The look: --look=, else the one the direction picked, else the standing one.
+  const directed = existsSync(join(dir, "direction.json")) ? JSON.parse(readFileSync(join(dir, "direction.json"), "utf8")).look?.id : null;
+  const look = loadLook(lookArg ?? directed ?? DEFAULT_LOOK);
   // Scene times from the scenes as they are now, not as they were when voiced: a
   // scene merged into its neighbour by hand otherwise left its slot empty, with
   // nothing but the background on screen for seconds.
@@ -528,6 +535,9 @@ async function main() {
   if (scenes.length) scenes[0].cut = false;
   // A scene whose narration was all cut in the edit has nothing left to show.
   for (let i = scenes.length - 1; i >= 0; i--) if (scenes[i].frames <= 0) scenes.splice(i, 1);
+  // How each cut comes in, from the look, by the cut's reason (src/looks.mjs).
+  const cutKinds = applyTransitions(look, scenes, plan.scenes);
+  console.log(`  Look: ${look.name} (${look.id}); cuts: ${Object.entries(cutKinds).map(([k, n]) => `${n} ${k}`).join(", ") || "none"}`);
 
   // Photos become 3D photos (src/parallax.mjs): the near things move a little
   // more than the far ones as the camera pushes in. Each runs a few seconds past
@@ -572,7 +582,7 @@ async function main() {
     where: o.where,
     source: o.source,
   }));
-  const props = { fps: FPS, duration: ends + END_SCREEN_SECONDS, scenes, clips };
+  const props = { fps: FPS, duration: ends + END_SCREEN_SECONDS, scenes, clips, look: lookProp(look) };
   // The music ducks under the clips' voices as it does under the narrator's.
   const music = await prepareMusic(video, dir, { plan, timing: { ...timing, words: speech }, length: props.duration });
   props.music = Boolean(music);
@@ -605,7 +615,9 @@ Done: the music for "${video.title}" is in media/${video.slug}/music.wav (${musi
   // A part the direction keeps silent (music mood "none") gets no cut sounds either.
   const silentParts = new Set((music?.moods ?? []).filter((m) => m.mood === "none").map((m) => m.part));
   const silent = new Set(plan.scenes.filter((s) => silentParts.has(s.part)).map((s) => s.id));
-  props.sfx = kitReady() ? sfxEvents(scenes, FPS, clips, { silent }) : [];
+  // The channel's name on a tab at the top of the opening, the brand's (brand.json).
+  props.nameTab = nameTab(FPS);
+  props.sfx = kitReady() ? sfxEvents(scenes, FPS, clips, { silent, tab: props.nameTab }) : [];
   if (!props.sfx.length) console.log("  No sound effects: the kit isn't made yet (npm run sfx).");
 
   // Upload this with the video (YouTube Studio → Subtitles), rather than burning

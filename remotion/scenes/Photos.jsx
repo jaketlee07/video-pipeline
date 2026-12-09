@@ -1,5 +1,5 @@
 import { AbsoluteFill, Img, interpolate, spring, staticFile, useCurrentFrame, useVideoConfig } from "remotion";
-import { BOTTOM_SPACE, colors, fonts } from "../theme.js";
+import { BOTTOM_SPACE, colors, fonts, graded, lookStyle } from "../theme.js";
 
 // Several real photos edited together in one scene (src/photos.mjs plans them,
 // src/footage.mjs finds them), each coming in as the narrator gets to it
@@ -64,7 +64,7 @@ function Blurred({ src }) {
   const scale = interpolate(frame, [0, durationInFrames], [1.18, 1.26], clamp);
   return (
     <AbsoluteFill style={{ overflow: "hidden" }}>
-      <Img src={staticFile(src)} style={{ width: "100%", height: "100%", objectFit: "cover", transform: `scale(${scale})`, filter: "blur(28px) brightness(0.5) saturate(0.85)" }} />
+      <Img src={staticFile(src)} style={{ width: "100%", height: "100%", objectFit: "cover", transform: `scale(${scale})`, filter: graded("blur(28px) brightness(0.5) saturate(0.85)") }} />
       <AbsoluteFill style={{ background: "radial-gradient(ellipse at 50% 45%, rgba(8, 12, 20, 0) 30%, rgba(8, 12, 20, 0.55) 100%)" }} />
     </AbsoluteFill>
   );
@@ -96,7 +96,7 @@ function Print({ shot, size, center, tilt, caption = true }) {
       }}
     >
       <div style={{ padding: BORDER, background: colors.paper, boxShadow: `0 ${18 + 14 * land}px ${50 + 20 * land}px rgba(0, 0, 0, 0.55)` }}>
-        <Img src={staticFile(shot.src)} style={{ display: "block", width: w, height: h, objectFit: "cover" }} />
+        <Img src={staticFile(shot.src)} style={{ display: "block", width: w, height: h, objectFit: "cover", filter: graded() }} />
       </div>
       {caption && (shot.person || shot.label) && <Caption shot={shot} />}
     </div>
@@ -107,8 +107,8 @@ function Caption({ shot }) {
   return (
     <div style={{ display: "flex", justifyContent: "center", marginTop: 16 }}>
       <div style={{ padding: "8px 18px 10px", background: "rgba(14, 20, 32, 0.9)", borderLeft: `6px solid ${colors.accent}`, textAlign: "left" }}>
-        <div style={{ fontFamily: fonts.display, fontWeight: 800, fontSize: 38, lineHeight: 1.05, letterSpacing: 1, color: colors.text, textTransform: "uppercase" }}>{shot.person ?? shot.label}</div>
-        {shot.person && shot.role && <div style={{ marginTop: 4, fontFamily: fonts.body, fontWeight: 600, fontSize: 24, color: colors.muted }}>{shot.role}</div>}
+        <div style={{ fontFamily: fonts.display, fontWeight: 800, fontSize: 38, lineHeight: 1.05, letterSpacing: 1, color: colors.overlay, textTransform: lookStyle.caps }}>{shot.person ?? shot.label}</div>
+        {shot.person && shot.role && <div style={{ marginTop: 4, fontFamily: fonts.body, fontWeight: 600, fontSize: 24, color: colors.overlayMuted }}>{shot.role}</div>}
       </div>
     </div>
   );
@@ -143,13 +143,13 @@ function Fill({ shot, width, height, zoomIn = true }) {
   // panel, so it comes in as a print instead.
   const small = (shot.width || width) < width * 0.7;
   if (ratio >= (width / height) * 0.75 && !small)
-    return <Img src={staticFile(shot.src)} style={{ position: "absolute", width, height, objectFit: "cover", transform: `scale(${scale})` }} />;
+    return <Img src={staticFile(shot.src)} style={{ position: "absolute", width, height, objectFit: "cover", transform: `scale(${scale})`, filter: graded() }} />;
   const [w, h] = fit(shot, [width * 0.8, height * 0.72]);
   return (
     <div style={{ position: "absolute", width, height, overflow: "hidden" }}>
-      <Img src={staticFile(shot.src)} style={{ position: "absolute", width, height, objectFit: "cover", transform: "scale(1.2)", filter: "blur(26px) brightness(0.45)" }} />
+      <Img src={staticFile(shot.src)} style={{ position: "absolute", width, height, objectFit: "cover", transform: "scale(1.2)", filter: graded("blur(26px) brightness(0.45)") }} />
       <div style={{ position: "absolute", left: (width - w) / 2 - BORDER, top: (height - h) / 2 - BORDER - 30, padding: BORDER, background: colors.paper, boxShadow: "0 24px 60px rgba(0,0,0,0.55)", transform: `scale(${0.98 + 0.03 * t})` }}>
-        <Img src={staticFile(shot.src)} style={{ display: "block", width: w, height: h, objectFit: "cover" }} />
+        <Img src={staticFile(shot.src)} style={{ display: "block", width: w, height: h, objectFit: "cover", filter: graded() }} />
       </div>
     </div>
   );
@@ -161,8 +161,8 @@ function PanelLabel({ shot, opacity = 1 }) {
     <>
       <AbsoluteFill style={{ background: `linear-gradient(transparent 55%, ${colors.background}E8 100%)`, opacity }} />
       <div style={{ position: "absolute", left: 48, right: 48, bottom: BOTTOM_SPACE + 24, opacity }}>
-        <div style={{ fontFamily: fonts.display, fontWeight: 800, fontSize: 52, lineHeight: 1.05, letterSpacing: 1.5, color: colors.text, textTransform: "uppercase" }}>{shot.person ?? shot.label}</div>
-        {shot.person && shot.role && <div style={{ marginTop: 6, fontFamily: fonts.body, fontWeight: 600, fontSize: 30, color: colors.accent }}>{shot.role}</div>}
+        <div style={{ fontFamily: fonts.display, fontWeight: 800, fontSize: 52, lineHeight: 1.05, letterSpacing: 1.5, color: colors.text, textTransform: lookStyle.caps }}>{shot.person ?? shot.label}</div>
+        {shot.person && shot.role && <div style={{ marginTop: 6, fontFamily: fonts.body, fontWeight: 600, fontSize: 30, color: colors.accentInk }}>{shot.role}</div>}
       </div>
     </>
   );
@@ -230,8 +230,8 @@ function Person({ shot }) {
       <Print shot={shot} size={size} center={[620, 500]} tilt={-2.5} caption={false} />
       <div style={{ position: "absolute", left: 1020, right: 120, top: 360, opacity: nameIn, transform: `translateX(${(1 - nameIn) * 30}px)` }}>
         <div style={{ width: 90, height: 8, background: colors.accent, marginBottom: 26 }} />
-        <div style={{ fontFamily: fonts.display, fontWeight: 800, fontSize: 104, lineHeight: 0.98, letterSpacing: 1, color: colors.text, textTransform: "uppercase" }}>{shot.person ?? shot.label}</div>
-        {shot.role && <div style={{ marginTop: 20, fontFamily: fonts.body, fontWeight: 600, fontSize: 42, lineHeight: 1.2, color: colors.muted }}>{shot.role}</div>}
+        <div style={{ fontFamily: fonts.display, fontWeight: 800, fontSize: 104, lineHeight: 0.98, letterSpacing: 1, color: colors.overlay, textTransform: lookStyle.caps }}>{shot.person ?? shot.label}</div>
+        {shot.role && <div style={{ marginTop: 20, fontFamily: fonts.body, fontWeight: 600, fontSize: 42, lineHeight: 1.2, color: colors.overlayMuted }}>{shot.role}</div>}
       </div>
     </>
   );

@@ -88,11 +88,12 @@ One line each here. Each command links to [everything it does](docs/Commands.md)
 
 | Command | What it does | Cost |
 | --- | --- | --- |
-| [`npm run direction`](docs/Commands.md#npm-run-direction) | The creative director: this video's structure, opening, signature visual, mix, tags, music and tests. | Claude, about $0.30 |
+| [`npm run direction`](docs/Commands.md#npm-run-direction) | The creative director: this video's structure, opening, signature visual, mix, tags, music, tests and look. | Claude, about $0.30 |
 | [`npm run scenes`](docs/Commands.md#npm-run-scenes) | Tidies your script edits, then plans every scene: what's on screen and when. | Claude |
 | [`npm run photos`](docs/Commands.md#npm-run-photos) | Adds photo sets to a plan: a person with name and role, two side by side, prints, a sequence. | Claude |
 | [`npm run voice`](docs/Commands.md#npm-run-voice) | The narrator reads the script, with the timing of every word. Checks the claims log first. | ElevenLabs, about 1 credit a character |
 | [`npm run listen`](docs/Commands.md#npm-run-listen) | Checks the narration says what the script says, and lists the moments to hear. | Claude, about $0.03 |
+| [`npm run voice-check`](docs/Commands.md#npm-run-voice-check) | Gemini listens to the narration and flags rushed, flat or badly paused spots, with times and fixes; `--takes` ranks takes of the same text. | Free (Gemini free tier) |
 | [`npm run hear`](docs/Commands.md#npm-run-hear) | Plays the moments the narration check flagged, or any time of the render, through your speakers. | Free |
 | [`npm run library`](docs/Commands.md#npm-run-library) | A video's own real photos (approved by hand), for people and events no free library has. | Free |
 | [`npm run clips`](docs/Commands.md#npm-run-clips) | Real voices from official meeting recordings: transcribe, suggest, cut, caption. | Free; Claude for `--suggest` |
@@ -112,6 +113,7 @@ One line each here. Each command links to [everything it does](docs/Commands.md)
 | Command | What it does | Cost |
 | --- | --- | --- |
 | [`npm run render`](docs/Commands.md#npm-run-render) | Remotion assembles the video: pictures, tags, clips, music, sound effects, captions and the end screen. | Claude, about $0.20 (tags); 20 to 30 minutes |
+| [`npm run look`](docs/Commands.md#npm-run-look) | A rendered video's key moments redrawn in each look, side by side, to pick one by eye. | Free |
 | [`npm run review`](docs/Commands.md#npm-run-review) | Stills, contact sheets and measurements for the youtube-reviewer agent. | Free |
 | [`npm run watch`](docs/Commands.md#npm-run-watch) | Opens the render in QuickTime Player, at a time if you give one. | Free |
 

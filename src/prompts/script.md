@@ -13,7 +13,7 @@ Sub-format: {{subFormat}}
 
 ## Structure
 
-Let the brief decide the length. The narrator reads about 170 words a minute. A brief with several real cases and a long timeline can carry 2,800 to 3,800 words (about 16 to 22 minutes). A thinner one should stay around 2,000 to 2,400 (12 to 14 minutes). Never pad.
+Let the brief decide the length. The narrator reads about 145 words a minute. A brief with several real cases and a long timeline can carry 2,800 to 3,800 words (about 19 to 26 minutes). A thinner one should stay around 2,000 to 2,400 (14 to 17 minutes). Never pad.
 
 Tell it as a story, not a list of facts.
 

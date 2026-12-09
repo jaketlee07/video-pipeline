@@ -1,5 +1,5 @@
 import { AbsoluteFill, interpolate, spring, useCurrentFrame, useVideoConfig } from "remotion";
-import { BOTTOM_SPACE, colors, fonts } from "../theme.js";
+import { BOTTOM_SPACE, colors, fonts, lookStyle } from "../theme.js";
 import { Mark, seedOf, strokePath } from "./Scribble.jsx";
 
 const KIND_LABEL = {
@@ -27,7 +27,7 @@ function domain(url) {
 // The desk the papers lie on: dark slate with a faint cutting-mat grid and grain.
 export function Desk({ children }) {
   return (
-    <AbsoluteFill style={{ background: `radial-gradient(ellipse at 50% 40%, #1E2A40 0%, ${colors.background} 80%)` }}>
+    <AbsoluteFill style={{ background: `radial-gradient(ellipse at 50% 40%, ${colors.glow} 0%, ${colors.background} 80%)` }}>
       <AbsoluteFill
         style={{
           backgroundImage: `linear-gradient(rgba(151, 163, 182, 0.07) 2px, transparent 2px), linear-gradient(90deg, rgba(151, 163, 182, 0.07) 2px, transparent 2px)`,
@@ -131,7 +131,7 @@ export function Document({ document: doc }) {
                   fontWeight: 700,
                   fontSize: 22,
                   letterSpacing: 3,
-                  textTransform: "uppercase",
+                  textTransform: lookStyle.caps,
                   whiteSpace: "nowrap",
                 }}
               >

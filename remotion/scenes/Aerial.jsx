@@ -1,13 +1,14 @@
 import { AbsoluteFill, Easing, Img, interpolate, spring, staticFile, useCurrentFrame, useVideoConfig } from "remotion";
 import { groundView, H, markTimes, MAP_TILT, PERSPECTIVE, PINS_AT, project, W } from "../screen.js";
-import { colors, fonts } from "../theme.js";
+import { colors, fonts, graded, lookStyle } from "../theme.js";
+import { StyledLabel } from "./LookLabel.jsx";
 import { Mark, loopPath, seedOf } from "./Scribble.jsx";
 
 const clamp = { extrapolateLeft: "clamp", extrapolateRight: "clamp" };
 const ease = Easing.inOut(Easing.cubic);
 // The colours a lines map's areas and pins come in: the one that matters in the
 // accent, one that loses out in red, the rest plain.
-const TONES = { accent: colors.accent, danger: colors.danger, green: colors.accent2, plain: colors.text };
+const TONES = { accent: colors.accent, danger: colors.danger, green: colors.accent2, plain: colors.overlay };
 // Remotion's easing, so the camera moves exactly as it always has.
 const remotionEasing = { ease, interpolate: (x, input, output) => interpolate(x, input, output, clamp) };
 
@@ -45,7 +46,7 @@ export function Aerial({ media, dim = false }) {
       <Img
         key={src}
         src={staticFile(src)}
-        style={{ position: "absolute", left: (W - w) / 2, top: (H - h) / 2, width: w, height: h, opacity, filter: "contrast(1.06) saturate(1.12)" }}
+        style={{ position: "absolute", left: (W - w) / 2, top: (H - h) / 2, width: w, height: h, opacity, filter: graded("contrast(1.06) saturate(1.12)") }}
       />
     );
   };
@@ -119,8 +120,8 @@ export function Aerial({ media, dim = false }) {
             if (!at) return null;
             return (
               <g key={`c${i}`} transform={`translate(${at[0]} ${at[1]})`} opacity={namesIn * 0.95 * inFrame(at, 16 + c.label.length * 17)}>
-                <circle r={7} fill={colors.text} stroke={colors.background} strokeWidth={3} />
-                <text x={16} y={11} fontFamily={fonts.body} fontWeight={600} fontSize={32} fill={colors.text} stroke={colors.background} strokeWidth={6} paintOrder="stroke">
+                <circle r={7} fill={colors.overlay} stroke={colors.shade} strokeWidth={3} />
+                <text x={16} y={11} fontFamily={fonts.body} fontWeight={600} fontSize={32} fill={colors.overlay} stroke={colors.shade} strokeWidth={6} paintOrder="stroke">
                   {c.label}
                 </text>
               </g>
@@ -132,7 +133,7 @@ export function Aerial({ media, dim = false }) {
             if (!at) return null;
             const width = a.label.length * 25;
             return (
-              <text key={`al${i}`} x={at[0]} y={at[1]} textAnchor="middle" opacity={drawn * inFrame([at[0] - width / 2, at[1]], width)} fontFamily={fonts.display} fontWeight={800} fontSize={46} letterSpacing={1.5} fill={a.tone === "plain" ? colors.text : TONES[a.tone]} stroke={colors.background} strokeWidth={8} paintOrder="stroke" style={{ textTransform: "uppercase" }}>
+              <text key={`al${i}`} x={at[0]} y={at[1]} textAnchor="middle" opacity={drawn * inFrame([at[0] - width / 2, at[1]], width)} fontFamily={fonts.display} fontWeight={800} fontSize={46} letterSpacing={1.5} fill={a.tone === "plain" ? colors.overlay : TONES[a.tone]} stroke={colors.shade} strokeWidth={8} paintOrder="stroke" style={{ textTransform: lookStyle.caps }}>
                 {a.label}
               </text>
             );
@@ -146,13 +147,13 @@ export function Aerial({ media, dim = false }) {
             return (
               <g key={`p${i}`} transform={`translate(${at[0]} ${at[1]})`} opacity={Math.min(1, s) * inFrame(pin.labelLeft ? [at[0] - 32 - pin.label.length * 30, at[1]] : at, 32 + pin.label.length * 30)}>
                 <circle r={30 * s} fill={tone} opacity={0.25} />
-                <circle r={14 * s} fill={tone} stroke={colors.text} strokeWidth={4} />
-                <text x={pin.labelLeft ? -32 : 32} y={14} textAnchor={anchor} fontFamily={fonts.display} fontWeight={800} fontSize={58} letterSpacing={1} fill={colors.text} stroke={colors.background} strokeWidth={9} paintOrder="stroke" style={{ textTransform: "uppercase" }}>
+                <circle r={14 * s} fill={tone} stroke={colors.overlay} strokeWidth={4} />
+                <text x={pin.labelLeft ? -32 : 32} y={14} textAnchor={anchor} fontFamily={fonts.display} fontWeight={800} fontSize={58} letterSpacing={1} fill={colors.overlay} stroke={colors.shade} strokeWidth={9} paintOrder="stroke" style={{ textTransform: lookStyle.caps }}>
                   {pin.label}
                 </text>
                 {/* A pin's note, such as what it gets: "$0". */}
                 {pin.note && (
-                  <text x={pin.labelLeft ? -32 : 32} y={14 + 78} textAnchor={anchor} opacity={noteIn(i)} fontFamily={fonts.display} fontWeight={800} fontSize={84} letterSpacing={1} fill={tone} stroke={colors.background} strokeWidth={10} paintOrder="stroke">
+                  <text x={pin.labelLeft ? -32 : 32} y={14 + 78} textAnchor={anchor} opacity={noteIn(i)} fontFamily={fonts.display} fontWeight={800} fontSize={84} letterSpacing={1} fill={tone} stroke={colors.shade} strokeWidth={10} paintOrder="stroke">
                     {pin.note}
                   </text>
                 )}
@@ -187,14 +188,15 @@ export function Aerial({ media, dim = false }) {
 export function PlaceLabel({ label, sublabel, t }) {
   const labelIn = interpolate(t, [0.04, 0.12], [0, 1], clamp);
   if (labelIn <= 0 || !label) return null;
+  if (lookStyle.label !== "bar") return <StyledLabel text={label} note={sublabel} p={labelIn} />;
   return (
     <>
       <AbsoluteFill style={{ background: "radial-gradient(ellipse at 0% 0%, rgba(8, 12, 20, 0.7) 0%, rgba(8, 12, 20, 0) 42%)", opacity: labelIn }} />
       <div style={{ position: "absolute", left: 70, top: 58, opacity: labelIn, transform: `translateY(${(1 - labelIn) * -12}px)` }}>
         <div style={{ display: "flex", alignItems: "center", gap: 16 }}>
           <svg width={30} height={40} viewBox="0 0 30 40">
-            <path d="M15 1C7.3 1 1.5 6.8 1.5 14.3 1.5 24.5 15 39 15 39S28.5 24.5 28.5 14.3C28.5 6.8 22.7 1 15 1Z" fill={colors.accent} stroke={colors.background} strokeWidth={2} />
-            <circle cx={15} cy={14.5} r={5} fill={colors.background} />
+            <path d="M15 1C7.3 1 1.5 6.8 1.5 14.3 1.5 24.5 15 39 15 39S28.5 24.5 28.5 14.3C28.5 6.8 22.7 1 15 1Z" fill={colors.accent} stroke={colors.shade} strokeWidth={2} />
+            <circle cx={15} cy={14.5} r={5} fill={colors.shade} />
           </svg>
           <div
             style={{
@@ -203,8 +205,8 @@ export function PlaceLabel({ label, sublabel, t }) {
               fontSize: 58,
               lineHeight: 1,
               letterSpacing: 1,
-              textTransform: "uppercase",
-              color: colors.text,
+              textTransform: lookStyle.caps,
+              color: colors.overlay,
               textShadow: "0 2px 8px rgba(0, 0, 0, 0.7)",
             }}
           >
@@ -212,7 +214,7 @@ export function PlaceLabel({ label, sublabel, t }) {
           </div>
         </div>
         {sublabel && (
-          <div style={{ marginTop: 8, marginLeft: 46, fontFamily: fonts.body, fontWeight: 600, fontSize: 30, color: colors.text, textShadow: "0 1px 6px rgba(0, 0, 0, 0.8)" }}>
+          <div style={{ marginTop: 8, marginLeft: 46, fontFamily: fonts.body, fontWeight: 600, fontSize: 30, color: colors.overlay, textShadow: "0 1px 6px rgba(0, 0, 0, 0.8)" }}>
             {sublabel}
           </div>
         )}

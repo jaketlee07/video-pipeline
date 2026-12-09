@@ -1,5 +1,5 @@
 import { AbsoluteFill, interpolate, spring, useCurrentFrame, useVideoConfig } from "remotion";
-import { BOTTOM_SPACE, colors, fonts } from "../theme.js";
+import { BOTTOM_SPACE, colors, fonts, lookStyle } from "../theme.js";
 import { Backdrop } from "./Backdrop.jsx";
 import { Footage } from "./Footage.jsx";
 
@@ -43,7 +43,7 @@ export function Compare({ panels, seed }) {
             )}
             <AbsoluteFill style={{ background: `linear-gradient(transparent 35%, ${colors.background}F0 100%)` }} />
             <div style={{ position: "absolute", left: 40, right: 40, bottom: BOTTOM_SPACE + 30 }}>
-              <div style={{ fontFamily: fonts.display, fontWeight: 800, fontSize: 44, letterSpacing: 2, color: colors.accent, textTransform: "uppercase" }}>
+              <div style={{ fontFamily: fonts.display, fontWeight: 800, fontSize: 44, letterSpacing: 2, color: colors.accentInk, textTransform: lookStyle.caps }}>
                 {p.place.split(",")[0]}
               </div>
               <div style={{ marginTop: 10, fontFamily: fonts.body, fontWeight: 700, fontSize: 50, lineHeight: 1.15, color: colors.text }}>{p.label}</div>

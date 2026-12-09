@@ -89,6 +89,18 @@ const checks = {
     return `key works, narrator voice is "${json.name}"`;
   },
 
+  async Gemini() {
+    if (!env.GEMINI_API_KEY) throw new Skipped("optional, skipped (a free key at aistudio.google.com lets npm run voice-check listen to the narration)");
+    const { res, json } = await request("https://generativelanguage.googleapis.com/v1beta/models?pageSize=1000", {
+      headers: { "x-goog-api-key": env.GEMINI_API_KEY },
+    });
+    if (res.status === 400 || res.status === 401 || res.status === 403) throw new Error(`HTTP ${res.status}: key copied wrong?`);
+    if (!res.ok) throw new Error(`HTTP ${res.status}: ${json?.error?.message ?? ""}`.trim());
+    const model = env.GEMINI_MODEL || "gemini-4-hydrogen";
+    const listed = (json.models ?? []).some((m) => m.name === `models/${model}`);
+    return listed ? `key works, ${model} is available` : `key works, but ${model} isn't in its model list (set GEMINI_MODEL)`;
+  },
+
   async Claude() {
     need("ANTHROPIC_API_KEY");
     const { res } = await request("https://api.anthropic.com/v1/models?limit=1", {

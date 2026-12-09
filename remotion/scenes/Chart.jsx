@@ -1,5 +1,5 @@
 import { AbsoluteFill, interpolate, spring, useCurrentFrame, useVideoConfig } from "remotion";
-import { BOTTOM_SPACE, colors, fonts } from "../theme.js";
+import { BOTTOM_SPACE, colors, fonts, lookStyle } from "../theme.js";
 import { Backdrop } from "./Backdrop.jsx";
 import { Mark, loopPath, seedOf } from "./Scribble.jsx";
 import { linePlaces, steppedLine, SWEEP_SECONDS } from "../chartTimes.js";
@@ -50,10 +50,10 @@ function Frame({ chart, children }) {
     <Backdrop>
       {chart.headline ? (
         <div style={{ position: "absolute", left: LEFT, top: 56, opacity: enter }}>
-          <div style={{ fontFamily: fonts.display, fontWeight: 800, fontSize: 116, lineHeight: 1, color: colors.text, textTransform: "uppercase", letterSpacing: 2 }}>
+          <div style={{ fontFamily: fonts.display, fontWeight: 800, fontSize: 116, lineHeight: 1, color: colors.text, textTransform: lookStyle.caps, letterSpacing: 2 }}>
             {chart.headline}
           </div>
-          <div style={{ marginTop: 10, fontFamily: fonts.body, fontWeight: 600, fontSize: 28, letterSpacing: 2, textTransform: "uppercase", color: colors.muted }}>
+          <div style={{ marginTop: 10, fontFamily: fonts.body, fontWeight: 600, fontSize: 28, letterSpacing: 2, textTransform: lookStyle.caps, color: colors.muted }}>
             {chart.title}
           </div>
         </div>
@@ -110,7 +110,7 @@ function BarChart({ chart }) {
             <div style={{ fontFamily: fonts.body, fontWeight: 600, fontSize: 32, color: colors.text, marginBottom: 12, opacity: enter }}>{point.label}</div>
             <div style={{ position: "relative", display: "flex", alignItems: "center", gap: width ? 20 : 0 }}>
               <div style={{ position: "relative", width, height, borderRadius: 6, background: highlight && lit > 0.5 ? colors.accent : colors.accent2, opacity: 0.42 + 0.58 * lit, transform: `scaleY(${1 + 0.22 * pulse})`, transformOrigin: "left center" }} />
-              <div style={{ position: "relative", marginLeft: highlight ? CIRCLE_PAD : 0, fontFamily: fonts.display, fontWeight: 800, fontSize: 56, whiteSpace: "nowrap", color: highlight && lit > 0.5 ? colors.accent : colors.text, opacity: grow * (0.5 + 0.5 * lit), transform: `scale(${1 + 0.12 * pulse})`, transformOrigin: "left center" }}>
+              <div style={{ position: "relative", marginLeft: highlight ? CIRCLE_PAD : 0, fontFamily: fonts.figure, fontWeight: 800, fontSize: 56, whiteSpace: "nowrap", color: highlight && lit > 0.5 ? colors.accentInk : colors.text, opacity: grow * (0.5 + 0.5 * lit), transform: `scale(${1 + 0.12 * pulse})`, transformOrigin: "left center" }}>
                 {shown(point, grow)}
                 {i === circledIndex && (
                   <svg width={labelW + 4 * CIRCLE_PAD} height={160} style={{ position: "absolute", left: "50%", top: "50%", transform: "translate(-50%, -50%)", overflow: "visible", pointerEvents: "none" }}>
@@ -198,7 +198,7 @@ function LineChart({ chart }) {
         {chart.points.map((point, i) => (
           <g key={i} opacity={i < count && reachedAt(i) ? 1 : 0}>
             <circle cx={xy[i][0]} cy={xy[i][1]} r={12} fill={colors.accent} stroke={colors.background} strokeWidth={4} />
-            <text x={xy[i][0]} y={xy[i][1] - 30} textAnchor="middle" fontFamily={fonts.display} fontWeight={800} fontSize={44} fill={colors.text}>
+            <text x={xy[i][0]} y={xy[i][1] - 30} textAnchor="middle" fontFamily={fonts.figure} fontWeight={800} fontSize={44} fill={colors.text}>
               {format(point.value, chart.unit, decimalsOf(point.value))}
             </text>
             <text x={xy[i][0]} y={y(min) + 50} textAnchor="middle" fontFamily={fonts.body} fontWeight={600} fontSize={28} fill={colors.muted}>
@@ -257,7 +257,7 @@ function Ladder({ chart }) {
           return (
             <g key={n} opacity={on}>
               <line x1={LADDER_X} x2={LADDER_X + LADDER_W} y1={yOf(n)} y2={yOf(n)} stroke={hit ? colors.accent : colors.line} strokeWidth={hit ? 8 : 6} />
-              <text x={LADDER_X - 40} y={yOf(n) + 18} textAnchor="end" fontFamily={fonts.display} fontWeight={800} fontSize={52} fill={hit ? colors.accent : n > 0 ? colors.text : colors.muted}>
+              <text x={LADDER_X - 40} y={yOf(n) + 18} textAnchor="end" fontFamily={fonts.figure} fontWeight={800} fontSize={52} fill={hit ? colors.accentInk : n > 0 ? colors.text : colors.muted}>
                 {ratingAt(SP_SCALE, n)}
               </text>
               <text x={LADDER_X - 200} y={yOf(n) + 12} textAnchor="end" fontFamily={fonts.body} fontWeight={600} fontSize={28} fill={colors.muted}>
@@ -288,7 +288,7 @@ function Ladder({ chart }) {
             <div style={{ position: "absolute", left: LADDER_X + LADDER_W / 2 - 18, top: y - 18, width: 36, height: 36, borderRadius: 18, background: colors.accent, border: `5px solid ${colors.background}`, transform: `scale(${enter * (1 + 0.3 * pulse)})` }} />
             <div style={{ position: "absolute", left: LADDER_X + LADDER_W / 2 + 18, top: y - 2, width: x - (LADDER_X + LADDER_W / 2 + 18) - 8, height: 4, background: colors.accent, transformOrigin: "left center", transform: `scaleX(${enter})` }} />
             <div style={{ position: "absolute", left: x + (1 - enter) * 120, top: y - 38, height: 76, display: "flex", alignItems: "center", gap: 18, padding: "0 26px", borderRadius: 12, background: colors.panel, border: `3px solid ${colors.accent}`, transform: `scale(${1 + 0.08 * pulse})`, transformOrigin: "left center", whiteSpace: "nowrap" }}>
-              <span style={{ fontFamily: fonts.display, fontWeight: 800, fontSize: 52, color: colors.text, textTransform: "uppercase" }}>{point.label}</span>
+              <span style={{ fontFamily: fonts.display, fontWeight: 800, fontSize: 52, color: colors.text, textTransform: lookStyle.caps }}>{point.label}</span>
               {point.display && <span style={{ fontFamily: fonts.body, fontWeight: 600, fontSize: 30, color: colors.muted }}>{point.display}</span>}
             </div>
           </div>

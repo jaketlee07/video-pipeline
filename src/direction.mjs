@@ -5,9 +5,11 @@
 //   - how its tags work, and its music arc;
 //   - what the last two videos did that it won't repeat;
 //   - one or two tests to learn from;
-//   - any new visual device worth building for it.
-// The narrator, the thumbnail style, the accent color and the captions stay fixed
-// as the channel's signature.
+//   - any new visual device worth building for it;
+//   - which look it wears (looks/, src/looks.mjs): palette, type, photo grade,
+//     labels, tags and cuts, with a runner-up to compare (npm run look).
+// The narrator, the thumbnail style and the captions stay fixed as the channel's
+// signature.
 //
 //   npm run direction -- "<title words>"           (npm run scenes runs it when there's none)
 //   npm run direction -- "<title words>" --force   direct it again (the old one is kept)
@@ -15,9 +17,10 @@
 //
 // Writes media/<slug>/direction.md, which the stages read (edit it freely before
 // npm run scenes), and direction.json. Which stage reads what:
-//   - the scene planner: Structure, Opening, Signature visual, Mix and Avoid;
-//   - the beats: Signature visual, Tags and Avoid;
-//   - the music: Music and Avoid.
+//   - the scene planner: Structure, Opening, Signature visual, Mix, Look and Avoid;
+//   - the beats: Signature visual, Tags, Look and Avoid;
+//   - the music: Music and Avoid;
+//   - the render: the look in direction.json.
 // Its tests are added to media/channel/tests.md. A new device isn't drawn until
 // it's built (by Claude Code, with the owner's OK); until then the planner uses
 // the nearest scene type.
@@ -27,6 +30,7 @@ import { fileURLToPath } from "node:url";
 import { betaZodOutputFormat } from "@anthropic-ai/sdk/helpers/beta/zod";
 import { z } from "zod";
 import { ask, prompt, totalSpent } from "./claude.mjs";
+import { DEFAULT_LOOK, brandKeeps, loadLook, lookIds, lookMenu } from "./looks.mjs";
 import { APPROVED, findVideo, getMarkdown, pageSection, publishedVideos, unescapeMarkdown } from "./notion.mjs";
 import { keepEarlier, videoDir } from "./paths.mjs";
 import { parseScript } from "./script.mjs";
@@ -34,8 +38,8 @@ import { parseScript } from "./script.mjs";
 const MEDIA = fileURLToPath(new URL("../media/", import.meta.url));
 const TESTS_PATH = join(MEDIA, "channel", "tests.md");
 const READS = {
-  scenes: ["Structure", "Opening", "Signature visual", "Mix", "Avoid"],
-  beats: ["Signature visual", "Tags", "Avoid"],
+  scenes: ["Structure", "Opening", "Signature visual", "Mix", "Look", "Avoid"],
+  beats: ["Signature visual", "Tags", "Look", "Avoid"],
   music: ["Music", "Avoid"],
 };
 
@@ -49,6 +53,7 @@ const Direction = z.object({
   avoid: z.array(z.string()),
   tests: z.array(z.object({ name: z.string(), change: z.string(), expect: z.string(), gradeAt: z.string().describe("48h, 7d or 28d, or several") })).describe("One or two"),
   newDevices: z.array(z.object({ name: z.string(), what: z.string(), why: z.string(), size: z.enum(["small", "medium"]) })).describe("At most two; often none"),
+  look: z.object({ id: z.enum(lookIds()), why: z.string(), runnerUp: z.enum(lookIds()) }),
 });
 
 // The sections of a video's direction.md that `stage` reads, or a line saying there's none.
@@ -101,15 +106,28 @@ export function summary(slug, title) {
       .join("; ")}`,
     `Devices: ${devices.map(([d, n]) => `${d} ${n}`).join(", ") || "none beyond the basics"}`,
     `Music: ${music.join(" → ") || "unknown"}`,
+    `Look: ${read("direction.json")?.look?.id ?? DEFAULT_LOOK}`,
   ];
   if (existsSync(join(dir, "direction.md"))) lines.push(`Its direction:\n${directionFor(slug, "scenes").slice(0, 1500)}`);
   return lines.join("\n");
 }
 
+// The Look section: the pick and why, and, for a look set as written rather than
+// in capitals, a line the scene and beat planners follow.
+function lookSection(pick, title) {
+  const look = loadLook(pick.id);
+  const lines = [`**${look.name}** (${look.id}): ${look.about} ${pick.why} Runner-up: ${loadLook(pick.runnerUp).name} (${pick.runnerUp}). Compare them: npm run look -- "${title}" --looks=${pick.id},${pick.runnerUp}`];
+  if (look.caps === false)
+    lines.push(
+      `Words on screen in this look are set as written, not in capitals: write labels, tags, headings, chart titles and key lines as they're normally spelled ("Randall Park Mall", "$113 million", "Under a fifth"), keeping acronyms in capitals ("IRS").`,
+    );
+  return lines.join("\n\n");
+}
+
 function markdownOf(d, title) {
   return [
     `# Direction: ${title}`,
-    `> Written by the creative director (npm run direction) on ${new Date().toLocaleDateString("en-CA")}. The scene, beat and music steps read the sections below, so edit them freely before npm run scenes. Fixed as the channel's signature: the narrator, the thumbnail style, the accent color and the captions.`,
+    `> Written by the creative director (npm run direction) on ${new Date().toLocaleDateString("en-CA")}. The scene, beat and music steps read the sections below, so edit them freely before npm run scenes (the look is in direction.json). Fixed as the channel's signature, in every look: the narrator, the amber that marks what matters, the face numbers are set in, real sources on screen, the thumbnail style and the captions (brand.json).`,
     "## Structure",
     d.structure,
     "## Opening",
@@ -122,6 +140,8 @@ function markdownOf(d, title) {
     d.tags,
     "## Music",
     d.music,
+    "## Look",
+    lookSection(d.look, title),
     "## Avoid",
     d.avoid.map((a) => `- ${a}`).join("\n"),
     "## Tests",
@@ -164,7 +184,7 @@ export async function makeDirection({ video, dir, markdown, dry = false }) {
   const reply = await ask({
     label: "direction",
     system: prompt("channel"),
-    user: prompt("direction", { title: video.title, pitch, script, recent: recent.join("\n\n") || "No earlier videos yet.", catalog: prompt("devices") }),
+    user: prompt("direction", { title: video.title, pitch, script, recent: recent.join("\n\n") || "No earlier videos yet.", catalog: prompt("devices"), looks: lookMenu(), brand: brandKeeps() }),
     format: betaZodOutputFormat(Direction),
     maxTokens: 16000,
   });
@@ -182,6 +202,7 @@ export async function makeDirection({ video, dir, markdown, dry = false }) {
   Avoiding: ${d.avoid.join("; ")}
   Tests: ${d.tests.map((t) => t.name).join("; ")}${declared ? ` (added to media/channel/tests.md)` : ""}
   New devices to build: ${d.newDevices.map((n) => `${n.name} (${n.size})`).join("; ") || "none"}
+  Look: ${d.look.id} (runner-up ${d.look.runnerUp}). See both: npm run look -- "${video.title}" --looks=${d.look.id},${d.look.runnerUp}
   media/${video.slug}/direction.md`);
   return d;
 }

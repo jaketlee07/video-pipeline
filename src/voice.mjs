@@ -21,12 +21,14 @@ import { execFileSync, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { VOICE_MODEL, speak, voiceId } from "./elevenlabs.mjs";
+import { VOICE_MODEL, VOICE_SETTINGS, speak, voiceId } from "./elevenlabs.mjs";
 import { checkNarration } from "./listen.mjs";
+import { checkVoice } from "./voice-check.mjs";
 import { blockingClaims, briefFor, checkClaims, CLAIMS_AFTER, claimsSection, describeClaim } from "./claims.mjs";
 import { prompt, totalSpent } from "./claude.mjs";
 import { APPROVED, findVideo, getMarkdown, pageSection, setSection } from "./notion.mjs";
 import { videoDir } from "./paths.mjs";
+import { NUMBER_ROOM, numberEnding, numberPauses, shiftAt } from "./pauses.mjs";
 import { parseScript, splitSentences } from "./script.mjs";
 
 const args = process.argv.slice(2);
@@ -37,11 +39,12 @@ const query = args.filter((a) => !a.startsWith("--")).join(" ") || undefined;
 
 const SAMPLE_RATE = 44100;
 const SAMPLE_PARAGRAPHS = 3;
-// How much faster than ElevenLabs' delivery the narration plays: 1.12 turns about
-// 151 words a minute into about 170, near the pace of the channels this one is
-// modelled on (180 to 215). Applied when the paragraphs are joined, so changing it
-// and rerunning costs no credits.
-const SPEED = 1.12;
+// How much faster than ElevenLabs' delivery the narration plays. 1: its own pace with
+// the livelier settings, about 145 words a minute. Until 2026-12-09 it was 1.12
+// (about 170, nearer the 180 to 215 of the channels this one is modelled on), but in
+// a voice test the owner heard that as rushed and chose the natural pace. Applied
+// when the paragraphs are joined, so changing it and rerunning costs no credits.
+const SPEED = 1;
 // Silence between paragraphs, between parts of the script, and before a paragraph
 // marked [pause] or [long pause] (a beat before a reveal), in seconds.
 const PARAGRAPH_PAUSE = 0.3;
@@ -55,7 +58,7 @@ const clock = (seconds) => `${Math.floor(seconds / 60)}:${String(Math.round(seco
 
 // Decodes an MP3 to 16-bit mono PCM at SAMPLE_RATE, sped up by SPEED (pitch kept).
 const decode = (file) =>
-  execFileSync("ffmpeg", ["-v", "error", "-i", file, "-af", `atempo=${SPEED}`, "-f", "s16le", "-ac", "1", "-ar", String(SAMPLE_RATE), "-"], {
+  execFileSync("ffmpeg", ["-v", "error", "-i", file, ...(SPEED === 1 ? [] : ["-af", `atempo=${SPEED}`]), "-f", "s16le", "-ac", "1", "-ar", String(SAMPLE_RATE), "-"], {
     maxBuffer: 1 << 30,
   });
 const silence = (seconds) => Buffer.alloc(Math.round(seconds * SAMPLE_RATE) * 2);
@@ -135,7 +138,7 @@ async function main() {
   const voiceDir = join(dir, "voice");
   mkdirSync(voiceDir, { recursive: true });
   const chunks = paragraphs.map((text, i) => {
-    const key = createHash("sha256").update(JSON.stringify([VOICE_MODEL, voiceId, text])).digest("hex").slice(0, 16);
+    const key = createHash("sha256").update(JSON.stringify([VOICE_MODEL, voiceId, VOICE_SETTINGS, text])).digest("hex").slice(0, 16);
     return {
       text,
       part: plan.sentences[sentences.findIndex((s) => s.paragraph === i)].part,
@@ -174,29 +177,48 @@ async function main() {
     writeFileSync(chunk.audioPath, result.audio);
     writeFileSync(
       chunk.metaPath,
-      `${JSON.stringify({ text: chunk.text, model: VOICE_MODEL, voiceId, requestId: result.requestId, createdAt: Date.now(), alignment: result.alignment })}\n`,
+      `${JSON.stringify({ text: chunk.text, model: VOICE_MODEL, voiceId, settings: VOICE_SETTINGS, requestId: result.requestId, createdAt: Date.now(), alignment: result.alignment })}\n`,
     );
     credits += result.credits;
     console.log(`  ${i + 1}/${todo.length} voiced (${result.credits} credits)`);
   }
 
-  // Join the paragraphs with pauses, and place every sentence and word on the timeline.
+  // Join the paragraphs with pauses, give numbers their room (src/pauses.mjs), and
+  // place every sentence and word on the timeline.
   const audio = [];
   const timedSentences = [];
   const words = [];
+  const room = { spots: 0, seconds: 0 };
   let time = 0;
+  let previous = null; // how the paragraph before ended
+  const toSamples = (seconds) => Math.round(seconds * SAMPLE_RATE) / SAMPLE_RATE;
   for (const [i, chunk] of todo.entries()) {
-    if (i > 0) {
-      const pause = silence(Math.max(chunk.part === todo[i - 1].part ? PARAGRAPH_PAUSE : PART_PAUSE, BEAT_PAUSE[chunk.beat] ?? 0));
-      audio.push(pause);
-      time += pause.length / 2 / SAMPLE_RATE;
-    }
     const pcm = decode(chunk.audioPath);
     const length = pcm.length / 2 / SAMPLE_RATE;
     // ElevenLabs' timings are for its own pace, so they shrink by SPEED. Its last
     // timings can run a few hundredths of a second past the audio.
     const { character_start_times_seconds: starts, character_end_times_seconds: ends } = meta(chunk).alignment;
-    const at = (seconds) => round(time + Math.min(seconds / SPEED, length));
+    const local = (seconds) => Math.min(seconds / SPEED, length);
+    const spoken = [...chunk.text.matchAll(/\S+/g)].map((w) => ({ text: w[0], start: local(starts[w.index]), end: local(ends[w.index + w[0].length - 1]) }));
+    const pauses = numberPauses(spoken).map((p) => ({ ...p, add: toSamples(p.add) }));
+
+    if (i > 0) {
+      let pause = Math.max(chunk.part === todo[i - 1].part ? PARAGRAPH_PAUSE : PART_PAUSE, BEAT_PAUSE[chunk.beat] ?? 0);
+      // A paragraph that ends on a number gets its room too.
+      const gap = previous.tail + pause + (spoken[0]?.start ?? 0);
+      if (previous.endsOnNumber && gap < NUMBER_ROOM.sentence) {
+        pause += NUMBER_ROOM.sentence - gap;
+        room.spots++;
+        room.seconds += NUMBER_ROOM.sentence - gap;
+      }
+      const quiet = silence(pause);
+      audio.push(quiet);
+      time += quiet.length / 2 / SAMPLE_RATE;
+    }
+    const at = (seconds) => {
+      const t = local(seconds);
+      return round(time + t + shiftAt(pauses, t));
+    };
     let from = 0;
     for (const s of sentences.filter((x) => x.paragraph === i)) {
       const first = chunk.text.indexOf(s.text, from);
@@ -208,9 +230,21 @@ async function main() {
         words.push({ text: w[0], sentence: s.id, start: at(starts[start]), end: at(ends[start + w[0].length - 1]) });
       }
     }
-    audio.push(pcm);
-    time += length;
+    let cursor = 0;
+    for (const p of pauses) {
+      const cut = Math.round(p.at * SAMPLE_RATE) * 2;
+      audio.push(pcm.subarray(cursor, cut), silence(p.add));
+      cursor = cut;
+    }
+    audio.push(pcm.subarray(cursor));
+    const added = pauses.reduce((sum, p) => sum + p.add, 0);
+    room.spots += pauses.length;
+    room.seconds += added;
+    time += length + added;
+    const last = spoken.at(-1);
+    previous = { tail: length - (last?.end ?? length), endsOnNumber: Boolean(last && numberEnding(last.text, spoken.at(-2)?.text)) };
   }
+  if (room.spots) console.log(`  Room after numbers: ${room.spots} spot${room.spots === 1 ? "" : "s"} lengthened, ${room.seconds.toFixed(1)} s added`);
   const duration = round(time);
   const outName = sample ? "sample.wav" : "narration.wav";
   const raw = join(tmpdir(), `video-pipeline-${process.pid}.wav`);
@@ -241,7 +275,7 @@ async function main() {
   writeFileSync(
     join(dir, "timing.json"),
     `${JSON.stringify(
-      { title: video.title, slug: video.slug, voice: { id: voiceId, model: VOICE_MODEL, speed: SPEED }, voicedAt: new Date().toISOString(), audio: outName, duration, scenes, sentences: timedSentences, words },
+      { title: video.title, slug: video.slug, voice: { id: voiceId, model: VOICE_MODEL, settings: VOICE_SETTINGS, speed: SPEED, numberRoom: NUMBER_ROOM }, voicedAt: new Date().toISOString(), audio: outName, duration, scenes, sentences: timedSentences, words },
       null,
       2,
     )}\n`,
@@ -262,6 +296,14 @@ Done: "${video.title}" is narrated.
     await checkNarration(video, dir);
   } catch (err) {
     console.log(`\nNarration check failed (${err.message}); run npm run listen to try again.`);
+  }
+
+  // Gemini listens to how it's said (free tier), when there's a key for it.
+  try {
+    console.log("");
+    await checkVoice(video, dir);
+  } catch (err) {
+    console.log(`\nVoice check skipped (${err.message}); run npm run voice-check to try again.`);
   }
 }
 

@@ -1,6 +1,7 @@
 import { AbsoluteFill, Easing, Img, interpolate, spring, staticFile, useCurrentFrame, useVideoConfig } from "remotion";
 import { TAG } from "../screen.js";
-import { colors, fonts } from "../theme.js";
+import { colors, fonts, lookStyle } from "../theme.js";
+import { StyledLabel, StyledTag } from "./LookLabel.jsx";
 
 // The beats over a shot (src/beats.mjs): numbers the narrator says, big at the
 // bottom as they're said (or at the top, `place` "top", when the bottom of a map
@@ -49,16 +50,17 @@ function Tag({ text, note, at, until, high, place = "bottom" }) {
   const out = leaving(frame, until - at);
   const size = TAG.size(text);
   const top = place === "top";
+  if (lookStyle.tag !== "big") return <StyledTag shown={counted(text, count)} text={text} note={note} pop={pop} out={out} high={high} top={top} />;
   return (
     <AbsoluteFill style={{ opacity: out }}>
       <AbsoluteFill style={{ background: `linear-gradient(to ${top ? "bottom" : "top"}, rgba(8, 12, 20, 0.72) 0%, rgba(8, 12, 20, 0.35) 26%, rgba(8, 12, 20, 0) 48%)`, opacity: Math.min(1, pop * 1.5) }} />
       <AbsoluteFill style={top ? { alignItems: "center", justifyContent: "flex-start", paddingTop: TAG.top } : { alignItems: "center", justifyContent: "flex-end", paddingBottom: TAG.bottom(high) }}>
         <div style={{ display: "flex", flexDirection: "column", alignItems: "center", transform: `scale(${interpolate(pop, [0, 1], [0.7, 1])})`, opacity: Math.min(1, pop * 2) }}>
-          <div style={{ fontFamily: fonts.display, fontWeight: 800, fontSize: size, lineHeight: 0.95, letterSpacing: 1, color: colors.accent, textShadow: "0 4px 18px rgba(0, 0, 0, 0.75)" }}>
+          <div style={{ fontFamily: fonts.figure, fontWeight: 800, fontSize: size, lineHeight: 0.95, letterSpacing: 1, color: colors.accent, textShadow: "0 4px 18px rgba(0, 0, 0, 0.75)" }}>
             {counted(text, count)}
           </div>
           {note && (
-            <div style={{ marginTop: 10, fontFamily: fonts.body, fontWeight: 600, fontSize: TAG.noteSize, color: colors.text, textShadow: "0 2px 8px rgba(0, 0, 0, 0.85)" }}>
+            <div style={{ marginTop: 10, fontFamily: fonts.body, fontWeight: 600, fontSize: TAG.noteSize, color: colors.overlay, textShadow: "0 2px 8px rgba(0, 0, 0, 0.85)" }}>
               {note}
             </div>
           )}
@@ -74,15 +76,16 @@ function Label({ text, note, at, until }) {
   if (frame < 0) return null;
   const p = spring({ frame, fps, config: { damping: 200 } });
   const out = leaving(frame, until - at);
+  if (lookStyle.label !== "bar") return <StyledLabel text={text} note={note} p={p} out={out} />;
   return (
     <AbsoluteFill style={{ opacity: out }}>
       <AbsoluteFill style={{ background: "radial-gradient(ellipse at 0% 0%, rgba(8, 12, 20, 0.7) 0%, rgba(8, 12, 20, 0) 42%)", opacity: p }} />
       <div style={{ position: "absolute", left: 70, top: 58, opacity: p, transform: `translateX(${(1 - p) * -30}px)` }}>
         <div style={{ display: "flex", alignItems: "center", gap: 18 }}>
           <div style={{ width: 8, height: 54, borderRadius: 4, background: colors.accent, transform: `scaleY(${p})` }} />
-          <div style={{ fontFamily: fonts.display, fontWeight: 800, fontSize: 58, lineHeight: 1, letterSpacing: 1, color: colors.text, textShadow: "0 2px 8px rgba(0, 0, 0, 0.7)" }}>{text}</div>
+          <div style={{ fontFamily: fonts.display, fontWeight: 800, fontSize: 58, lineHeight: 1, letterSpacing: 1, color: colors.overlay, textShadow: "0 2px 8px rgba(0, 0, 0, 0.7)" }}>{text}</div>
         </div>
-        {note && <div style={{ marginTop: 8, marginLeft: 26, fontFamily: fonts.body, fontWeight: 600, fontSize: 30, color: colors.text, textShadow: "0 1px 6px rgba(0, 0, 0, 0.8)" }}>{note}</div>}
+        {note && <div style={{ marginTop: 8, marginLeft: 26, fontFamily: fonts.body, fontWeight: 600, fontSize: 30, color: colors.overlay, textShadow: "0 1px 6px rgba(0, 0, 0, 0.8)" }}>{note}</div>}
       </div>
     </AbsoluteFill>
   );

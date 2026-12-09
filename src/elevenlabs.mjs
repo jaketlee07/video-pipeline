@@ -5,6 +5,10 @@ import { loadEnv } from "./env.mjs";
 import { addCredits } from "./ledger.mjs";
 
 export const VOICE_MODEL = "eleven_v4";
+// A livelier read than the voice's defaults: less stability lets the pitch move,
+// some style gives it energy. The owner picked this at natural speed over the
+// default read sped up 1.12× in a voice test on 2026-12-09 (take B).
+export const VOICE_SETTINGS = { stability: 0.35, similarity_boost: 0.8, style: 0.35, use_speaker_boost: true };
 const env = loadEnv();
 export const voiceId = env.ELEVENLABS_VOICE_ID;
 
@@ -22,6 +26,7 @@ export async function speak({ text, previousText, nextText, previousRequestIds =
     body: JSON.stringify({
       text,
       model_id: VOICE_MODEL,
+      voice_settings: VOICE_SETTINGS,
       previous_text: previousText || undefined,
       next_text: nextText || undefined,
       previous_request_ids: previousRequestIds.length ? previousRequestIds : undefined,

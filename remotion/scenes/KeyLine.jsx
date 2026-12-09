@@ -37,7 +37,7 @@ export function KeyLine({ text, at = 0, low = false, dim = false }) {
           <svg width={200} height={30} style={{ marginBottom: low ? 18 : 30, overflow: "visible" }}>
             <Mark d={strokePath(10, 190, 14, seedOf(text))} progress={bar} color={colors.accent} width={10} />
           </svg>
-          <div style={{ maxWidth: 1500, textAlign: "center", textWrap: "balance", color: colors.text, fontFamily: fonts.display, fontWeight: 600, fontSize: size, lineHeight: 1.1, textShadow: "0 2px 6px rgba(0, 0, 0, 0.85), 0 4px 30px rgba(0, 0, 0, 0.6)" }}>
+          <div style={{ maxWidth: 1500, textAlign: "center", textWrap: "balance", color: colors.overlay, fontFamily: fonts.display, fontWeight: 600, fontSize: size, lineHeight: 1.1, textShadow: "0 2px 6px rgba(0, 0, 0, 0.85), 0 4px 30px rgba(0, 0, 0, 0.6)" }}>
             {text.split(" ").map((word, i) => {
               const p = spring({ frame: frame - i * 2, fps, config: { damping: 200 } });
               return (
