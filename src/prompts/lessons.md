@@ -1,4 +1,6 @@
-Last updated 2026-12-08 by the channel review of the 2026-12-08 snapshot. The previous version is `earlier/lessons-2026-12-08.md`. The channel review rewrites this file before each new video.
+Last updated 2026-12-09, by hand: counts softened into guides at the owner's request ("nothing should be too strict"), and the narration pace set to take B's 145 words a minute. The previous version is `earlier/lessons-2026-12-09.md`; the last channel review's is `earlier/lessons-2026-12-08.md`. The channel review rewrites this file before each new video.
+
+These lessons guide; they aren't a checklist. A video can break one when its story has a good reason, and the review judges whether it paid off. Only the accuracy lessons (nothing said or shown that the brief doesn't hold, labels true of their year) are firm.
 
 Each lesson is marked **measured** (seen in YouTube's numbers for our own videos) or **hypothesis** (a guess from a review, the fix log or the competitor watch, not yet tested on our own numbers). With a few dozen viewers per video, "measured" means "seen in the numbers", not "proven": most differences between our videos are still chance. A lesson keeps its number across versions, and a retired number isn't reused.
 
@@ -90,7 +92,7 @@ Frame one is the muted feed preview.
 
 **(2) The stake and the question come first; the facts answer them.**
 
-- The first sentence is 12 words or fewer, says the conflict or the stake, and doesn't open with a date.
+- The first sentence is short (about 12 to 15 words), says the conflict or the stake, and doesn't open with a date.
 - The question the video answers is asked by about 0:10, within the first two or three sentences, before any supporting facts. What follows answers or sharpens it.
 - When the opening picture already answers the title (Chicago's map named the city at once), the question asks what the title didn't: why, how, or who pays.
 - The turn into the backstory doesn't open on a date either: "It started in secret, in July 2025", not "The story starts in early July 2025".
@@ -106,8 +108,8 @@ Every shot in the first minute shows the main place, its map, its people or its 
 **(23) Hold the details until the question is open.**
 
 - Before the question, say the conflict and the stake in plain words. Populations, vote counts, distances, dates, square footage, ratings jargon and tax mechanics wait until after it.
-- At most one new name (a person, a town, an agency) per hook sentence. When the story narrows from a national pattern to one small place, the sentence that names the place also says what's at stake there.
-- Each hook sentence carries one fact and lands on its own shot. No fact appears on two cards or tags.
+- Usually one new name (a person, a town, an agency) per hook sentence at most. When the story narrows from a national pattern to one small place, the sentence that names the place also says what's at stake there.
+- A hook sentence usually carries one fact and lands on its own shot. No fact appears on two cards or tags.
 - Use one overhead zoom per place in the hook. After it, show the place's other faces: ground photos, its people, the flyover, the thing that changed.
 
 *Hypothesis (2026-12-07; evidence added 2026-12-08):*
@@ -130,10 +132,11 @@ Every shot in the first minute shows the main place, its map, its people or its 
 
 **(10) Narration pace and wording.**
 
-- About 160 words a minute.
-- A median sentence of about 14 words, with about 1 sentence in 6 short.
-- At most one spoken hedge per section.
-- No more than about 3 new names a minute, and never three in a row in the hook (23).
+These describe the feel; they aren't targets to count against.
+- About 145 words a minute, at the narrator's own pace (take B, chosen 2026-12-09; until then the narration was sped up to about 160).
+- Sentences mostly short to medium, around 14 words, with a short one now and then.
+- Spoken hedges are rare.
+- New names come no faster than a viewer can hold them, and not three in a row in the hook (23).
 
 *Hypothesis (2026-12-01),* from the comparison with The Invisible Map. Chicago and the data center video met the pace. Walmart's opening hedge sat inside its biggest drop.
 
@@ -223,7 +226,7 @@ After it, show the place's other faces. See (23) under Hook.
 **(21) A picture they recognize without the words, a few words, one story.**
 
 - **The picture:** it names the subject at a glance at 360 px, even with the words covered: the store with its logo, the skyline, the dead mall, the product, the person. Or one plain contrast of two such pictures. A doorway, a close-up of a facade, or a grey survey image from straight above doesn't. It's bright and saturated.
-- **The words:** one headline of about four words naming the subject, in plain words. Add one callout that says what the headline doesn't, and never repeat the same number. No kicker line. Add a caption only when the number would mislead without it.
+- **The words:** one headline of two to four words naming the subject, in plain words. Add one callout that says what the headline doesn't, and never repeat the same number. No kicker line. Add a caption only when the number would mislead without it.
 - **The title:** it adds the twist about the same subject. It's the same story in different words. "Not the obvious reason" twists are working for small channels in the watch.
 - **The check:** look at every card in the phone-size mock feed, beside the competitor hits.
 

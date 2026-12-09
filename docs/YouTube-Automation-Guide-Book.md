@@ -96,16 +96,15 @@ AI video (Higgsfield, Grok) is not in the core stack. Add it only for a scene th
 
 Each long video runs 12 to 23 minutes (about 1,800 to 3,500 words of script, depending on how much the research supports) and spins off 2 to 3 Shorts. Reference channel: Modern MBA, which covers the same territory industry by industry with an on-camera host. This channel's edge is the ground-level view: one named town or store, on a map.
 
-**Script structure:** a story, not a list.
+**Script structure:** a story, not a list. These are guides, not a template: since December 2026 the prompts say "usually" and "aim for" rather than exact counts and quotas, so each story can find its own shape. Only accuracy (nothing said or shown that the brief doesn't hold) is firm.
 
-1. **Hook (0 to 45s):** drop into one real place on a date with the surprising claim, then a quick chain of three to five turns there, each a short sentence with a number or a decision, ending on the wider stake and one line that leaves a thread open. Example opening: "On January 28, 2016, the Walmart in Fairfield, Alabama closed, and took a third of the city's sales tax with it."
+1. **Hook (about 30 to 45 s):** open on the stake at one real place, not on a date, move through what happened there in a few short turns, and end on the wider stake or the question, with a thread left open. Example opening: "When the Walmart in Fairfield, Alabama closed, it took a third of the city's sales tax with it."
 2. **Straight into the story:** no separate setup. Why it matters to the viewer, and the argument in one sentence, come inside the first chapter.
 3. **How the money works:** who pays whom, step by step, drawn as a flow diagram, the first time the story needs it.
-4. **4 to 6 chapters:** moving forward in time, each with named people or companies, a turn, and one reveal backed by a number, a case or a quoted document.
-5. **Twist or takeaway:** the non-obvious conclusion.
-6. **Tease:** point to the next or a related video.
+4. **Chapters, usually 4 to 6:** in whatever shape the story takes (forward in time, one decision leading to the next, two places in parallel, following the money), each with named people or companies, a turn, and a reveal backed by a number, a case or a quoted document.
+5. **Takeaway:** the non-obvious conclusion, then one question for viewers, ending on the strongest line. No tease of another video.
 
-**Visual mix per video:**
+**Visual mix per video** (where the first videos started; there's no quota now, and the creative director sets each video's mix, with flat screens kept under about a third):
 
 | Visual type | Share | Source |
 | --- | --- | --- |
@@ -186,7 +185,7 @@ Run `npm run review`. It makes stills, contact sheets and measurements of the fi
 - visuals and audio;
 - competitors and channel-level factors;
 - fixes split into before-upload and pipeline changes;
-- a table of hard checks, each pass or fail with evidence: the first frame is a real place or map; the stake comes by 0:15; no repeated facts in the hook; flat screens are 30% or less; something changes every 3 s or so throughout; the main place is on screen 70% of the time; no wrong-place stock; no glitches; the comment question is at the end; it's readable at phone width; the narration check is cleared.
+- a table of checks, each pass or fail with evidence (most are guides a video can miss for a reason its story gives, which the review notes rather than flags; wrong place, glitches, real people and the main place are firm): the first frame is a real place or map; the stake comes by 0:15; no repeated facts in the hook; flat screens are about a third or less; something changes every 3 s or so throughout; the main place is on screen 70% of the time; no wrong-place stock; no glitches; the comment question is at the end; it's readable at phone width; the narration check is cleared.
 
 It can't hear audio, so it lists the clips to listen to. It only writes inside `review/`.
 
