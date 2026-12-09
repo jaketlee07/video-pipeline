@@ -20,6 +20,8 @@ import { fetchLevels, mercator } from "./aerial.mjs";
 import { ask, prompt } from "./claude.mjs";
 import { geocode } from "./geocode.mjs";
 import { townOutline } from "./osm.mjs";
+import { thenMap } from "./oldmap.mjs";
+import { reliefMap } from "./relief.mjs";
 import { areaAt, shortName } from "./tiger.mjs";
 
 const us = createRequire(import.meta.url)("us-atlas/counties-albers-10m.json");
@@ -365,9 +367,30 @@ async function linesMap(spec, dir) {
   };
 }
 
+// A bar map: a tilted map with a bar rising from each place, its height the
+// place's number (BarMap.jsx). The places are looked up and projected as on a
+// tally map; when they're all in one state, the map closes in on that state.
+export async function barsMap(spec) {
+  const bars = [];
+  for (const p of spec.bars ?? []) {
+    const at = p.lat != null && p.lon != null ? p : await geocode(p.query ?? `${p.label}, ${p.state}`);
+    const xy = at && project([at.lon, at.lat]);
+    if (!xy) {
+      console.log(`  Bar map: couldn't place ${p.label}, ${p.state}; it's left off.`);
+      continue;
+    }
+    bars.push({ label: p.label, state: p.state, value: p.value, display: p.display, tone: p.tone ?? "plain", cue: p.cue ?? null, x: Math.round(xy[0] * 10) / 10, y: Math.round(xy[1] * 10) / 10 });
+  }
+  if (bars.length < 2) return null;
+  const states = [...new Set(bars.map((b) => b.state.toLowerCase()))];
+  const state = states.length === 1 ? STATES.find((s) => s.properties.name.toLowerCase() === states[0]) : null;
+  return { style: "bars", title: spec.title ?? null, region: state?.id ?? null, bars };
+}
+
 // Map scenes the scene planner drew up itself from the brief (a tally of places,
-// or the lines around a site), rather than from a place description.
-export const DETAIL_MAPS = ["tally", "lines"];
+// the lines around a site, or bars rising from places), rather than from a place
+// description.
+export const DETAIL_MAPS = ["tally", "lines", "bars", "relief", "then"];
 
 // Returns scene ID → { number } | { title } | { map } for the scenes passed in.
 export async function prepareGraphics(video, dir, numberScenes, titleScenes, allMapScenes) {
@@ -418,7 +441,11 @@ export async function prepareGraphics(video, dir, numberScenes, titleScenes, all
   }
   for (const s of detailed) {
     const spec = { ...s.map, scene: s.id };
-    const map = spec.style === "tally" ? await tallyMap(spec) : await linesMap(spec, dir);
+    const build = { tally: () => tallyMap(spec), bars: () => barsMap(spec), relief: () => reliefMap(spec, dir), then: () => thenMap(spec, dir) }[spec.style] ?? (() => linesMap(spec, dir));
+    const map = await build().catch((err) => {
+      console.log(`  The ${spec.style} map for scene ${s.id} failed: ${err.message}`);
+      return null;
+    });
     if (map) result.set(s.id, { map });
     else console.log(`  Couldn't build the ${spec.style} map for scene ${s.id}; it will continue the previous shot.`);
   }

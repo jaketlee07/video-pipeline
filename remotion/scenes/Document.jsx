@@ -91,20 +91,85 @@ function Quote({ text, highlight, sweep, seed }) {
   );
 }
 
-// A source on screen, as a sheet of paper taped to the desk: what kind of
-// document, who published it and when, what it records, and the exact words
-// quoted from it.
+// A sheet of paper: what kind of document, who published it and when, what it
+// records, and the exact words quoted from it, with another sheet underneath and
+// a strip of tape. `sweep` runs the highlighter (0 to 1).
+function Sheet({ doc, sweep, seed, tilt }) {
+  const site = doc.url ? domain(doc.url) : null;
+  const meta = [doc.source, doc.date].filter(Boolean).join(" · ");
+  const headingSize = doc.quote ? sizeFor(doc.heading, [[50, 50], [90, 42], [999, 36]]) : sizeFor(doc.heading, [[50, 72], [90, 60], [999, 50]]);
+  return (
+    <>
+      {/* Another sheet underneath, slightly askew. */}
+      <div style={{ position: "absolute", inset: 0, borderRadius: 10, background: "#DCD6C8", transform: "rotate(2.4deg) translate(18px, 10px)", boxShadow: "0 20px 50px rgba(0, 0, 0, 0.45)" }} />
+      <div style={{ position: "relative", boxSizing: "border-box", padding: "52px 68px 44px", borderRadius: 10, background: colors.paper, boxShadow: "0 30px 80px rgba(0, 0, 0, 0.55)" }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 22 }}>
+          <div
+            style={{
+              padding: "6px 16px",
+              borderRadius: 6,
+              background: colors.ink,
+              color: colors.paper,
+              fontFamily: fonts.body,
+              fontWeight: 700,
+              fontSize: 22,
+              letterSpacing: 3,
+              textTransform: lookStyle.caps,
+              whiteSpace: "nowrap",
+            }}
+          >
+            {KIND_LABEL[doc.kind] ?? "Document"}
+          </div>
+          <div style={{ fontFamily: fonts.body, fontWeight: 600, fontSize: 26, color: colors.inkMuted }}>{meta}</div>
+        </div>
+        <div style={{ height: 2, background: "rgba(27, 34, 51, 0.18)", margin: "26px 0 28px" }} />
+        <div style={{ position: "relative", fontFamily: fonts.serif, fontWeight: 700, fontSize: headingSize, lineHeight: 1.2, color: colors.ink }}>
+          {doc.heading}
+          {/* Without a quote, the heading gets a pen underline. */}
+          {!doc.quote && (
+            <svg width="100%" height={30} viewBox="0 0 1000 30" preserveAspectRatio="none" style={{ position: "absolute", left: 0, bottom: -26, overflow: "visible" }}>
+              {/* As long as the heading's last line, estimated: the full width once it wraps. */}
+              <Mark d={strokePath(0, Math.min(1000, (doc.heading.length * headingSize * 0.5 * 1000) / 1124), 12, seed)} progress={sweep} color={colors.accent} width={7} />
+            </svg>
+          )}
+        </div>
+        {doc.quote && (
+          <div style={{ marginTop: 26 }}>
+            <Quote text={doc.quote} highlight={doc.highlight} sweep={sweep} seed={seed} />
+            {doc.speaker && <div style={{ marginTop: 18, fontFamily: fonts.body, fontWeight: 600, fontSize: 28, color: colors.inkMuted }}>— {doc.speaker}</div>}
+          </div>
+        )}
+        {site && <div style={{ marginTop: 30, fontFamily: fonts.mono, fontWeight: 500, fontSize: 22, color: colors.inkMuted }}>{site}</div>}
+      </div>
+      {/* A strip of tape holding it down. */}
+      <div
+        style={{
+          position: "absolute",
+          top: -22,
+          left: "50%",
+          width: 190,
+          height: 46,
+          transform: `translateX(-50%) rotate(${-3 - tilt}deg)`,
+          background: "rgba(236, 228, 205, 0.72)",
+          boxShadow: "0 2px 6px rgba(0, 0, 0, 0.18)",
+          clipPath: "polygon(2% 8%, 98% 0%, 100% 30%, 97% 62%, 100% 100%, 3% 94%, 0% 66%, 3% 34%)",
+        }}
+      />
+    </>
+  );
+}
+
+// A source on screen, as a sheet of paper taped to the desk. With `trail` (the
+// records shown before it that this one follows from), it's a paper trail instead.
 export function Document({ document: doc }) {
   const frame = useCurrentFrame();
   const { fps, durationInFrames } = useVideoConfig();
+  if (doc.trail?.length) return <PaperTrail doc={doc} />;
   const seed = seedOf(doc.heading);
   const tilt = ((seed % 100) / 100 - 0.5) * 2.4;
   const enter = spring({ frame, fps, config: { damping: 18, mass: 0.8 } });
   const sweep = interpolate(frame, [0.9 * fps, 1.6 * fps], [0, 1], { extrapolateLeft: "clamp", extrapolateRight: "clamp" });
   const push = interpolate(frame, [0, durationInFrames], [1, 1.035]);
-  const site = doc.url ? domain(doc.url) : null;
-  const meta = [doc.source, doc.date].filter(Boolean).join(" · ");
-  const headingSize = doc.quote ? sizeFor(doc.heading, [[50, 50], [90, 42], [999, 36]]) : sizeFor(doc.heading, [[50, 72], [90, 60], [999, 50]]);
 
   return (
     <Desk>
@@ -117,61 +182,82 @@ export function Document({ document: doc }) {
             transform: `translateY(${interpolate(enter, [0, 1], [90, 0])}px) rotate(${tilt + interpolate(enter, [0, 1], [-2, 0])}deg) scale(${push})`,
           }}
         >
-          {/* Another sheet underneath, slightly askew. */}
-          <div style={{ position: "absolute", inset: 0, borderRadius: 10, background: "#DCD6C8", transform: "rotate(2.4deg) translate(18px, 10px)", boxShadow: "0 20px 50px rgba(0, 0, 0, 0.45)" }} />
-          <div style={{ position: "relative", boxSizing: "border-box", padding: "52px 68px 44px", borderRadius: 10, background: colors.paper, boxShadow: "0 30px 80px rgba(0, 0, 0, 0.55)" }}>
-            <div style={{ display: "flex", alignItems: "center", gap: 22 }}>
-              <div
-                style={{
-                  padding: "6px 16px",
-                  borderRadius: 6,
-                  background: colors.ink,
-                  color: colors.paper,
-                  fontFamily: fonts.body,
-                  fontWeight: 700,
-                  fontSize: 22,
-                  letterSpacing: 3,
-                  textTransform: lookStyle.caps,
-                  whiteSpace: "nowrap",
-                }}
+          <Sheet doc={doc} sweep={sweep} seed={seed} tilt={tilt} />
+        </div>
+      </AbsoluteFill>
+    </Desk>
+  );
+}
+
+const clamp = { extrapolateLeft: "clamp", extrapolateRight: "clamp" };
+const yearOf = (date) => String(date ?? "").match(/\b(1[6-9]|20)\d{2}\b/)?.[0] ?? null;
+// Where the earlier records float, most recent first: alternating sides, each
+// further back, turned toward the middle.
+const SLOTS = [
+  { x: -600, y: -250, z: -600, turn: 24 },
+  { x: 680, y: -230, z: -1100, turn: -24 },
+  { x: -700, y: 290, z: -1600, turn: 20 },
+  { x: 760, y: 320, z: -2100, turn: -20 },
+];
+
+// A page centered in the frame, then moved in 3D about its own middle.
+function Floating({ transform, filter, opacity, children }) {
+  return (
+    <div style={{ position: "absolute", inset: 0, display: "flex", alignItems: "center", justifyContent: "center", paddingBottom: BOTTOM_SPACE - 40, transform, filter, opacity }}>
+      <div style={{ position: "relative", width: 1260 }}>{children}</div>
+    </div>
+  );
+}
+
+const Year = ({ year, size, opacity = 1 }) =>
+  year && <div style={{ position: "absolute", left: 40, top: -size - 18, fontFamily: fonts.figure, fontWeight: 800, fontSize: size, lineHeight: 1, color: colors.accent, textShadow: "0 6px 24px rgba(0,0,0,0.7)", opacity }}>{year}</div>;
+
+// A paper trail, in depth: the records shown before this one (`doc.trail`, most
+// recent first) float in the dark around it at different distances, each tagged
+// with its year, drifting slowly; this one comes from the back, swings round and
+// lands in front, and its words are highlighted once it has landed. The camera
+// eases in the whole time. For a record that follows from the ones before it: the
+// deal, then the bond, then the bankruptcy filing. Plain CSS 3D.
+function PaperTrail({ doc }) {
+  const frame = useCurrentFrame();
+  const { fps, durationInFrames } = useVideoConfig();
+  const seed = seedOf(doc.heading);
+  const tilt = ((seed % 100) / 100 - 0.5) * 2.4;
+  const land = spring({ frame: frame - 0.35 * fps, fps, config: { damping: 20, stiffness: 60, mass: 1.1 } });
+  const sweep = interpolate(frame, [1.7 * fps, 2.4 * fps], [0, 1], clamp);
+  const dolly = interpolate(frame, [0, durationInFrames], [0, 220], clamp);
+  const drift = (i) => Math.sin(frame / fps / 2.2 + i * 1.7) * 14;
+  const trail = doc.trail.slice(0, SLOTS.length);
+
+  return (
+    <Desk>
+      <AbsoluteFill style={{ perspective: 1800, overflow: "hidden" }}>
+        <div style={{ position: "absolute", inset: 0, transformStyle: "preserve-3d", transform: `translateZ(${dolly}px)` }}>
+          {trail.map((page, i) => {
+            const slot = SLOTS[i];
+            // Each steps back a little as the new one lands.
+            const z = slot.z - 220 * land;
+            return (
+              <Floating
+                key={i}
+                transform={`translate3d(${slot.x}px, ${slot.y + drift(i)}px, ${z}px) rotateY(${slot.turn}deg) rotateZ(${(i % 2 ? 1 : -1) * 2.5}deg)`}
+                filter={`blur(${Math.min(7, 1 + (-z / 700) * 1.3 + 1.5 * land)}px) brightness(${0.8 - 0.3 * land})`}
+                opacity={interpolate(frame, [i * 3, i * 3 + 10], [0, 1], clamp)}
               >
-                {KIND_LABEL[doc.kind] ?? "Document"}
-              </div>
-              <div style={{ fontFamily: fonts.body, fontWeight: 600, fontSize: 26, color: colors.inkMuted }}>{meta}</div>
-            </div>
-            <div style={{ height: 2, background: "rgba(27, 34, 51, 0.18)", margin: "26px 0 28px" }} />
-            <div style={{ position: "relative", fontFamily: fonts.serif, fontWeight: 700, fontSize: headingSize, lineHeight: 1.2, color: colors.ink }}>
-              {doc.heading}
-              {/* Without a quote, the heading gets a pen underline. */}
-              {!doc.quote && (
-                <svg width="100%" height={30} viewBox="0 0 1000 30" preserveAspectRatio="none" style={{ position: "absolute", left: 0, bottom: -26, overflow: "visible" }}>
-                  {/* As long as the heading's last line, estimated: the full width once it wraps. */}
-                  <Mark d={strokePath(0, Math.min(1000, (doc.heading.length * headingSize * 0.5 * 1000) / 1124), 12, seed)} progress={sweep} color={colors.accent} width={7} />
-                </svg>
-              )}
-            </div>
-            {doc.quote && (
-              <div style={{ marginTop: 26 }}>
-                <Quote text={doc.quote} highlight={doc.highlight} sweep={sweep} seed={seed} />
-                {doc.speaker && <div style={{ marginTop: 18, fontFamily: fonts.body, fontWeight: 600, fontSize: 28, color: colors.inkMuted }}>— {doc.speaker}</div>}
-              </div>
-            )}
-            {site && <div style={{ marginTop: 30, fontFamily: fonts.mono, fontWeight: 500, fontSize: 22, color: colors.inkMuted }}>{site}</div>}
-          </div>
-          {/* A strip of tape holding it down. */}
-          <div
-            style={{
-              position: "absolute",
-              top: -22,
-              left: "50%",
-              width: 190,
-              height: 46,
-              transform: `translateX(-50%) rotate(${-3 - tilt}deg)`,
-              background: "rgba(236, 228, 205, 0.72)",
-              boxShadow: "0 2px 6px rgba(0, 0, 0, 0.18)",
-              clipPath: "polygon(2% 8%, 98% 0%, 100% 30%, 97% 62%, 100% 100%, 3% 94%, 0% 66%, 3% 34%)",
-            }}
-          />
+                <Sheet doc={page} sweep={1} seed={seedOf(page.heading)} tilt={0} />
+                <Year year={yearOf(page.date)} size={110} />
+              </Floating>
+            );
+          })}
+          {/* This record: from the back of the trail, swinging round into the front,
+              a little smaller than a single document so the trail shows around it. */}
+          <Floating
+            transform={`translate3d(${interpolate(land, [0, 1], [300, 0])}px, ${interpolate(land, [0, 1], [-200, 20])}px, ${interpolate(land, [0, 1], [-2800, -dolly])}px) rotateY(${interpolate(land, [0, 1], [-50, 0])}deg) rotateZ(${tilt}deg) scale(0.9)`}
+            opacity={interpolate(frame, [0.2 * fps, 0.6 * fps], [0, 1], clamp)}
+          >
+            <Sheet doc={doc} sweep={sweep} seed={seed} tilt={tilt} />
+            <Year year={yearOf(doc.date)} size={84} opacity={land} />
+          </Floating>
         </div>
       </AbsoluteFill>
     </Desk>

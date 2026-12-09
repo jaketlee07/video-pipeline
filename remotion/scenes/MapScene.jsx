@@ -4,6 +4,9 @@ import us from "us-atlas/counties-albers-10m.json";
 import { AbsoluteFill, Easing, interpolate, spring, useCurrentFrame, useVideoConfig } from "remotion";
 import { BOTTOM_SPACE, colors, fonts, lookStyle } from "../theme.js";
 import { Aerial } from "./Aerial.jsx";
+import { BarMap } from "./BarMap.jsx";
+import { Relief } from "./Relief.jsx";
+import { ThenNow } from "./ThenNow.jsx";
 import { Mark, loopPath, seedOf } from "./Scribble.jsx";
 
 // The US map, already projected to a 975×610 plane by us-atlas. Points from
@@ -184,6 +187,9 @@ const STATE_ABBR = { Alabama: "Ala.", Arizona: "Ariz.", Arkansas: "Ark.", Califo
 // Starts on the whole country and zooms to the places, which then get pins and labels.
 export function MapScene({ map }) {
   if (map.style === "tally") return <TallyMap map={map} />;
+  if (map.style === "bars") return <BarMap map={map} />;
+  if (map.style === "relief") return <Relief map={map} />;
+  if (map.style === "then") return <ThenNow map={map} />;
   if (map.sat) return <SatelliteMap map={map} />;
   const frame = useCurrentFrame();
   const { fps } = useVideoConfig();

@@ -108,7 +108,7 @@ export async function creditsFor({ dir, plan, footage, sceneIds = null, extraPic
     const what = [...bodies].map(([body, dates]) => `${body}${dates.size ? `, ${[...dates].join("; ")}` : ""}`).join("; ");
     credits.push(`Meeting video: ${source}${what ? ` (${what})` : ""}`);
   }
-  const outlets = [...new Set(picksShown.filter((p) => p.clipping).map((p) => p.source))];
+  const outlets = [...new Set(picksShown.filter((p) => p.clipping && !p.newspaper).map((p) => p.source))];
   if (outlets.length) credits.push(`News photos shown in their articles: ${outlets.join(", ")}`);
   if (scenes.some((e) => e.pick?.kind === "aerial")) credits.push("Aerial imagery: USDA NAIP, via USGS The National Map (public domain)");
   if (scenes.some((e) => e.pick?.kind === "change")) credits.push("Before-and-after aerial photos: USDA NAIP, via Microsoft Planetary Computer (public domain)");
@@ -119,6 +119,10 @@ export async function creditsFor({ dir, plan, footage, sceneIds = null, extraPic
   // A map before a scene's own shot (render.mjs, `lead`) names where its figures
   // come from (each place's own source goes in sources.txt).
   for (const s of plan.scenes.filter((x) => shown(x.id) && x.lead?.map?.credit)) credits.push(s.lead.map.credit);
+  // The 3D relief maps and the then-and-now maps (src/relief.mjs, src/oldmap.mjs).
+  const styles = new Set(plan.scenes.filter((s) => shown(s.id) && s.type === "map").map((s) => s.map?.style));
+  if (styles.has("relief")) credits.push("Terrain: USGS 3D Elevation Program; imagery: USDA, USGS The National Map (public domain)");
+  if (styles.has("then")) credits.push("Historical maps: USGS Historical Topographic Map Collection (public domain), via Esri; today's imagery: USDA, USGS The National Map");
   // Outlines of towns and buildings, and the places on maps, come from OpenStreetMap,
   // whose license (ODbL) asks for this credit.
   if (scenes.some((e) => ["aerial", "change"].includes(e.pick?.kind)) || plan.scenes.some((s) => shown(s.id) && s.type === "map")) {

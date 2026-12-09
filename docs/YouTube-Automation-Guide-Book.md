@@ -83,6 +83,7 @@ The core stack is free apart from ElevenLabs for narration and an optional paid 
 | Extra stock (optional) | Storyblocks or similar | Optional, verify price | Only if free libraries run thin |
 | Aerials and maps | Google Earth Studio | Free | Real flyovers of actual towns; follow attribution rules |
 | Real places and brands | Press kits, Wikimedia Commons | Free | Logos, storefronts, executives |
+| Old photos, newspapers and maps | Library of Congress (photos with no known restrictions; Chronicling America newspapers to 1963), Internet Archive film, USGS historical topographic maps | Free | The past, shown with its own pictures; credited in the description |
 | Assembly and motion graphics | Remotion (React) | Free for individuals | Places clips on voice timing; animates charts, maps, numbers, captions; check license if you form a company with employees |
 | Narration | ElevenLabs | About $22 (verify) | Pick one voice and use it in every video; API returns word timestamps for Remotion; paid tier needed for commercial rights |
 | Music | YouTube Audio Library | Free | Epidemic Sound later |
@@ -164,6 +165,7 @@ Every video was planned from the same rules: the same mix of scene types, the sa
 - one signature visual that comes back and pays off;
 - which kinds of scene to lean on;
 - how its tags work, and its music arc;
+- how it ends: on the takeaway's strongest image, or back on the opening image, changed by the story, when the case earns it (a mall's empty lot that opened the video, now a warehouse). That's a choice for each story, not a rule;
 - what it won't repeat;
 - one or two tests;
 - any new visual device worth building.
@@ -189,11 +191,19 @@ Run `npm run review`. It makes stills, contact sheets and measurements of the fi
 
 It can't hear audio, so it lists the clips to listen to. It only writes inside `review/`.
 
+Gemini watches each render as a second reviewer (`npm run gemini-review`, run by the youtube-reviewer agent first). Gemini can see the video move and hear it, so it catches what stills miss: a cut on the wrong word, music over a clip's speech, a caption out of step. It makes two passes, the whole video and then the first minute at full resolution as a new viewer would see it, and writes `review/gemini.md` with each spot timed and tied to its scene. The agent checks every picture spot against a still before passing it on, since Gemini sometimes reports a number caught mid-count, or a date it thinks is in the future. It runs on Gemini's free tier, so Google may use what it's sent to improve its products; the render is uploaded at 960 pixels and deleted from Gemini afterwards.
+
 ### Maps that carry the story
 
 Two map scenes are planned from the brief rather than from a place name (`src/prompts/map-details.md`):
 - **Tally map:** a US map with a dot for every place in a set the narration counts (every local vote on the same question), coloured by how it went, lighting up as the total is said, with the odd one out singled out and named. It can come back later with the others pulsing, and close in on the odd one out to lead into its aerial.
 - **Lines map:** the boundaries that decide who collects a site's taxes or who gets a vote (school districts, city limits), from the Census Bureau's TIGERweb (public domain, `src/tiger.mjs`), over a tilted satellite view, with the site and a nearby school or town pinned and what each gets ("$0") coming in as it's said.
+
+Four more are drawn in 3D or from old maps:
+- **Bar map:** a bar rising from each place on a tilted map, its height the place's number, as an alternative to a bar chart that keeps the places on the map. Every bar measures the same thing.
+- **Relief map:** the aerial photo of the place, then the land rises into its real shape as the camera tilts, from USGS 3D Elevation Program heights (`src/relief.mjs`), with the place and nearby features pinned. Heights are raised a few times over, since true scale is nearly flat across a town, and the credit on screen says by how much. For a story where the land matters: a valley, a floodplain, a ridge, a river.
+- **Then and now:** the place on the USGS topographic map of the year the story looks back to (every edition since 1884, through Esri's service of the USGS collection; `src/oldmap.mjs`), wiping across to today's aerial photo of the same ground as the narration turns to today. Where two map sheets meet, their print colours can differ: they're the real maps.
+- **Paper trail:** a document scene where the earlier documents the video has shown float behind in depth, and the new one lands in front, for a story that builds a case document by document.
 
 The brief lists every counted place and where the site sits, so these can be drawn. Aerial zooms over the sea fill the gaps in the imagery with the photo's own water colour, and city limits that run out over water are drawn only along the land.
 
@@ -209,6 +219,8 @@ The photos come from Wikimedia Commons and from the video's own library (`npm ru
 - free-licensed photos (Commons, public-domain government portraits, press-kit headshots);
 - clippings of news articles, with the photo inside the outlet's page and the outlet credited on screen. A paywall pop-up is never got around: that clipping is dropped.
 - stills from official meeting recordings.
+
+The footage search also looks in the Library of Congress (`src/loc.mjs`): old photos from its collections (the Farm Security Administration, the historic buildings surveys, John Margolies' roadside America and more), only those it marks "No known restrictions", credited to their collection; and, for a scene about a dated event before 1964, a page from Chronicling America cropped around the words of the story, which lands as a print like any clipping. Newspaper searches are slow (a minute or two each), so Claude plans them only for scenes where a paper of the time would have printed the event.
 
 A caption only shows when the photo's own title supports it, so a stand-in is never labelled as the real place.
 

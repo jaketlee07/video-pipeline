@@ -188,10 +188,20 @@ export function sfxEvents(scenes, fps, clips = [], { silent = new Set(), tab = n
       if (s.map.oneAt != null && !s.map.replay) add("pop", at(s.map.oneAt));
       if (s.map.restAt != null) add("pop", at(s.map.restAt), VOLUME.pop * 0.7);
     }
+    // A bar map: a tick as each bar rises (BarMap.jsx times the uncued ones the same way).
+    if (s.kind === "map" && s.map.style === "bars") {
+      const order = [...s.map.bars].sort((a, b) => a.x - b.x);
+      order.forEach((b, i) => add("tick", at(b.at ?? Math.round(1.2 * fps + i * 0.45 * fps))));
+    }
     // A lines map's boundaries drawing, then each pin's note ("$0") as it's said.
     if (s.kind === "map" && s.map.style === "lines") {
       add("swish", at(Math.round(0.12 * s.frames)));
       for (const pin of s.map.sat.pins) if (pin.note) add("pop", at(pin.noteAt ?? Math.round(0.35 * s.frames) + 18));
+    }
+    // A relief map's land rising; a then-and-now map's wipe to today (timed as in ThenNow.jsx).
+    if (s.kind === "map" && s.map.style === "relief") add("whoosh", at(0.6 * fps), VOLUME.whoosh * 0.6);
+    if (s.kind === "map" && s.map.style === "then") {
+      add("whoosh", at(s.map.wipeAt ?? Math.round(Math.min(Math.max(2.5 * fps, s.frames * 0.42), s.frames - 2.5 * fps))));
     }
     // Photos edited together (Photos.jsx): a print landing or a panel wiping in
     // gets a paper swish, a cut to the next full-screen photo a whoosh.
@@ -202,7 +212,9 @@ export function sfxEvents(scenes, fps, clips = [], { silent = new Set(), tab = n
       }
     }
     // A quote highlighted on a document card (Document.jsx).
-    if (s.kind === "document" && s.document?.highlight) add("pen", at(0.9 * fps));
+    // A paper trail's page swings in, and is highlighted once it has landed.
+    if (s.kind === "document" && s.document?.trail?.length) add("swish", at(0.4 * fps));
+    if (s.kind === "document" && s.document?.highlight) add("pen", at((s.document?.trail?.length ? 1.7 : 0.9) * fps));
   }
   // A clip from a meeting recording (Clip.jsx) comes in with a whoosh and ends
   // without one.

@@ -101,6 +101,9 @@ const Scene = z.object({
       highlight: z.string().nullable().describe("A few words copied exactly from the quote to highlight, or null"),
       speaker: z.string().nullable().describe("Who said or wrote the quote, with their role, or null"),
       url: z.string().nullable().describe("The source's link from the brief, or null"),
+      trail: z
+        .boolean()
+        .describe("True when the narration ties this record to ones shown before it, as a paper trail (the deal, then the bond, then the filing): it swings forward out of the earlier records floating behind it. Otherwise false"),
     })
     .nullable()
     .describe("For document scenes only, otherwise null"),
@@ -134,9 +137,11 @@ const Scene = z.object({
     .describe("For compare scenes only, otherwise null"),
   map: z
     .object({
-      style: z.enum(["tally", "lines"]).describe("tally: a US map with a dot for every place in a set; lines: the boundaries around a site"),
-      title: z.string().nullable().describe("tally: what's counted, two to four words, like 'local ballot measures'; lines: null"),
-      state: z.string().nullable().describe("lines: the state the points are in, like 'North Dakota'; tally: null"),
+      style: z.enum(["tally", "lines", "bars", "relief", "then"]).describe("tally: a US map with a dot for every place in a set; lines: the boundaries around a site; bars: a bar rising from each place, its height the place's number; relief: the land around a place raised in 3D from its real heights; then: the place on an old USGS map, wiping to today's aerial photo"),
+      title: z.string().nullable().describe("tally: what's counted, two to four words, like 'local ballot measures'; bars: what the bars measure, two to five words, like 'sales tax a year'; relief: the land's name as the narration says it, like 'the Cuyahoga Valley', or null; then: the place's name, or null; lines: null"),
+      state: z.string().nullable().describe("lines, relief and then: the state the points are in, like 'North Dakota'; tally and bars: null"),
+      year: z.number().int().nullable().describe("then: the year the narration looks back to, like 1958; the nearest edition of the old map is shown. Null for the oldest detailed one. Others: null"),
+      wipeCue: z.string().nullable().describe("then: two to four words copied exactly from the narration where it turns to today; the old map wipes to today's photo there. Others: null"),
       places: z
         .array(
           z.object({
@@ -168,7 +173,7 @@ const Scene = z.object({
           }),
         )
         .nullable()
-        .describe("lines: the site and one or two nearby points the narration names; tally: null"),
+        .describe("lines: the site and one or two nearby points the narration names; relief: the place and up to three features the narration names (a river, a ridge, a dam, a neighbouring town), each pinned on the land; then: the place and up to two others the narration names nearby; tally and bars: null"),
       areas: z
         .array(
           z.object({
@@ -180,9 +185,25 @@ const Scene = z.object({
         )
         .nullable()
         .describe("lines: the districts or city limits the story turns on; tally: null"),
+      bars: z
+        .array(
+          z.object({
+            label: z.string().describe("The place's name, like 'Eastvale'"),
+            state: z.string().describe("Its state, spelled out"),
+            query: z.string().nullable().describe("A place to look up, or null when lat and lon are given"),
+            lat: z.number().nullable(),
+            lon: z.number().nullable(),
+            value: z.number().describe("The number the bar stands for, in one unit for every bar (dollars, people, percent)"),
+            display: z.string().describe("How it's shown on the bar, as the narration says it, at most 8 characters, like '$4.4M' or '12%'"),
+            cue: z.string().nullable().describe("Two to four words copied exactly from the narration where this place's number is said, so its bar rises then; or null"),
+            tone: z.enum(["accent", "danger", "plain"]).describe("accent for the one that matters, danger for one that loses out, plain for the rest"),
+          }),
+        )
+        .nullable()
+        .describe("bars: two to twelve places, every number from the brief and in the same unit; tally and lines: null"),
     })
     .nullable()
-    .describe("For map scenes that are a tally or lines map, otherwise null"),
+    .describe("For map scenes that are a tally, lines or bar map, otherwise null"),
   website: z
     .object({
       url: z.string().describe("The page: a company's homepage like 'https://www.amazon.com/', or a link from the brief's Sources"),
@@ -350,8 +371,9 @@ async function main() {
     const missing = detailed.filter(({ s }) => !s[s.type]).map(({ n }) => n);
     if (missing.length) console.log(`  No details for scenes ${missing.join(", ")}, so they'll be shown another way.`);
   }
-  // Map scenes that are a tally of places or the lines around a site, filled in
-  // from the brief; the rest are drawn from their place.
+  // Map scenes that are a tally of places, the lines around a site, a bar map, a
+  // relief map or a then-and-now map, filled in from the brief; the rest are
+  // drawn from their place.
   for (const s of scenes) s.map = null;
   const maps = scenes.map((s, i) => ({ s, n: i + 1 })).filter(({ s }) => s.type === "map");
   if (maps.length) {
@@ -364,7 +386,7 @@ async function main() {
     });
     for (const { scene, ...rest } of MapDetails.parse(JSON.parse(reply)).maps) if (scenes[scene - 1]?.type === "map") scenes[scene - 1].map = rest;
     const filled = maps.filter(({ s }) => s.map).map(({ n }) => n);
-    if (filled.length) console.log(`  Tally and lines maps: scenes ${filled.join(", ")}.`);
+    if (filled.length) console.log(`  Maps filled in from the brief: ${maps.filter(({ s }) => s.map).map(({ s, n }) => `${n} (${s.map.style})`).join(", ")}.`);
   }
   // Image and stock scenes shown as several real photos edited together
   // (src/photos.mjs): a named person, a pair, prints, or a quick sequence.

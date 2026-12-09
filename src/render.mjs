@@ -421,7 +421,18 @@ async function main() {
     // A document whose source page was captured, quote and all, shows that page.
     const page = picks.get(s.id)?.kind === "website" ? picks.get(s.id) : null;
     if (s.type === "document" && s.document && page) return { ...base, kind: "website", website: websiteFor(page, s.document) };
-    if (s.type === "document" && s.document) return { ...base, kind: "document", document: s.document };
+    // A paper trail: the records shown before this one float behind it, most recent first.
+    if (s.type === "document" && s.document) {
+      const trail = s.document.trail
+        ? plan.scenes
+            .slice(0, plan.scenes.indexOf(s))
+            .filter((x) => x.type === "document" && x.document && x.document.heading !== s.document.heading)
+            .map((x) => x.document)
+            .reverse()
+            .slice(0, 4)
+        : [];
+      return { ...base, kind: "document", document: { ...s.document, trail } };
+    }
     if (s.type === "website" && page) return { ...base, kind: "website", website: websiteFor(page) };
     // Each bar grows as the narrator says its number, or its `cue` (words copied
     // from the narration, for a number said rounded: "4.4 million" for 4.36). The
@@ -458,6 +469,10 @@ async function main() {
       return at == null ? null : frameAt(at);
     };
     if (g.map?.style === "tally") return { ...base, kind: "map", map: { ...g.map, countAt: s === plan.scenes[0] ? 0 : cueFrames(s.map.countCue), oneAt: cueFrames(s.map.oneCue), restAt: cueFrames(s.map.restCue), zoomOut: s.map.zoomOut ? Math.round(1.2 * FPS) : 0 } };
+    // A bar map's bars rise as each place's number is said.
+    if (g.map?.style === "bars") return { ...base, kind: "map", map: { ...g.map, bars: g.map.bars.map((b) => ({ ...b, at: cueFrames(b.cue) })) } };
+    // A then-and-now map wipes to today where the narration turns to it.
+    if (g.map?.style === "then") return { ...base, kind: "map", map: { ...g.map, wipeAt: cueFrames(s.map.wipeCue) } };
     if (g.map?.style === "lines") {
       const pins = g.map.sat.pins.map((pin) => ({ ...pin, noteAt: cueFrames(s.map.points.find((p) => p.label === pin.label)?.noteCue) }));
       return { ...base, kind: "map", map: { ...g.map, sat: { ...g.map.sat, pins } } };

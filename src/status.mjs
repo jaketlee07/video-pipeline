@@ -18,6 +18,12 @@ import { channelReviewStatus, snapshots } from "./performance.mjs";
 
 const MEDIA = fileURLToPath(new URL("../media/", import.meta.url));
 
+// When a video went up, from the latest performance snapshot, or null.
+function publishedAt(video) {
+  const id = video.link?.match(/(?:youtu\.be\/|v=)([\w-]{11})/)?.[1];
+  return (id && snapshots().at(-1)?.snapshot.videos.find((v) => v.id === id)?.published) ?? null;
+}
+
 const readJson = (path) => (existsSync(path) ? JSON.parse(readFileSync(path, "utf8")) : null);
 // The pitch (npm run pitch) and the claims log (npm run claims), when there are any.
 const pitchOf = (dir) => readJson(join(dir, "pitch", "pitch.json"));
@@ -241,8 +247,7 @@ function stages(video, dir, titles) {
     // Once a video is up, only its checks are next steps; files changed since
     // (a test on its render, say) don't call for a new render.
     next = null;
-    const id = video.link?.match(/(?:youtu\.be\/|v=)([\w-]{11})/)?.[1];
-    const published = id && snapshots().at(-1)?.snapshot.videos.find((v) => v.id === id)?.published;
+    const published = publishedAt(video);
     if (!published) add("–", "Checks after upload", "dated once a performance snapshot has the video (npm run performance)");
     else {
       const age = (Date.now() - Date.parse(published)) / 86400000;
@@ -300,7 +305,13 @@ async function overview(videos) {
   }
   // Every video on YouTube with a check due, plus the latest ones.
   const titles = videos.map((x) => x.title);
-  const onYouTube = videos.filter((v) => UP.includes(v.status)).map((v) => ({ v, next: stages(v, join(MEDIA, v.slug), titles).next }));
+  // Newest first, by the date in the latest snapshot; a video it doesn't have yet
+  // (just uploaded) counts as newest.
+  const up = videos.filter((v) => UP.includes(v.status));
+  const age = new Map(up.map((v) => [v, -(Date.parse(publishedAt(v) ?? "") || Infinity)]));
+  const onYouTube = up
+    .sort((a, b) => age.get(a) - age.get(b))
+    .map((v) => ({ v, next: stages(v, join(MEDIA, v.slug), titles).next }));
   const shown = onYouTube.filter((x, i) => i < RECENT_UP || x.next);
   console.log(`\nOn YouTube (${onYouTube.length}; the latest ${RECENT_UP}, and any with a check due):`);
   for (const { v, next } of shown) {
