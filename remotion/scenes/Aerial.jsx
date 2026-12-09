@@ -162,7 +162,7 @@ export function Aerial({ media, dim = false }) {
           })}
         </svg>
       )}
-      {intro && media.label && !dim && <PlaceLabel label={media.label} sublabel={media.sublabel} t={t} />}
+      {intro && media.label && !dim && <PlaceLabel label={media.label} sublabel={media.sublabel} t={t} at={media.at} />}
       {/* Darkens the bottom edge so the imagery credit stays readable. */}
       <AbsoluteFill style={{ background: "linear-gradient(to top, rgba(8, 12, 20, 0.55) 0%, rgba(8, 12, 20, 0) 16%)" }} />
       <div
@@ -184,11 +184,12 @@ export function Aerial({ media, dim = false }) {
 }
 
 // The place's name at the top left, with a pin, fading in at the start of a shot
-// (`t` is how far through it is, 0 to 1).
-export function PlaceLabel({ label, sublabel, t }) {
+// (`t` is how far through it is, 0 to 1). `at` is where it is, [lat, lon], for a
+// look that prints coordinates.
+export function PlaceLabel({ label, sublabel, t, at = null }) {
   const labelIn = interpolate(t, [0.04, 0.12], [0, 1], clamp);
   if (labelIn <= 0 || !label) return null;
-  if (lookStyle.label !== "bar") return <StyledLabel text={label} note={sublabel} p={labelIn} />;
+  if (lookStyle.label !== "bar") return <StyledLabel text={label} note={sublabel} p={labelIn} at={at} />;
   return (
     <>
       <AbsoluteFill style={{ background: "radial-gradient(ellipse at 0% 0%, rgba(8, 12, 20, 0.7) 0%, rgba(8, 12, 20, 0) 42%)", opacity: labelIn }} />

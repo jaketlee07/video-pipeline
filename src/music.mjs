@@ -1,8 +1,10 @@
-// Background music. The library is instrumental tracks in media/music/<mood>/
-// (curious, tense, somber, hopeful; any other folder name works as a mood too),
-// composed once by ElevenLabs Music (npm run music:library). Claude gives each
-// part of the script a mood. Tracks of that mood play under the part, crossfading
-// where the mood changes, quiet under the narration (the word timings say exactly
+// Background music. The library is instrumental tracks in media/music/<mood>/,
+// composed once by ElevenLabs Music (npm run music:library) from what
+// music-library.json says each mood is for and each track sounds like; any other
+// folder name works as a mood too. It isn't tied to a video's look. Claude gives
+// each part of the script a mood, and may name the track whose sound fits it best;
+// the tracks the last two videos played are told to it and come last otherwise.
+// Tracks of that mood play under the part, crossfading where the mood changes, quiet under the narration (the word timings say exactly
 // when the narrator is talking), rising a little in the pauses and under the end
 // screen.
 //
@@ -24,13 +26,13 @@ import { directionFor } from "./direction.mjs";
 import { clock, partsOf } from "./parts.mjs";
 
 export const LIBRARY = fileURLToPath(new URL("../media/music/", import.meta.url));
+// The library as data (music-library.json): each mood, what it's for, and its
+// tracks' sounds.
+export const library = () => JSON.parse(readFileSync(new URL("../music-library.json", import.meta.url), "utf8"));
 // What each mood folder is for, told to Claude when it picks.
-export const MOODS = {
-  curious: "light and steady, for setting things up and explaining how something works",
-  tense: "dark and building, for reveals, closures and things going wrong",
-  somber: "slow and reflective, for the people and places that lose out",
-  hopeful: "warm and rising, for turnarounds, the takeaway and the ending",
-};
+export const MOODS = Object.fromEntries(Object.entries(library().moods).map(([mood, m]) => [mood, m.for]));
+// A track's sound, from its file name ("2-receipt"), when the library describes it.
+const soundOf = (track) => library().moods[track.mood]?.tracks.find((t) => track.title.replace(/^\d+-/, "") === t.name)?.sound ?? null;
 const AUDIO = /\.(mp3|wav|m4a|aac|flac|ogg)$/i;
 // Shorter tracks are stings or loops, not beds.
 const MIN_TRACK_SECONDS = 45;
@@ -56,7 +58,14 @@ const FINAL_FADE = 5;
 const CONTROL = 100;
 
 const Plan = z.object({
-  parts: z.array(z.object({ part: z.number().int(), mood: z.string(), why: z.string() })),
+  parts: z.array(
+    z.object({
+      part: z.number().int(),
+      mood: z.string(),
+      track: z.string().nullable().describe("For the first part of a stretch of one mood, the track of that mood whose sound fits best (its name as listed), or null to let the library choose"),
+      why: z.string(),
+    }),
+  ),
 });
 
 const hash = (value) => createHash("sha256").update(JSON.stringify(value)).digest("hex").slice(0, 16);
@@ -109,9 +118,35 @@ export function scanLibrary(root = LIBRARY) {
 
 // ---- Which mood where -------------------------------------------------------
 
-async function chooseMoods(video, parts, moods, cached) {
+// The tracks the last two other videos played (their music.json, newest first),
+// so this one sounds different: file → how many of the two played it.
+export function recentTracks(slug, media = join(LIBRARY, "..")) {
+  const others = readdirSync(media, { withFileTypes: true })
+    .filter((d) => d.isDirectory() && d.name !== slug && existsSync(join(media, d.name, "music.json")))
+    .map((d) => ({ path: join(media, d.name, "music.json"), at: statSync(join(media, d.name, "music.json")).mtimeMs }))
+    .sort((a, b) => b.at - a.at)
+    .slice(0, 2);
+  const counts = new Map();
+  for (const { path } of others) for (const file of new Set(JSON.parse(readFileSync(path, "utf8")).clips?.map((c) => c.file) ?? [])) counts.set(file, (counts.get(file) ?? 0) + 1);
+  return counts;
+}
+
+// The moods for Claude: what each is for, and its tracks by sound, marking those
+// the last two videos played.
+function moodList(moods, tracks, recent) {
+  return moods
+    .map((m) => {
+      const own = tracks.filter((t) => t.mood === m);
+      const lines = own.map((t) => `    - ${t.title}${soundOf(t) ? `: ${soundOf(t)}` : ""}${recent.has(t.file) ? " (played in the last two videos)" : ""}`);
+      return `- ${m}: ${MOODS[m] ?? "as the name says"}\n${lines.join("\n")}`;
+    })
+    .join("\n");
+}
+
+async function chooseMoods(video, parts, moods, cached, tracks = [], recent = new Map()) {
   const direction = directionFor(video.slug, "music");
-  const instructions = prompt("music", { title: video.title, moods: moods.join(", "), parts: "", direction }, { lessons: false });
+  const listed = moodList(moods, tracks, recent);
+  const instructions = prompt("music", { title: video.title, moods: listed, parts: "", direction }, { lessons: false });
   const key = hash([parts.map((p) => [p.name, p.text]), moods, instructions]);
   if (cached?.key === key) return { key, moods: cached.moods, fresh: false };
   const listing = parts.map((p, i) => `## Part ${i + 1}: ${p.name} (${clock(p.start)} to ${clock(p.end)})\n${p.text}`).join("\n\n");
@@ -122,7 +157,7 @@ async function chooseMoods(video, parts, moods, cached) {
     system: "You choose background music for a faceless YouTube channel of case studies on how the world really works.",
     user: prompt("music", {
       title: video.title,
-      moods: moods.map((m) => `- ${m}: ${MOODS[m] ?? "as the name says"}`).join("\n"),
+      moods: listed,
       parts: listing,
       direction,
     }),
@@ -133,8 +168,11 @@ async function chooseMoods(video, parts, moods, cached) {
   for (const [i, part] of parts.entries()) {
     const choice = picked.get(i + 1);
     const ok = choice && (choice.mood === "none" || moods.includes(choice.mood));
-    // An unknown mood keeps the previous part's music going.
-    result.push({ part: part.name, mood: ok ? choice.mood : (result.at(-1)?.mood ?? moods[0]), why: choice?.why ?? "" });
+    // An unknown mood keeps the previous part's music going; a track named that
+    // isn't one of its mood's is let go.
+    const mood = ok ? choice.mood : (result.at(-1)?.mood ?? moods[0]);
+    const track = ok && tracks.some((t) => t.mood === mood && t.title === choice.track) ? choice.track : null;
+    result.push({ part: part.name, mood, ...(track ? { track } : {}), why: choice?.why ?? "" });
   }
   return { key, moods: result, fresh: true };
 }
@@ -143,15 +181,19 @@ async function chooseMoods(video, parts, moods, cached) {
 
 // Stretches of one mood, then the tracks that play in each: { track, at, length,
 // fadeIn, fadeOut } with times in seconds from the start of the video.
-function placeTracks(parts, moods, tracks, length, seed) {
+// A stretch starts on the track Claude named for it, if any; otherwise, and after
+// it, the least played so far comes first, counting the last two videos' plays.
+export function placeTracks(parts, moods, tracks, length, seed, recent = new Map()) {
   const cuts = parts.map((p, i) => (i === 0 ? 0 : (parts[i - 1].end + p.start) / 2));
   const stretches = [];
   for (const [i, m] of moods.entries()) {
     const to = cuts[i + 1] ?? length;
-    if (stretches.at(-1)?.mood === m.mood) stretches.at(-1).to = to;
-    else stretches.push({ mood: m.mood, from: cuts[i], to });
+    if (stretches.at(-1)?.mood === m.mood) {
+      stretches.at(-1).to = to;
+      stretches.at(-1).track ??= m.track ?? null;
+    } else stretches.push({ mood: m.mood, from: cuts[i], to, track: m.track ?? null });
   }
-  const uses = new Map();
+  const uses = new Map(recent);
   const order = (pool) =>
     [...pool].sort((a, b) => (uses.get(a.file) ?? 0) - (uses.get(b.file) ?? 0) || hash([seed, a.file]).localeCompare(hash([seed, b.file])));
   const clips = [];
@@ -173,7 +215,8 @@ function placeTracks(parts, moods, tracks, length, seed) {
     const plays = Math.max(1, Math.ceil((to - from - CROSSFADE) / (shortest - CROSSFADE)));
     const each = (to - from + (plays - 1) * CROSSFADE) / plays;
     for (let k = 0; k < plays; k++) {
-      const track = order(pool).find((t) => t.file !== previous?.file) ?? pool[0];
+      const named = k === 0 ? pool.find((t) => t.title === stretch.track && t.file !== previous?.file) : null;
+      const track = named ?? order(pool).find((t) => t.file !== previous?.file) ?? pool[0];
       const ends = k === plays - 1;
       clips.push({
         track,
@@ -299,8 +342,9 @@ export async function prepareMusic(video, dir, { plan, timing, length, root = LI
   const parts = partsOf(plan, timing);
   const jsonPath = join(dir, "music.json");
   const cached = existsSync(jsonPath) ? JSON.parse(readFileSync(jsonPath, "utf8")) : null;
-  const { key, moods } = await chooseMoods(video, parts, moodsAvailable, cached);
-  const clips = placeTracks(parts, moods, tracks, length, video.slug);
+  const recent = recentTracks(video.slug, join(dir, ".."));
+  const { key, moods } = await chooseMoods(video, parts, moodsAvailable, cached, tracks, recent);
+  const clips = placeTracks(parts, moods, tracks, length, video.slug, recent);
   const sound = hash([clips.map((c) => [c.track.file, c.track.duration, c.at, c.length]), timing.voicedAt, length, [TRACK_LUFS, UNDER_SPEECH_DB, IN_PAUSES_DB, END_SCREEN_DB]]);
   const wavPath = join(dir, "music.wav");
   if (cached?.sound !== sound || !existsSync(wavPath)) {

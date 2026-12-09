@@ -263,16 +263,22 @@ function photosFor(pick, words, start, end) {
 function mediaFor(pick, frames) {
   const seconds = frames / FPS;
   if (pick.kind === "change") {
-    const { label, sublabel, circle, site, before, after, was = null } = pick;
-    // When the line starts across (remotion/scenes/Change.jsx), kept for a scene
-    // that holds the shot and for the sound of the wipe and the circle.
-    const wipeAt = Math.round(Math.max(1.4 * FPS, frames * 0.32));
-    return { kind: "change", label, was, sublabel, circle, site, wipeAt, before: { src: before.file, year: before.year }, after: { src: after.file, year: after.year } };
+    const { label, sublabel, circle, site, before, after, was = null, build = null, latLon = null, outline = null } = pick;
+    // When the line starts across (remotion/scenes/Change.jsx), or the building
+    // moves (Build.jsx: later, so its outline and the tilt come first), kept for a
+    // scene that holds the shot and for the sound of the wipe and the circle.
+    // A sink waits longer: the camera gets low first.
+    const wipeAt = Math.round(build === "sink" ? Math.max(2.8 * FPS, frames * 0.35) : build ? Math.max(2.2 * FPS, frames * 0.3) : Math.max(1.4 * FPS, frames * 0.32));
+    return { kind: "change", label, was, sublabel, circle: circle && !build, site, wipeAt, build, outline: build ? outline : null, at: latLon, before: { src: before.file, year: before.year }, after: { src: after.file, year: after.year } };
   }
   if (pick.kind === "aerial") {
     const { label, sublabel, circle, box, move, startMpp, endMpp, outline = null, limits = null } = pick;
     const levels = pick.levels.map((l) => ({ src: l.file, mpp: l.mpp, width: l.width, height: l.height }));
-    return { kind: "aerial", levels, label, sublabel, circle, box, move, startMpp, endMpp, outline, limits };
+    // Where it is, for a look that prints a place's coordinates (survey): the
+    // camera's center (Web Mercator meters, src/aerial.mjs) as [lat, lon].
+    const R = 6378137;
+    const at = pick.center ? [(2 * Math.atan(Math.exp(pick.center[1] / R)) - Math.PI / 2) * (180 / Math.PI), (pick.center[0] / R) * (180 / Math.PI)].map((d) => Math.round(d * 1e4) / 1e4) : null;
+    return { kind: "aerial", levels, label, sublabel, circle, box, move, startMpp, endMpp, outline, limits, at };
   }
   // A photo set held or shown in a side by side is its first photo.
   if (pick.kind === "set") return mediaFor(pick.shots[0], frames);
@@ -617,7 +623,7 @@ Done: the music for "${video.title}" is in media/${video.slug}/music.wav (${musi
   const silent = new Set(plan.scenes.filter((s) => silentParts.has(s.part)).map((s) => s.id));
   // The channel's name on a tab at the top of the opening, the brand's (brand.json).
   props.nameTab = nameTab(FPS);
-  props.sfx = kitReady() ? sfxEvents(scenes, FPS, clips, { silent, tab: props.nameTab }) : [];
+  props.sfx = kitReady() ? sfxEvents(scenes, FPS, clips, { silent, tab: props.nameTab, look: { tag: look.tag, label: look.label, layouts: look.layouts } }) : [];
   if (!props.sfx.length) console.log("  No sound effects: the kit isn't made yet (npm run sfx).");
 
   // Upload this with the video (YouTube Studio → Subtitles), rather than burning

@@ -89,6 +89,19 @@ export function changeNames(label, change, before, after) {
   return { was: then === now ? null : then, label: now };
 }
 
+// Whether [lon, lat] is inside a ring of [lon, lat] points (ray casting), and the
+// ring's area in square degrees (only for comparing rings).
+function ringHas([x, y], ring) {
+  let hit = false;
+  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+    const [xi, yi] = ring[i];
+    const [xj, yj] = ring[j];
+    if (yi > y !== yj > y && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) hit = !hit;
+  }
+  return hit;
+}
+const ringArea = (ring) => Math.abs(ring.reduce((sum, [x, y], i) => sum + x * ring[(i + 1) % ring.length][1] - ring[(i + 1) % ring.length][0] * y, 0)) / 2;
+
 function kmBetween(a, b) {
   const h = Math.sin(radians(b.lat - a.lat) / 2) ** 2 + Math.cos(radians(a.lat)) * Math.cos(radians(b.lat)) * Math.sin(radians(b.lon - a.lon) / 2) ** 2;
   return 2 * 6371 * Math.asin(Math.sqrt(h));
@@ -357,7 +370,21 @@ export async function prepareAerials(video, dir, scenes, prior = []) {
     visits.set(place, (visits.get(place) ?? 0) + 1);
     const about = `${label}${site ? `, ${plan.place.label}` : ""}`;
     if (scene.change && site) {
-      const shots = await beforeAfter(dir, scene.id, site, scene.change).catch((err) => ({ error: err.message }));
+      // The building's own outline, for a change shown in 3D (remotion/scenes/Build.jsx):
+      // the biggest mapped ring around the site's point, else the biggest.
+      // A building torn down is usually gone from today's map, so for one that sinks,
+      // the map as it stood in the before year. Without an outline a sink would cut
+      // a box out of the photo, so it gets the plain wipe instead.
+      const build = scene.change.build ?? null;
+      let rings = outlines ?? [];
+      if (build === "sink" && !rings.some((r) => ringHas(r, [site.lon, site.lat]))) {
+        const then = await footprintAt(site.lat, site.lon, 150, `${scene.change.before}-06-01T00:00:00Z`).catch(() => null);
+        rings = then?.rings ?? [];
+      }
+      const around = rings.filter((r) => ringHas(r, [site.lon, site.lat]));
+      const ring = build ? ([...(around.length ? around : rings)].sort((a, b) => ringArea(b) - ringArea(a))[0] ?? null) : null;
+      if (build === "sink" && !ring) console.log(`  Scene ${scene.id}: no outline of what stood at ${label} in ${scene.change.before}, so it wipes instead of sinking.`);
+      const shots = await beforeAfter(dir, scene.id, site, scene.change, ring).catch((err) => ({ error: err.message }));
       if (!shots.error) {
         console.log(`  Scene ${scene.id}: ${label} in ${shots.before.year} and ${shots.after.year}`);
         result.set(scene.id, {
@@ -373,6 +400,9 @@ export async function prepareAerials(video, dir, scenes, prior = []) {
           ...changeNames(label, scene.change, shots.before.year, shots.after.year),
           sublabel: plan.place.label,
           circle: !/^highway\//.test(site.kind),
+          // Shown in 3D (remotion/scenes/Build.jsx), and where it is, for a look that prints coordinates.
+          build: build === "sink" && !shots.outline ? null : build,
+          latLon: [site.lat, site.lon],
           ...shots,
         });
         continue;

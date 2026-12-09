@@ -44,7 +44,8 @@ function pickVideo() {
 }
 
 // The moments to show: the opening, a labelled shot, a number over a shot, a
-// chart, and a document or diagram, each where it's fully on screen.
+// photo, a place from above, a number scene, a chart, and a document or diagram,
+// each where it's fully on screen, so every layout a look changes is seen.
 export function moments(props) {
   const scenes = props.scenes.filter((s) => s.kind !== "end");
   const inside = (s, f) => s.from + Math.max(0, Math.min(s.frames - 2, Math.round(f)));
@@ -55,6 +56,13 @@ export function moments(props) {
   add("label", labelled, (labelled?.beats.find((b) => b.kind === "label").at ?? 0) + 24);
   const tagged = scenes.find((s) => s.kind === "footage" && s.beats?.some((b) => b.kind === "tag"));
   add("number", tagged, (tagged?.beats.find((b) => b.kind === "tag").at ?? 0) + 30);
+  // A photo a print layout would hold (remotion/scenes/Footage.jsx, asPrint).
+  const photo = scenes.find((s) => s.kind === "footage" && s.id % 3 !== 0 && (s.media?.parallax || (s.media?.kind === "photo" && !s.media.flat)) && !s.beats?.length);
+  add("photo", photo, (photo?.frames ?? 0) * 0.5);
+  const place = scenes.find((s) => s.kind === "footage" && s.media?.kind === "aerial" && s.media.label && s.media.intro !== false);
+  add("place", place, (place?.frames ?? 0) * 0.3);
+  const figure = scenes.find((s) => s.kind === "number");
+  add("figure", figure, (figure?.frames ?? 0) - 20);
   const chart = scenes.find((s) => s.kind === "chart");
   add("chart", chart, (chart?.frames ?? 0) - 20);
   const page = scenes.find((s) => s.kind === "document") ?? scenes.find((s) => s.kind === "flow");

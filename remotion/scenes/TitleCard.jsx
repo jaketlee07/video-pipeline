@@ -47,7 +47,7 @@ export function TitleCard({ title, backdrop, seed, light = false }) {
   if (style === "quote") {
     content = (
       <>
-        <div style={{ fontFamily: fonts.display, fontWeight: 800, fontSize: 200, lineHeight: 0.6, color: backdrop ? colors.accent : colors.accentInk, opacity: bar }}>“</div>
+        <div style={{ fontFamily: fonts.display, fontWeight: 800, fontSize: 200, lineHeight: 0.6, color: colors.accent, opacity: bar }}>“</div>
         <Words text={text} style={{ ...block, fontFamily: fonts.body, fontWeight: 600, fontSize: sizeFor(text, [[70, 64], [140, 54], [999, 46]]), lineHeight: 1.3 }} />
         {attribution && (
           <div style={{ marginTop: 36, fontFamily: fonts.body, fontWeight: 500, fontSize: 36, color: backdrop ? colors.overlayMuted : colors.muted, opacity: tagIn }}>— {attribution}</div>
@@ -78,12 +78,12 @@ export function TitleCard({ title, backdrop, seed, light = false }) {
               marginTop: 44,
               padding: "10px 26px",
               borderRadius: 999,
-              border: `3px solid ${backdrop ? colors.accent : colors.accentInk}`,
+              border: `3px solid ${colors.accent}`,
               fontFamily: fonts.body,
               fontWeight: 700,
               fontSize: 30,
               letterSpacing: 3,
-              color: backdrop ? colors.accent : colors.accentInk,
+              color: colors.accent,
               opacity: tagIn,
             }}
           >

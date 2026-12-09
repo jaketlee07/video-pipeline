@@ -110,7 +110,7 @@ function BarChart({ chart }) {
             <div style={{ fontFamily: fonts.body, fontWeight: 600, fontSize: 32, color: colors.text, marginBottom: 12, opacity: enter }}>{point.label}</div>
             <div style={{ position: "relative", display: "flex", alignItems: "center", gap: width ? 20 : 0 }}>
               <div style={{ position: "relative", width, height, borderRadius: 6, background: highlight && lit > 0.5 ? colors.accent : colors.accent2, opacity: 0.42 + 0.58 * lit, transform: `scaleY(${1 + 0.22 * pulse})`, transformOrigin: "left center" }} />
-              <div style={{ position: "relative", marginLeft: highlight ? CIRCLE_PAD : 0, fontFamily: fonts.figure, fontWeight: 800, fontSize: 56, whiteSpace: "nowrap", color: highlight && lit > 0.5 ? colors.accentInk : colors.text, opacity: grow * (0.5 + 0.5 * lit), transform: `scale(${1 + 0.12 * pulse})`, transformOrigin: "left center" }}>
+              <div style={{ position: "relative", marginLeft: highlight ? CIRCLE_PAD : 0, fontFamily: fonts.figure, fontWeight: 800, fontSize: 56, whiteSpace: "nowrap", color: highlight && lit > 0.5 ? colors.accent : colors.text, opacity: grow * (0.5 + 0.5 * lit), transform: `scale(${1 + 0.12 * pulse})`, transformOrigin: "left center" }}>
                 {shown(point, grow)}
                 {i === circledIndex && (
                   <svg width={labelW + 4 * CIRCLE_PAD} height={160} style={{ position: "absolute", left: "50%", top: "50%", transform: "translate(-50%, -50%)", overflow: "visible", pointerEvents: "none" }}>
@@ -257,7 +257,7 @@ function Ladder({ chart }) {
           return (
             <g key={n} opacity={on}>
               <line x1={LADDER_X} x2={LADDER_X + LADDER_W} y1={yOf(n)} y2={yOf(n)} stroke={hit ? colors.accent : colors.line} strokeWidth={hit ? 8 : 6} />
-              <text x={LADDER_X - 40} y={yOf(n) + 18} textAnchor="end" fontFamily={fonts.figure} fontWeight={800} fontSize={52} fill={hit ? colors.accentInk : n > 0 ? colors.text : colors.muted}>
+              <text x={LADDER_X - 40} y={yOf(n) + 18} textAnchor="end" fontFamily={fonts.figure} fontWeight={800} fontSize={52} fill={hit ? colors.accent : n > 0 ? colors.text : colors.muted}>
                 {ratingAt(SP_SCALE, n)}
               </text>
               <text x={LADDER_X - 200} y={yOf(n) + 12} textAnchor="end" fontFamily={fonts.body} fontWeight={600} fontSize={28} fill={colors.muted}>

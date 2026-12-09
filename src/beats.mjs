@@ -213,6 +213,7 @@ function describe(scene, pick) {
   if (scene.held) return { what: `the previous shot, held on (${pick?.source === "Pixabay" || !pick ? "stock footage" : `"${(pick.title ?? "").replace(/^File:/, "")}"`})`, labelable: false };
   if (m.earth) return { what: `a 3D flyover of ${[m.label, m.sublabel].filter(Boolean).join(", ")} (it names the place on screen already)`, labelable: false };
   if (m.kind === "aerial") return { what: `an aerial zoom onto ${[m.label, m.sublabel].filter(Boolean).join(", ")} (it names the place on screen already)`, labelable: false };
+  if (m.kind === "change" && m.build) return { what: `${[m.label, m.sublabel].filter(Boolean).join(", ")} from above, the camera tilting as the building ${{ rise: "rises out of the ground", sink: "sinks into the ground", ghost: "that was never built rises as a see-through frame" }[m.build]} (it names the place on screen already)`, labelable: false };
   if (m.kind === "change") return { what: `${[m.label, m.sublabel].filter(Boolean).join(", ")} from above in ${m.before.year} and then ${m.after.year} (it names the place on screen already)`, labelable: false };
   if (!pick || pick.source === "Pixabay") return { what: `stock footage${pick?.about ? `: ${pick.about}` : ""}`, labelable: false };
   const kind = pick.kind === "video" ? "a clip" : "a photo";

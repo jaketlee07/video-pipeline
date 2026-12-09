@@ -112,16 +112,10 @@ export function summary(slug, title) {
   return lines.join("\n");
 }
 
-// The Look section: the pick and why, and, for a look set as written rather than
-// in capitals, a line the scene and beat planners follow.
+// The Look section: the pick and why.
 function lookSection(pick, title) {
   const look = loadLook(pick.id);
-  const lines = [`**${look.name}** (${look.id}): ${look.about} ${pick.why} Runner-up: ${loadLook(pick.runnerUp).name} (${pick.runnerUp}). Compare them: npm run look -- "${title}" --looks=${pick.id},${pick.runnerUp}`];
-  if (look.caps === false)
-    lines.push(
-      `Words on screen in this look are set as written, not in capitals: write labels, tags, headings, chart titles and key lines as they're normally spelled ("Randall Park Mall", "$113 million", "Under a fifth"), keeping acronyms in capitals ("IRS").`,
-    );
-  return lines.join("\n\n");
+  return `**${look.name}** (${look.id}): ${look.about} ${pick.why} Runner-up: ${loadLook(pick.runnerUp).name} (${pick.runnerUp}). Compare them: npm run look -- "${title}" --looks=${pick.id},${pick.runnerUp}`;
 }
 
 function markdownOf(d, title) {

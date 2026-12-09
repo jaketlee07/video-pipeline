@@ -44,32 +44,44 @@ test("a look sets each cut's transition, and a map before a shot comes in with a
   assert.deepEqual(counts, { dissolve: 3, wipe: 1, cut: 1 });
 });
 
-test("the standing look zooms on every cut, as the renders before looks did", () => {
+test("the standing look varies its cuts by reason, and a map before a shot comes in with its zoom", () => {
   const list = scenes();
   list[1].lead = { frames: 60, map: {} };
-  applyTransitions(loadLook("desk"), list, plan);
-  assert.ok(list.filter((s) => s.cut).every((s) => s.transition === "zoom"));
+  const counts = applyTransitions(loadLook("desk"), list, plan);
+  assert.deepEqual(
+    list.filter((s) => s.transition).map((s) => [s.id, s.transition]),
+    [[2, "zoom"], [3, "dissolve"], [4, "wipe"], [5, "zoom"], [6, "cut"]],
+  );
   assert.equal(list[1].lead.transition, "zoom");
+  assert.ok(Object.keys(counts).length >= 3, "at least three kinds of cut");
   assert.deepEqual(lookProp(loadLook("desk")), { id: "desk" });
 });
 
-test("every look file is complete and uses fonts the renderer loads", () => {
+test("every look file is complete, and changes only what the brand lets it", () => {
+  const brand = loadBrand();
   const theme = readFileSync(new URL("../remotion/theme.js", import.meta.url), "utf8");
   const loadable = [...theme.matchAll(/^\s+"?([A-Z][\w ]+?)"?: \[load/gm)].map((m) => m[1]);
-  assert.ok(loadable.includes("Barlow Condensed"));
-  const baseColors = [...theme.slice(theme.indexOf("export const colors")).matchAll(/^\s+(\w+): "/gm)].map((m) => m[1]);
+  for (const name of Object.values(brand.fonts)) assert.ok(loadable.includes(name), `the brand's ${name} isn't loaded in remotion/theme.js`);
+  const baseColors = [...theme.slice(theme.indexOf("export const colors")).matchAll(/^\s+(\w+): /gm)].map((m) => m[1]);
+  for (const key of brand.looksMayChange.colors) assert.ok(baseColors.includes(key), `looksMayChange names ${key}, which the theme doesn't have`);
+  const kinds = new Set();
   for (const id of lookIds()) {
     const look = loadLook(id);
     assert.equal(look.id, id);
     assert.ok(look.name && look.for && look.about, `${id}: name, for and about`);
     for (const reason of REASONS) assert.ok(TRANSITIONS.includes(look.transitions?.[reason]), `${id}: a transition for ${reason}`);
-    for (const name of Object.values(look.fonts ?? {})) assert.ok(loadable.includes(name), `${id}: ${name} isn't loaded in remotion/theme.js`);
-    // A look that changes the palette changes all of it, so nothing is left in the standing look's colours.
-    // (Less the brand's amber, and accentInk, which a light look sets.)
-    if (look.colors) assert.deepEqual(Object.keys(look.colors).filter((k) => k !== "accentInk").sort(), [...baseColors].sort(), `${id}: every colour`);
-    if (look.label) assert.ok(["bar", "box", "typed"].includes(look.label));
-    if (look.tag) assert.ok(["big", "box", "stamp"].includes(look.tag));
+    assert.ok(new Set(Object.values(look.transitions)).size >= 3, `${id}: at least three kinds of cut`);
+    assert.equal(look.fonts, undefined, `${id} sets fonts`);
+    // A look that tints the ground tints all of it, so nothing is left in the standing look's navy.
+    if (look.colors) assert.deepEqual(Object.keys(look.colors).sort(), [...brand.looksMayChange.colors].sort(), `${id}: every colour it may tint`);
+    if (look.label) assert.ok(["bar", "box", "typed", "survey"].includes(look.label));
+    if (look.tag) assert.ok(["big", "box", "stamp", "receipt"].includes(look.tag));
+    if (look.ground) assert.ok(["dots", "grid", "ruled", "grain", "plain"].includes(look.ground));
+    if (look.layouts?.photo) assert.ok(["full", "print"].includes(look.layouts.photo));
+    if (look.layouts?.number) assert.ok(["center", "receipt", "split"].includes(look.layouts.number));
+    kinds.add(JSON.stringify([look.label ?? "bar", look.tag ?? "big", look.ground ?? "dots"]));
   }
+  assert.equal(kinds.size, lookIds().length, "no two looks set labels, tags and the ground alike");
 });
 
 // WCAG contrast between two #RRGGBB colours.
@@ -83,21 +95,24 @@ const contrast = (a, b) => {
   return (hi + 0.05) / (lo + 0.05);
 };
 
-test("every look keeps the brand, and its amber words can be read on its own ground", () => {
+test("every look keeps the brand: a dark ground, the light text and the amber read on it", () => {
   const brand = loadBrand();
   assert.ok(brand.colors.accent && brand.fonts.figure && brand.keeps.length);
   const theme = readFileSync(new URL("../remotion/theme.js", import.meta.url), "utf8");
   assert.match(theme, /\.\.\.look\.colors,\s*\.\.\.brand\.colors,/, "the brand's colours come after the look's");
-  assert.match(theme, /\.\.\.look\.fonts,[^}]*\.\.\.brand\.fonts,/, "the brand's fonts come after the look's");
+  assert.doesNotMatch(theme, /look\.fonts|look\.caps/, "a look can't set the type or the capitals");
+  const text = theme.match(/^\s+text: "(#\w{6})"/m)[1];
+  const paper = theme.match(/^\s+paper: "(#\w{6})"/m)[1];
+  // The stamp is amber on paper: the darker amber, big, so 3:1.
+  assert.ok(contrast(brand.colors.accentOnPaper, paper) >= 3, `the stamp ${brand.colors.accentOnPaper} on ${paper}`);
   for (const id of lookIds()) {
     const look = loadLook(id);
-    for (const key of Object.keys(brand.colors)) assert.equal(look.colors?.[key], undefined, `${id} sets the brand's ${key}`);
-    for (const key of Object.keys(brand.fonts)) assert.equal(look.fonts?.[key], undefined, `${id} sets the brand's ${key}`);
-    const ink = look.colors?.accentInk ?? brand.colors.accent;
-    const ground = look.colors?.background ?? "#0E1420";
-    const paper = look.colors?.paper ?? "#F4F0E6";
-    // Big type, so 3:1 (WCAG's floor for large text).
-    assert.ok(contrast(ink, ground) >= 3, `${id}: amber words ${ink} on ${ground} at ${contrast(ink, ground).toFixed(2)}:1`);
-    if (look.tag === "stamp") assert.ok(contrast(ink, paper) >= 3, `${id}: the stamp ${ink} on ${paper}`);
+    const ground = look.colors?.background ?? theme.match(/^\s+background: "(#\w{6})"/m)[1];
+    const panel = look.colors?.panel ?? theme.match(/^\s+panel: "(#\w{6})"/m)[1];
+    assert.ok(luminance(ground) < 0.03 && luminance(panel) < 0.05, `${id}: the ground ${ground} is dark`);
+    // Body text, so 7:1 (WCAG AAA); amber is big type, so 3:1.
+    assert.ok(contrast(text, ground) >= 7, `${id}: text on ${ground} at ${contrast(text, ground).toFixed(2)}:1`);
+    assert.ok(contrast(brand.colors.accent, panel) >= 3, `${id}: amber on ${panel} at ${contrast(brand.colors.accent, panel).toFixed(2)}:1`);
+    if (look.colors?.accent2) assert.ok(contrast(look.colors.accent2, ground) >= 4.5, `${id}: the second colour on its ground`);
   }
 });

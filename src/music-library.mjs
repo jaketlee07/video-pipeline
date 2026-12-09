@@ -1,9 +1,11 @@
 // The channel's music library: instrumental tracks composed once by ElevenLabs
-// Music and reused by every video (src/music.mjs picks among them by mood).
-// Tracks already in media/music/ are kept, so this only composes missing ones:
-// delete a track you don't like and run it again for a new take.
+// Music and reused by every video (src/music.mjs picks among them by mood and
+// sound). What's in it is data, in music-library.json: each mood and each track's
+// sound. Tracks already in media/music/ are kept, so this only composes missing
+// ones: add a track there, or delete one you don't like, and run it again.
 //
-//   npm run music:library
+//   npm run music:library            what's missing, and what composing it costs
+//   npm run music:library -- --go    compose it
 //
 // Then listen to media/music/sampler.m4a: ten seconds of each track, in order.
 // ElevenLabs' music terms on the Creator plan allow commercial use online with no
@@ -14,36 +16,12 @@ import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { MUSIC_MODEL, compose } from "./elevenlabs.mjs";
-import { LIBRARY, scanLibrary } from "./music.mjs";
+import { LIBRARY, library, scanLibrary } from "./music.mjs";
 
-const SECONDS = 150;
 // At once: the Creator plan allows 2 requests in parallel.
 const AT_ONCE = 2;
-// Every description ends the same way, so each track leaves room for the voice.
-const UNDER_VOICE = "No lead melody, no vocals, no big drops or drum fills; made to sit quietly under a narrator's voice. Instrumental.";
-
-export const TRACKS = {
-  curious: [
-    ["paper-trail", "Light, curious documentary underscore. Pizzicato strings, soft marimba and felt piano, steady mid tempo around 100 BPM, playful but restrained."],
-    ["receipt", "Minimal electronic explainer bed. Soft plucked synth arpeggio, warm pad, light brushed percussion, 95 BPM, inquisitive and steady, sparse."],
-    ["main-street", "Gentle, curious underscore. Acoustic guitar harmonics, glockenspiel and soft upright bass, 90 BPM, warm and thoughtful, sparse arrangement."],
-  ],
-  tense: [
-    ["undertow", "Dark, tense documentary underscore. Low sustained cello drones, pulsing synth bass at 80 BPM, soft ticking percussion, slowly building suspense."],
-    ["ledger", "Ominous investigative score. Deep piano notes, muted string ostinato, subtle heartbeat kick, cold atmosphere, steady tension without big hits."],
-    ["fault-line", "Brooding minimal electronic tension bed. Dark analog pad, low pulsing bass, distant metallic textures, 85 BPM, restrained and uneasy."],
-  ],
-  somber: [
-    ["empty-lot", "Slow, reflective documentary underscore. Sparse felt piano, soft string pad, gentle and sad, 65 BPM, lots of space, no crescendos."],
-    ["closing-time", "Melancholy ambient bed. Warm cello and viola long notes, quiet piano, the feeling of an empty small town, slow and still."],
-    ["last-shift", "Somber acoustic underscore. Fingerpicked acoustic guitar, soft ambient pad, slow 70 BPM, quiet and wistful, minimal."],
-  ],
-  hopeful: [
-    ["new-ground", "Warm, hopeful documentary underscore. Gentle piano chords, slowly rising strings, soft pulsing synth, 90 BPM, uplifting but restrained."],
-    ["reopening", "Optimistic ambient bed. Bright plucked guitar, warm pads, light shaker, 100 BPM, steady and positive, sparse."],
-    ["way-forward", "Quietly hopeful closing theme. Piano and strings, a slow build to a warm resolution, 80 BPM, cinematic but understated."],
-  ],
-};
+// The Creator plan's music a month, in minutes (its credits are shared with the narration).
+const MONTHLY_MINUTES = 62;
 
 // Ten seconds from the middle of each track, one after another, with a list of
 // what plays when. Returns the list.
@@ -68,11 +46,19 @@ function sampler(root) {
 }
 
 async function main() {
+  const { seconds: SECONDS, underVoice, moods } = library();
   const madePath = join(LIBRARY, ".made.json");
   const made = existsSync(madePath) ? JSON.parse(readFileSync(madePath, "utf8")) : {};
-  const todo = Object.entries(TRACKS).flatMap(([mood, list]) =>
-    list.map(([name, description], i) => ({ mood, file: join(mood, `${i + 1}-${name}.mp3`), prompt: `${description} ${UNDER_VOICE}` })).filter((t) => !existsSync(join(LIBRARY, t.file))),
+  const todo = Object.entries(moods).flatMap(([mood, { tracks }]) =>
+    tracks.map(({ name, sound }, i) => ({ mood, file: join(mood, `${i + 1}-${name}.mp3`), prompt: `${sound} ${underVoice}` })).filter((t) => !existsSync(join(LIBRARY, t.file))),
   );
+  const minutes = (todo.length * SECONDS) / 60;
+  if (todo.length && !process.argv.includes("--go")) {
+    console.log(`${todo.length} tracks to compose (in music-library.json, not in media/music/ yet):\n${todo.map((t) => `  ${t.file}`).join("\n")}
+That's ${minutes} minutes of music, about ${Math.round((minutes / MONTHLY_MINUTES) * 100)}% of the Creator plan's ${MONTHLY_MINUTES} minutes a month (shared with the narration's credits).
+Compose them: npm run music:library -- --go`);
+    return;
+  }
   console.log(todo.length ? `Composing ${todo.length} tracks of ${SECONDS / 60} minutes with ElevenLabs Music...` : "Every track is already composed.");
   const failed = [];
   for (let i = 0; i < todo.length; i += AT_ONCE) {

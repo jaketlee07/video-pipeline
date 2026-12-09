@@ -4,8 +4,9 @@
 // "desk". A video's direction picks one (src/direction.mjs); src/render.mjs passes
 // it to the renderer, where remotion/theme.js applies it to every scene.
 //
-// The brand (brand.json) is what every look keeps: the amber that marks what
-// matters and the face numbers are set in. A look can't set those.
+// The brand (brand.json) is what every look keeps: the type, the capitals, light
+// text on a dark ground, the amber. A look may only tint the colours the brand
+// lists (looksMayChange), so the looks stay one channel.
 //
 // Each cut gets a reason, and the look says how it cuts for each:
 //   part    the story moves to a new part
@@ -52,16 +53,18 @@ export function loadLook(id = DEFAULT_LOOK) {
     if (kind && !TRANSITIONS.includes(kind)) throw new Error(`looks/${id}.json: "${kind}" for ${reason} isn't a transition (${TRANSITIONS.join(", ")}).`);
   }
   const brand = loadBrand();
-  for (const [group, values] of [["colors", brand.colors], ["fonts", brand.fonts]])
-    for (const key of Object.keys(values))
-      if (look[group]?.[key] !== undefined) throw new Error(`looks/${id}.json sets ${group}.${key}, which is the brand's (brand.json): every look keeps it.`);
+  if (look.fonts) throw new Error(`looks/${id}.json sets fonts, which are the brand's (brand.json): every look keeps them.`);
+  if (look.caps !== undefined) throw new Error(`looks/${id}.json sets caps, which is the brand's (brand.json).`);
+  const may = brand.looksMayChange.colors;
+  for (const key of Object.keys(look.colors ?? {}))
+    if (!may.includes(key)) throw new Error(`looks/${id}.json sets colors.${key}; a look may only tint ${may.join(", ")} (brand.json, looksMayChange).`);
   return look;
 }
 
 // The look as the renderer gets it: only what's drawn, none of the descriptions.
 export function lookProp(look) {
-  const { id, fonts, colors, caps, label, tag, grade, gradeClips } = look;
-  return Object.fromEntries(Object.entries({ id, fonts, colors, caps, label, tag, grade, gradeClips }).filter(([, v]) => v !== undefined));
+  const { id, colors, label, tag, ground, layouts, grade, gradeClips } = look;
+  return Object.fromEntries(Object.entries({ id, colors, label, tag, ground, layouts, grade, gradeClips }).filter(([, v]) => v !== undefined));
 }
 
 // The menu the director picks from: one line a look.

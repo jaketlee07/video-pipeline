@@ -144,6 +144,19 @@ export function siteMark(media, t, frames, fps = 30) {
 }
 
 function markBox(media, t, frames, fps) {
+  if (media?.kind === "change" && media.build && media.site) {
+    // In 3D (Build.jsx) the building is the mark, from its outline drawing on; the
+    // camera tilts and pushes in about it and the walls stand up the screen, so it
+    // reaches further above it than its outline.
+    const intro = media.intro !== false;
+    const clock = t * Math.max(1, frames - 1) + (intro ? 0 : (media.elapsed ?? 0));
+    const at = media.wipeAt ?? Math.max(2.2 * fps, frames * 0.32);
+    if ((intro || media.elapsed != null) && clock < at - 1.8 * fps) return null;
+    const { x0, x1, y0, y1 } = media.site;
+    const [cx, cy] = [((x0 + x1) / 2) * W, ((y0 + y1) / 2) * H];
+    const [rx, ry] = [((x1 - x0) * W * 1.34) / 2 + 40, ((y1 - y0) * H * 1.34) / 2 + 40];
+    return { x0: cx - rx, y0: cy - ry - 170, x1: cx + rx, y1: cy + ry, text: "the building" };
+  }
   if (media?.kind === "change") {
     if (!media.circle || !media.site) return null;
     // Drawn from 1.9 s after the wipe starts, on the shot's own clock (a held scene

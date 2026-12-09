@@ -1,5 +1,6 @@
 import { AbsoluteFill, Easing, Img, interpolate, staticFile, useCurrentFrame, useVideoConfig } from "remotion";
 import { colors, fonts, graded, lookStyle } from "../theme.js";
+import { Build } from "./Build.jsx";
 import { StyledLabel } from "./LookLabel.jsx";
 import { Mark, loopPath, seedOf } from "./Scribble.jsx";
 
@@ -38,8 +39,14 @@ function YearTag({ year }) {
 // (`elapsed`, frames, and `wipeAt`, set by src/render.mjs) carries the wipe and
 // the circle on from there, so a short first scene doesn't skip them: the circle
 // draws on screen, never pops in finished. `was` names the site in the before
-// year ("Randall Park Mall"); the label reads it until the line passes.
+// year ("Randall Park Mall"); the label reads it until the line passes. With
+// `build`, the change is shown in 3D instead (Build.jsx).
 export function Change({ media, dim = false }) {
+  if (media.build) return <Build media={media} dim={dim} />;
+  return <Wipe media={media} dim={dim} />;
+}
+
+function Wipe({ media, dim }) {
   const frame = useCurrentFrame();
   const { fps, durationInFrames } = useVideoConfig();
   const t = frame / Math.max(1, durationInFrames - 1);

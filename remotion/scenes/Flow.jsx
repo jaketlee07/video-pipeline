@@ -316,7 +316,7 @@ export function Flow({ flow }) {
                 {arc.kind === "blocked" && <span style={{ color }}>✕ </span>}
                 {arc.label}
               </div>
-              {arc.amount && <div style={{ fontFamily: fonts.figure, fontWeight: 800, fontSize: 40, lineHeight: 1.1, color: arc.kind === "money" ? colors.accentInk : color }}>{arc.amount}</div>}
+              {arc.amount && <div style={{ fontFamily: fonts.figure, fontWeight: 800, fontSize: 40, lineHeight: 1.1, color: arc.kind === "money" ? colors.accent : color }}>{arc.amount}</div>}
             </div>
           </AbsoluteFill>
         );

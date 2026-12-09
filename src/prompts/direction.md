@@ -4,7 +4,7 @@ These are fixed, as the channel's signature, and every look keeps them, so never
 <brand>
 {{brand}}
 </brand>
-The rest of the look (ground, headings and text type, photo treatment, labels and cuts) is chosen per video, below.
+The look is chosen per video, below, and changes only what sits inside those: the ground's tint and texture, the second colour, a light photo tint, how labels and number tags are set, a few layouts, and how it cuts. The looks are close cousins on purpose; most of a video's variety comes from its structure, its signature visual, its cuts and its music.
 
 Title: {{title}}
 

@@ -162,7 +162,7 @@ function PanelLabel({ shot, opacity = 1 }) {
       <AbsoluteFill style={{ background: `linear-gradient(transparent 55%, ${colors.background}E8 100%)`, opacity }} />
       <div style={{ position: "absolute", left: 48, right: 48, bottom: BOTTOM_SPACE + 24, opacity }}>
         <div style={{ fontFamily: fonts.display, fontWeight: 800, fontSize: 52, lineHeight: 1.05, letterSpacing: 1.5, color: colors.text, textTransform: lookStyle.caps }}>{shot.person ?? shot.label}</div>
-        {shot.person && shot.role && <div style={{ marginTop: 6, fontFamily: fonts.body, fontWeight: 600, fontSize: 30, color: colors.accentInk }}>{shot.role}</div>}
+        {shot.person && shot.role && <div style={{ marginTop: 6, fontFamily: fonts.body, fontWeight: 600, fontSize: 30, color: colors.accent }}>{shot.role}</div>}
       </div>
     </>
   );
