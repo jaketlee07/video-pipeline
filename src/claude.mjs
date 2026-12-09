@@ -28,7 +28,7 @@ export function prompt(name, vars = {}, { lessons = true } = {}) {
 
 ## Lessons from this channel's own numbers
 
-These come from the latest channel review: what viewers of the videos already up actually did, and what reviews of our cuts found. Follow them unless there's a clear reason not to here.
+These come from the latest channel review: what viewers of the videos already up actually did, and what reviews of our cuts found. They're guides, not rules: most rest on a few dozen viewers, so follow them unless this story gives a clear reason not to. The ones about accuracy (nothing said or shown that the brief doesn't hold) are firm.
 
 <lessons>
 ${learned}

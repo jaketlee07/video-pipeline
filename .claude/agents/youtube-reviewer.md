@@ -156,18 +156,18 @@ These are measured notes from earlier research, plus your own knowledge. Web sea
       - packaging: `src/prompts/package.md`;
       - lessons: `src/prompts/lessons.md`.
 
-   End with a **Hard checks** table (below), then the frame and sheet paths that best show your main points. Mark each claim as **checked** (you saw it in a frame or measured it) or **inferred** (from the script or data).
+   End with a **Checks** table (below), then the frame and sheet paths that best show your main points. Mark each claim as **checked** (you saw it in a frame or measured it) or **inferred** (from the script or data).
 
-### Hard checks
+### Checks
 
-Run every one, every time. Give each a pass or fail with the evidence (a measurement, timestamp or frame path).
+Run every one, every time. Give each a pass or fail with the evidence (a measurement, timestamp or frame path). Most are guides from the channel's numbers, not rules: when a video misses one for a reason its story gives (a long hold on a clip that earns it, a chart-heavy chapter the structure calls for), say so and pass it with a note rather than asking for a fix. Right place, No glitches, Real people and Main place are firm.
 
 | Check | Pass when |
 |---|---|
 | First frame | It's a real place or a map, readable as the muted autoplay preview. It isn't a web page, document or text card. |
 | Stake early | What's at stake, and for whom, is said and shown by 0:15. |
 | No repeats in the hook | No fact appears on more than one card or tag in the hook. |
-| Flat screens | Pages, document cards, charts, flows, numbers and titles together take 30% of the runtime or less. |
+| Flat screens | Pages, document cards, charts, flows, numbers and titles together take about a third of the runtime or less. |
 | Constant motion | Something changes (a cut or beat) at least every 3 s on average through the whole video, not only the hook, and never more than 10 s with nothing. |
 | Main place | The main place is on screen or named for at least 70% of the runtime, with no stretch over about 2 minutes away from it. |
 | Right place | No stock or photo shows a visibly different place (another town's sign, wrong geography or climate) or something the narration doesn't mean. |
