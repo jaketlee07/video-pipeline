@@ -30,6 +30,7 @@ import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { extname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { betaZodOutputFormat } from "@anthropic-ai/sdk/helpers/beta/zod";
 import { z } from "zod";
 import { ask, prompt, totalSpent } from "./claude.mjs";
@@ -106,7 +107,7 @@ function statesIn(text) {
  * else from the place the plan points the most scenes at, which also gives its
  * state. A photo of a named person, and an aerial of the place, are exempt.
  */
-function hookRule(plan, timed, names = []) {
+export function hookRule(plan, timed, names = []) {
   const starts = new Map();
   let clock = 0;
   for (const s of plan.scenes) {
@@ -586,7 +587,7 @@ function forScene(scene, pool) {
 // Claude picks each scene's footage from a still of every candidate. Returns scene
 // ID → the chosen candidate, or null where none fit. In the first minute, only
 // candidates of the main place itself are offered (`hook`, from hookRule()).
-async function pickFootage(title, scenes, all, hook) {
+export async function pickFootage(title, scenes, all, hook) {
   const chosen = new Map();
   const loose = [];
   const candidates = new Map([...all].map(([id, list]) => [id, list ?? []]));
@@ -1138,7 +1139,10 @@ ${docs.length ? `  Document scenes showing the real page: ${docs.filter((d) => d
   Saved: media/${video.slug}/footage.json`);
 }
 
-main().catch((err) => {
-  console.error(`\n${err.message}`);
-  process.exit(1);
-});
+// Run as a stage; imported (src/model-test.mjs) it only lends pickFootage and hookRule.
+if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  main().catch((err) => {
+    console.error(`\n${err.message}`);
+    process.exit(1);
+  });
+}

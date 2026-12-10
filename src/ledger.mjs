@@ -17,13 +17,22 @@ import { fileURLToPath } from "node:url";
 
 const MEDIA = fileURLToPath(new URL("../media/", import.meta.url));
 const started = new Date();
-const run = { slug: null, claudeUsd: 0, geminiUsd: 0, elevenCredits: 0, estimated: false };
+const run = { slug: null, claudeUsd: 0, geminiUsd: 0, elevenCredits: 0, estimated: false, calls: new Map() };
 
 export function attachVideo(slug) {
   if (!run.slug && slug) run.slug = slug;
 }
 export function addClaude(usd) {
   run.claudeUsd += usd;
+}
+// Each Claude call, summed by kind and model, so `npm run costs` can say which
+// calls cost the most: { kind, model, input, cacheWrite, cacheRead, output, searches, usd }.
+export function addClaudeCall(call) {
+  const key = `${call.kind}|${call.model}`;
+  const sum = run.calls.get(key) ?? { kind: call.kind, model: call.model, n: 0, input: 0, cacheWrite: 0, cacheRead: 0, output: 0, searches: 0, usd: 0 };
+  sum.n++;
+  for (const f of ["input", "cacheWrite", "cacheRead", "output", "searches", "usd"]) sum[f] += call[f] ?? 0;
+  run.calls.set(key, sum);
 }
 export function addGemini(usd) {
   run.geminiUsd += usd;
@@ -66,6 +75,7 @@ function write(code) {
     ...(run.geminiUsd ? { geminiUsd: Math.round(run.geminiUsd * 1000) / 1000 } : {}),
     elevenCredits: run.elevenCredits,
     ...(run.estimated ? { creditsEstimated: true } : {}),
+    ...(run.calls.size ? { calls: [...run.calls.values()].map((c) => ({ ...c, usd: Math.round(c.usd * 1000) / 1000 })) } : {}),
   };
   try {
     const file = runsFile(run.slug);

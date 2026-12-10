@@ -6,9 +6,10 @@
 //   npm run scenes -- walmart --force  even if its Status isn't "Approved"
 import { existsSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { betaZodOutputFormat } from "@anthropic-ai/sdk/helpers/beta/zod";
 import { z } from "zod";
-import { MODEL, ask, prompt, totalSpent } from "./claude.mjs";
+import { ask, modelFor, prompt, totalSpent } from "./claude.mjs";
 import { cleanEdits } from "./cleanup.mjs";
 import { directionFor, makeDirection } from "./direction.mjs";
 import { APPROVED, findVideo, getMarkdown, pageSection, unescapeMarkdown } from "./notion.mjs";
@@ -308,6 +309,50 @@ function useSourceTitles(scenes, brief) {
   return retitled;
 }
 
+/**
+ * The scene plan's first pass: Claude's scenes over the numbered sentences
+ * ({ id, part, words, text }). A long script can come back planned only part of
+ * the way (an 18-minute one stopped at sentence 60 of 146). The rest is planned
+ * in further calls, each shown the scenes so far, instead of stretching the last
+ * scene over it.
+ */
+export async function planScenes({ title, sentences, brief, direction }) {
+  // The sentences from `from` on, under their part headings.
+  const listing = (from) => {
+    const lines = [];
+    for (const s of sentences.slice(from - 1)) {
+      if (s.id === from || s.part !== sentences[s.id - 2]?.part) lines.push(`\n[${s.part}]`);
+      lines.push(`${s.id} (${s.words} words) ${s.text}`);
+    }
+    return lines.join("\n").trim();
+  };
+  const plan = [];
+  let from = 1;
+  for (let call = 1; from <= sentences.length; call++) {
+    if (call > MAX_PLAN_CALLS) {
+      throw new Error(`Claude planned scenes only up to sentence ${from - 1} of ${sentences.length} in ${MAX_PLAN_CALLS} tries. Run npm run scenes again.`);
+    }
+    if (call > 1) console.log(`  The plan stopped at sentence ${from - 1}; planning the rest from sentence ${from}...`);
+    const reply = await ask({
+      label: call === 1 ? "scenes" : `scenes from ${from}`,
+      system: prompt("channel"),
+      user: prompt("scenes", {
+        title,
+        first: String(from),
+        count: String(sentences.length),
+        brief,
+        earlier: plan.length ? earlierScenes(plan, from) : "",
+        sentences: listing(from),
+        direction,
+      }),
+      format: betaZodOutputFormat(Plan),
+    });
+    plan.push(...Plan.parse(JSON.parse(reply)).scenes.filter((s) => s.last >= from));
+    from = Math.max(from - 1, ...plan.map((s) => s.last)) + 1;
+  }
+  return plan;
+}
+
 async function main() {
   const video = await findVideo(query, "Approved");
   if (!APPROVED.includes(video.status) && !force) {
@@ -330,46 +375,10 @@ async function main() {
   if (!existsSync(join(dir, "direction.md"))) await makeDirection({ video, dir, markdown: await getMarkdown(video.id) });
   const direction = directionFor(video.slug, "scenes");
 
-  // The sentences from `from` on, under their part headings.
-  const listing = (from) => {
-    const lines = [];
-    for (const s of sentences.slice(from - 1)) {
-      if (s.id === from || s.part !== sentences[s.id - 2]?.part) lines.push(`\n[${s.part}]`);
-      lines.push(`${s.id} (${s.words} words) ${s.text}`);
-    }
-    return lines.join("\n").trim();
-  };
   const totalWords = sentences.reduce((sum, s) => sum + s.words, 0);
   console.log(`Planning scenes for "${video.title}" (${sentences.length} sentences, about ${(totalWords / WORDS_PER_SECOND / 60).toFixed(1)} min)...`);
-
-  // A long script can come back planned only part of the way (an 18-minute one
-  // stopped at sentence 60 of 146). The rest is planned in further calls, each
-  // shown the scenes so far, instead of stretching the last scene over it.
   const brief = unescapeMarkdown(pageSection(markdown, "Brief") ?? "(no brief on the page)");
-  const plan = [];
-  let from = 1;
-  for (let call = 1; from <= sentences.length; call++) {
-    if (call > MAX_PLAN_CALLS) {
-      throw new Error(`Claude planned scenes only up to sentence ${from - 1} of ${sentences.length} in ${MAX_PLAN_CALLS} tries. Run npm run scenes again.`);
-    }
-    if (call > 1) console.log(`  The plan stopped at sentence ${from - 1}; planning the rest from sentence ${from}...`);
-    const reply = await ask({
-      label: call === 1 ? "scenes" : `scenes from ${from}`,
-      system: prompt("channel"),
-      user: prompt("scenes", {
-        title: video.title,
-        first: String(from),
-        count: String(sentences.length),
-        brief,
-        earlier: plan.length ? earlierScenes(plan, from) : "",
-        sentences: listing(from),
-        direction,
-      }),
-      format: betaZodOutputFormat(Plan),
-    });
-    plan.push(...Plan.parse(JSON.parse(reply)).scenes.filter((s) => s.last >= from));
-    from = Math.max(from - 1, ...plan.map((s) => s.last)) + 1;
-  }
+  const plan = await planScenes({ title: video.title, sentences, brief, direction });
   const { scenes, repaired } = fitToSentences(plan, sentences.length);
 
   // The diagrams, charts and documents, filled in from the narration and the brief.
@@ -455,7 +464,7 @@ async function main() {
         slug: video.slug,
         notionUrl: video.url,
         plannedAt: new Date().toISOString(),
-        model: MODEL,
+        model: modelFor("scenes"),
         sentences: sentences.map(({ id, part, text }) => ({ id, part, text })),
         scenes: planned,
       },
@@ -485,7 +494,10 @@ Done: ${planned.length} scenes, about ${(totalSeconds / planned.length).toFixed(
   Saved: media/${video.slug}/scenes.json and narration.txt`);
 }
 
-main().catch((err) => {
-  console.error(`\n${err.message}`);
-  process.exit(1);
-});
+// Run as a stage; imported (src/model-test.mjs) it only lends planScenes.
+if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  main().catch((err) => {
+    console.error(`\n${err.message}`);
+    process.exit(1);
+  });
+}

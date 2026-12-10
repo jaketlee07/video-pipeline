@@ -10,9 +10,10 @@
 //    check is due and not yet written.
 // No Claude, no ElevenLabs. The channel review, the comment replies and the test
 // grades still happen in Claude Code (/channel-review, /checkup), from what this
-// leaves in media/. Each run adds a line to media/channel/weekly.log.
+// leaves in media/, and so does the scout (.claude/agents/scout.md), which looks
+// for what the pipeline doesn't do yet. Each run adds a line to media/channel/weekly.log.
 import { spawnSync } from "node:child_process";
-import { appendFileSync, existsSync, mkdirSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { labelFor } from "./checkup.mjs";
@@ -28,6 +29,14 @@ function run(script, args = []) {
   console.log(`\n── npm run ${script.replace(/\.mjs$/, "")}${args.length ? ` -- ${args.join(" ")}` : ""}`);
   const result = spawnSync(process.execPath, [fileURLToPath(new URL(`./${script}`, import.meta.url)), ...args], { stdio: "inherit" });
   return result.status === 0;
+}
+
+// When the scout last wrote media/channel/scout.md, and whether a week has passed.
+function scoutLine() {
+  const path = join(MEDIA, "channel", "scout.md");
+  if (!existsSync(path)) return "never run: ask Claude Code to run the scout agent";
+  const days = Math.floor((Date.now() - statSync(path).mtimeMs) / 86_400_000);
+  return days >= 7 ? `last run ${days} days ago: ask Claude Code to run the scout agent` : `run ${days === 0 ? "today" : `${days} day${days === 1 ? "" : "s"} ago`} (media/channel/scout.md)`;
 }
 
 async function main() {
@@ -60,7 +69,8 @@ async function main() {
   Done: ${done.join(", ") || "nothing"}${failed.length ? `\n  Failed: ${failed.join(", ")} (see above)` : ""}
   Checks after upload: ${checks.length ? checks.map((c) => `${c.label} for "${c.v.title}"`).join("; ") : "none due"}${checks.length ? " (then /checkup in Claude Code for the comment replies and test grades)" : ""}
   ${before ? `New competitor hits since ${before.date}` : "Competitor hits (the first snapshot)"}: ${fresh.length ? fresh.slice(0, 5).map((h) => `"${h.title}" (${h.channel}, ${h.multiple.toFixed(1)}×)`).join("; ") : "none"}${fresh.length > 5 ? `, and ${fresh.length - 5} more` : ""}
-  Channel review: ${review.ok ? "✓" : "!"} ${review.message}`);
+  Channel review: ${review.ok ? "✓" : "!"} ${review.message}
+  Scout: ${scoutLine()}`);
 
   mkdirSync(join(MEDIA, "channel"), { recursive: true });
   appendFileSync(join(MEDIA, "channel", "weekly.log"), `${new Date().toISOString().slice(0, 16)} done: ${done.join(", ") || "-"}; failed: ${failed.join(", ") || "-"}; new hits: ${fresh.length}\n`);

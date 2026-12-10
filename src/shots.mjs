@@ -74,7 +74,7 @@ function stretches(duration, cuts, seconds, most) {
 // seven-segment digits with drawbox: Homebrew's ffmpeg 9 is built without
 // FreeType, so drawtext isn't there.
 const SEGMENTS = ["abcdef", "bc", "abdeg", "abcdg", "bcfg", "acdfg", "acdefg", "abc", "abcdefg", "abcdfg"];
-function stillNumber(n, [x, y] = [12, 10], [w, h, t] = [15, 26, 4]) {
+export function stillNumber(n, [x, y] = [12, 10], [w, h, t] = [15, 26, 4]) {
   const half = h / 2;
   const at = { a: [0, 0, w, t], b: [w - t, 0, t, half], c: [w - t, half, t, half], d: [0, h - t, w, t], e: [0, half, t, half], f: [0, 0, t, half], g: [0, half - t / 2, w, t] };
   const [pad, gap] = [6, 5];

@@ -8,6 +8,10 @@
 //   npm run show -- "walmart" review       the video review (review/review.md)
 //   npm run show -- "walmart" script --save
 //                                          the Script into media/<slug>/script-edit.md
+//   npm run show -- "walmart" script --timed
+//                                          each paragraph with its number (the claims
+//                                          log's ¶) and about when it's heard, at the
+//                                          narrator's pace
 //
 // To edit the script outside Notion: --save, change script-edit.md, then
 //   npm run draft -- "walmart" --from-file=media/<slug>/script-edit.md
@@ -21,6 +25,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { findVideo, getMarkdown, pageSection, pageSections, unescapeMarkdown } from "./notion.mjs";
 import { keepEarlier } from "./paths.mjs";
+import { WORDS_PER_SECOND, parseScript, wordCount } from "./script.mjs";
 
 const MEDIA = fileURLToPath(new URL("../media/", import.meta.url));
 // Parts of the Notion page, by the name you type.
@@ -41,6 +46,7 @@ const words = (text) => text.split(/\s+/).filter(Boolean).length;
 async function main() {
   const args = process.argv.slice(2);
   const save = args.includes("--save");
+  const timed = args.includes("--timed");
   const plain = args.filter((a) => !a.startsWith("--"));
   const part = plain.at(-1)?.toLowerCase();
   const which = part in ON_PAGE || part in FILES ? part : null;
@@ -71,6 +77,18 @@ async function main() {
       return console.log(`Saved the Script (${words(script).toLocaleString("en-US")} words) to media/${video.slug}/script-edit.md
   After editing it: npm run draft -- ${name} --from-file=media/${video.slug}/script-edit.md
   (a new draft on the page, the one before kept at the bottom, and the changed paragraphs' claims checked again)`);
+    }
+    if (which === "script" && timed) {
+      const clock = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
+      let at = 0;
+      let part = null;
+      const lines = [];
+      for (const [i, p] of parseScript(clean(body)).entries()) {
+        if (p.part !== part) lines.push(`${part === null ? "" : "\n"}## ${(part = p.part)}`);
+        lines.push(`¶${i + 1} (${clock(at)}) ${p.text}`);
+        at += wordCount(p.text) / WORDS_PER_SECOND;
+      }
+      return console.log(`${lines.join("\n")}\n\nAbout ${clock(at)} at ${Math.round(WORDS_PER_SECOND * 60)} words a minute, before pauses and clips.`);
     }
     return console.log(clean(body));
   }
