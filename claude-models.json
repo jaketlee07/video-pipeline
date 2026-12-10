@@ -1,0 +1,9 @@
+{
+  "about": "Which Claude model each kind of call uses (src/claude.mjs). A call's kind is its label without scene numbers, as `npm run costs` lists it. Anything not named uses the default. Change a model only after a side-by-side test (npm run model-test) shows it keeps the quality, and note the result under `tested`.",
+  "default": "claude-opus-5-5",
+  "models": {},
+  "tested": {
+    "footage": "2026-12-09, the mall video, 45 scenes with runners-up: picks matching the finished video's were Opus 60%, Sonnet 40%, Haiku 40%; Opus beat Sonnet on 10 scenes to 1 and Haiku on 11 to 2. Haiku picked wrong places (a snowy forest road for the mall's last stores, a Florida mall for an Ohio one); Sonnet left good scenes empty. Stays on Opus.",
+    "scenes": "2026-12-09, the mall video's first planning call: Haiku ran out of its 64,000 output tokens without finishing. Sonnet ($0.47) planned 84 scenes to Opus's 102, with good ideas but the same warehouse shot over and over where Opus varied it. Stays on Opus."
+  }
+}

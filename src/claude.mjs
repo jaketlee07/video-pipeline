@@ -2,10 +2,27 @@ import { readFileSync } from "node:fs";
 import Anthropic from "@anthropic-ai/sdk";
 import { loadEnv } from "./env.mjs";
 import { channel } from "./channel.mjs";
-import { addClaude } from "./ledger.mjs";
+import { addClaude, addClaudeCall } from "./ledger.mjs";
 import { lessonsFor } from "./lessons.mjs";
 
-export const MODEL = "claude-opus-5-5";
+// Which model each kind of call uses: claude-models.json, kept as data so a
+// call moves to a cheaper model by editing one line once a side-by-side test
+// (src/model-test.mjs) shows it does as well. CLAUDE_MODELS in the environment
+// (the same `models` object as JSON) overrides it for one run, as the test does.
+const ROUTES = JSON.parse(readFileSync(new URL("../claude-models.json", import.meta.url), "utf8"));
+export const MODEL = ROUTES.default;
+let OVERRIDE = process.env.CLAUDE_MODELS ? JSON.parse(process.env.CLAUDE_MODELS) : {};
+// For the side-by-side test: the models to use from now on, by kind, over claude-models.json.
+export function useModels(models) {
+  OVERRIDE = { ...models };
+}
+// A call's kind: its label without the scenes it covers ("footage, scenes 12-18" is "footage").
+export const kindOf = (label) =>
+  String(label)
+    .replace(/,?\s+(for\s+)?scenes?\s+[\d-]+.*$/, "")
+    .replace(/\s+from\s+\d+$/, "")
+    .trim();
+export const modelFor = (label) => OVERRIDE[kindOf(label)] ?? ROUTES.models?.[kindOf(label)] ?? MODEL;
 
 const env = loadEnv();
 const client = new Anthropic({ apiKey: env.ANTHROPIC_API_KEY });
@@ -13,8 +30,7 @@ const client = new Anthropic({ apiKey: env.ANTHROPIC_API_KEY });
 // Prompts live in src/prompts/*.md so the craft can be tuned without touching
 // code. {{name}} placeholders are filled from `vars`, except {{channel}} (the
 // channel's name) and {{style}} (its style guide), which come from the channel's
-// folder (src/channel.mjs). A prompt that acts
-// on the channel's lessons (src/lessons.mjs) gets its sections of lessons.md: at
+// folder (src/channel.mjs). A prompt that acts on the channel's lessons (src/lessons.mjs) gets its sections of lessons.md: at
 // {{lessons}} if it has one, otherwise as a section at the end. Pass
 // { lessons: false } when the text is only hashed to tell whether a plan is stale,
 // so a new channel review never re-plans a video already under way.
@@ -40,43 +56,52 @@ ${learned}
 </lessons>`;
 }
 
-// Opus 5.5 list prices (USD), for a rough cost line after each call.
-const PRICE = { input: 4e-6, cacheWrite: 5e-6, cacheRead: 0.2e-6, output: 20e-6, search: 0.01 };
+// List prices (USD a token), for a rough cost line after each call: the Claude
+// pricing page, read 2026-12-09. Cache writes at the 5-minute rate. Haiku 5.5
+// costs five times as much when the whole prompt is over 100,000 tokens.
+const PRICES = {
+  "claude-opus-5-5": { input: 4e-6, cacheWrite: 5e-6, cacheRead: 0.2e-6, output: 20e-6 },
+  "claude-sonnet-5-5": { input: 2e-6, cacheWrite: 2.5e-6, cacheRead: 0.1e-6, output: 10e-6 },
+  "claude-haiku-5-5": { input: 0.1e-6, cacheWrite: 0.125e-6, cacheRead: 0.01e-6, output: 0.5e-6, over100k: 5 },
+};
+const SEARCH = 0.01;
 let spent = 0;
 export const totalSpent = () => spent;
 
-function logUsage(label, usage) {
+function logUsage(label, model, usage) {
   const searches = usage.server_tool_use?.web_search_requests ?? 0;
-  const cost =
-    usage.input_tokens * PRICE.input +
-    (usage.cache_creation_input_tokens ?? 0) * PRICE.cacheWrite +
-    (usage.cache_read_input_tokens ?? 0) * PRICE.cacheRead +
-    usage.output_tokens * PRICE.output +
-    searches * PRICE.search;
+  const written = usage.cache_creation_input_tokens ?? 0;
+  const read = usage.cache_read_input_tokens ?? 0;
+  const price = PRICES[model] ?? PRICES["claude-opus-5-5"];
+  const scale = price.over100k && usage.input_tokens + written + read > 100000 ? price.over100k : 1;
+  const cost = scale * (usage.input_tokens * price.input + written * price.cacheWrite + read * price.cacheRead + usage.output_tokens * price.output) + searches * SEARCH;
   spent += cost;
   addClaude(cost);
+  addClaudeCall({ kind: kindOf(label), model, input: usage.input_tokens, cacheWrite: written, cacheRead: read, output: usage.output_tokens, searches, usd: cost });
   const n = (x) => x.toLocaleString("en-US");
   const cached = (usage.cache_read_input_tokens ?? 0) + (usage.cache_creation_input_tokens ?? 0);
   console.log(
-    `   ${label}: ${n(usage.input_tokens)} tokens in${cached ? ` (+${n(cached)} cached)` : ""}, ${n(usage.output_tokens)} out` +
+    `   ${label}${model === MODEL ? "" : ` (${model.replace("claude-", "")})`}: ${n(usage.input_tokens)} tokens in${cached ? ` (+${n(cached)} cached)` : ""}, ${n(usage.output_tokens)} out` +
       `${searches ? `, ${searches} searches` : ""}, about $${cost.toFixed(2)}`,
   );
 }
 
 /**
- * One streamed Claude turn. Resumes `pause_turn` (long web-search turns) and
- * returns all the text Claude wrote. Server-side fallback is on, so a safety
- * decline is retried on Anthropic's recommended fallback model.
+ * One streamed Claude turn, on the model claude-models.json names for this kind
+ * of call (or `model`). Resumes `pause_turn` (long web-search turns) and returns
+ * all the text Claude wrote. Server-side fallback is on where the model has it
+ * (not Haiku 5.5), so a safety decline is retried on Anthropic's recommended
+ * fallback model.
  */
-export async function ask({ label, system, user, tools, format, effort = "high", maxTokens = 64000 }) {
+export async function ask({ label, system, user, tools, format, effort = "high", maxTokens = 64000, model = modelFor(label) }) {
   const messages = [{ role: "user", content: user }];
+  const fallback = !model.startsWith("claude-haiku");
   let text = "";
   for (let resumes = 0; ; resumes++) {
     const stream = client.beta.messages.stream({
-      model: MODEL,
+      model,
       max_tokens: maxTokens,
-      betas: ["server-side-fallback-2026-07-01"],
-      fallbacks: "default",
+      ...(fallback && { betas: ["server-side-fallback-2026-07-01"], fallbacks: "default" }),
       system,
       messages,
       // With caching on, web search caches each batch of results, so the many
@@ -88,7 +113,7 @@ export async function ask({ label, system, user, tools, format, effort = "high",
       if (block.type === "server_tool_use" && block.name === "web_search") console.log(`     search: ${block.input?.query}`);
     });
     const message = await stream.finalMessage();
-    logUsage(label, message.usage);
+    logUsage(label, model, message.usage);
     text += message.content.filter((b) => b.type === "text").map((b) => b.text).join("");
 
     if (message.stop_reason === "pause_turn" && resumes < 5) {

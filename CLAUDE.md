@@ -9,13 +9,17 @@ A faceless YouTube channel's videos, made by a chain of npm commands (README, "H
 - A whole video can be made from Claude Code: `npm run show` reads the Notion page, the owner sets the checkpoints with `! npm run go` and `! npm run approve`, `npm run hear` plays narration moments and `npm run watch` opens the render. Only the upload and the comment replies happen in YouTube Studio, by the owner.
 - Skills for the common jobs, in `.claude/skills/`:
   - `new-video`: run the stages, stopping at the owner's checkpoints.
+  - `script-review`: before checkpoint 1, three script-reviewer passes (structure, delivery, truth) and a cold viewer, in parallel.
+  - `plan-review`: before the full render, plan-reviewer agents in parallel on the picks (`npm run plan-sheet`) and the on-screen numbers.
   - `fix-video`: hand edits that survive the next run, and the fix log.
   - `add-clip`: meeting clips from official recordings.
   - `publish`: the upload package, and the Notion row afterwards.
   - `channel-review`: performance and competitor snapshots, test grades and lessons before each new video.
   - `checkup`: the checks after upload (48h, 7d, 28d), comments and replies to draft.
 - `.claude/agents/youtube-reviewer.md`: the video review after each render and the channel review before each draft. Gemini watches each render as a second reviewer (`npm run gemini-review`), since it can see the video move and hear it; it also watches each new video pick (`src/gemini-watch.mjs`) and listens to each cut meeting clip (`clips/check.json`).
-- `.claude/workflows/review-fix.js`: one round of review, fix and check after each full render, when the owner asks for the loop.
+- `.claude/workflows/review-fix.js`: one round of review, fix and check after each full render, when the owner asks for the loop. Its review is five specialists at once (picture, sound, facts, story, packaging), merged by youtube-reviewer.
+- `.claude/agents/scout.md`: once a week, after `npm run weekly`, it looks for what the pipeline doesn't do yet and writes proposals to `media/channel/scout.md`. Nothing gets built without the owner's go.
+- Claude Code agents bill to the owner's subscription; the npm stages bill the API. `npm run costs` shows which API calls cost the most. `claude-models.json` sets the model for each kind of call. Move a call to a cheaper model only after `npm run model-test` shows it holds up.
 - `docs/YouTube-Automation-Guide-Book.md` explains why things are the way they are.
 - `channels/everyday-case-study/style.md`: the channel's style guide, which every step reads. `channel.json` beside it holds the channel's name and niche.
 

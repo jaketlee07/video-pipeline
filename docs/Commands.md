@@ -6,7 +6,7 @@ Every command, grouped by when you use it, with everything it does. The [README]
 
 ### `npm run weekly`
 
-The weekly round, run by hand: `npm run performance`, `npm run competitors`, and `npm run checkup` for every video whose 48-hour, 7-day or 28-day check is due and not written yet. Then a summary: what ran, the checks made, new competitor hits since the last snapshot, and whether a channel review is due. No Claude, no ElevenLabs; each run adds a line to `media/channel/weekly.log`.
+The weekly round, run by hand: `npm run performance`, `npm run competitors`, and `npm run checkup` for every video whose 48-hour, 7-day or 28-day check is due and not written yet. Then a summary: what ran, the checks made, new competitor hits since the last snapshot, and whether a channel review is due. No Claude, no ElevenLabs; each run adds a line to `media/channel/weekly.log`. Its last line says when the scout agent last ran (`media/channel/scout.md`); a week or more and it's due: ask Claude Code to run the scout.
 
 ### `npm run status`
 
@@ -46,7 +46,7 @@ The claims log: every number, quote and stated decision in the page's **Script**
 
 ### `npm run show`
 
-Reads a video's Notion page in the terminal, for checkpoint 1 in Claude Code: `npm run show -- "<title words>"` lists the page's parts with their length and the row's Status, and `npm run show -- "<title words>" pitch` prints one (also `brief`, `script`, `claims`, `hooks` for the other hooks, `pinned` for the pinned comment), without Notion's escapes. `direction` and `review` print `direction.md` and `review/review.md` from `media/<video>/`. `npm run show -- "<title words>" script --save` writes the Script, minus the pipeline's notes, to `media/<video>/script-edit.md` (an edited copy already there goes to `earlier/` first); after editing it, `npm run draft -- "<title words>" --from-file=media/<video>/script-edit.md` puts it on the page as a new draft, keeps the one before at the bottom, and checks the changed paragraphs' claims again. Read-only apart from `--save`. Run by Claude, the output reaches Claude; to see it yourself, type it with `!`. Free.
+Reads a video's Notion page in the terminal, for checkpoint 1 in Claude Code: `npm run show -- "<title words>"` lists the page's parts with their length and the row's Status, and `npm run show -- "<title words>" pitch` prints one (also `brief`, `script`, `claims`, `hooks` for the other hooks, `pinned` for the pinned comment), without Notion's escapes. `direction` and `review` print `direction.md` and `review/review.md` from `media/<video>/`. `npm run show -- "<title words>" script --save` writes the Script, minus the pipeline's notes, to `media/<video>/script-edit.md` (an edited copy already there goes to `earlier/` first); after editing it, `npm run draft -- "<title words>" --from-file=media/<video>/script-edit.md` puts it on the page as a new draft, keeps the one before at the bottom, and checks the changed paragraphs' claims again. `npm run show -- "<title words>" script --timed` prints the Script with each paragraph's number (the claims log's ¶) and about when it's heard at the narrator's 145 words a minute, for the script review and for finding a line in the render. Read-only apart from `--save`. Run by Claude, the output reaches Claude; to see it yourself, type it with `!`. Free.
 
 ## Planning, voice and pictures
 
@@ -122,6 +122,10 @@ For a row with narration and footage: Remotion (`remotion/`) assembles the video
 
 The look check: a rendered video's key moments (the opening, a labelled shot, a number over a shot, a chart, and a document or diagram) redrawn in each look from its saved props (the opening with its name tab), side by side in `media/<video>/look/all-looks.jpg`, with a sheet per look. Nothing is planned again, so it's free and takes about 20 seconds. For a video not rendered yet, the moments come from the newest render, as a stand-in. `--looks=archive,survey` draws just those (the direction prints the command for its pick and runner-up). To change a video's look, edit `look.id` in its `direction.json`, or render with `--look=<id>`. A new look is a new file in `looks/` (copy one; `npm test` checks it's complete, leaves the brand alone, and that its amber words can be read on its ground).
 
+### `npm run plan-sheet`
+
+The plan at a glance, after the footage and before the full render, for the `/plan-review` skill: `npm run plan-sheet -- "<title words>"` puts every scene's chosen picture (both years of a then-and-now, each photo of a set, a frame from the chosen stretch of a video) on contact sheets of twelve, each numbered with its scene, and writes `review/plan/index.md`: every scene with its time, what was planned, the on-screen line, the picture's source title and year, a graphic's figures and labels, and what's said over it. The plan-reviewer agents read the index and look at the sheets in parallel stretches, plus one pass on the numbers against the brief; a wrong shot found here costs a re-pick (`npm run footage -- --redo=N`, cents) rather than a render. ffmpeg only; free, under a minute.
+
 ### `npm run review`
 
 For a rendered row (the one in **Review**, or name it): the material for the youtube-reviewer agent, in `media/<video>/review/`, with no Claude calls: a still every second for the first 90 s and every 15 s after, contact sheets (the first minute every 3 s, the whole video every 20 s, key screens at phone width), `scenes.md` (every scene's time, kind, picture source, beats and narration) and `metrics.md` (words a minute, sentence lengths, how often something changes by stretch, the longest stretches with no change, no number tag or no mention of the main place, screen time by kind and the share of flat screens, maps, where the comment question sits, loudness, and what the narration check flagged), beside the channel's earlier videos. Skipped when it's up to date with the render (`--force` makes it again); an earlier run moves to `review/earlier/`. Then ask Claude Code for the **youtube-reviewer** agent (`.claude/agents/youtube-reviewer.md`), a YouTube strategist for this niche, which writes `review/review.md`: the first minute moment by moment, where attention sags, visuals, Gemini's second opinion, competitors, packaging, the pass/fail checks, and fixes before upload and for the pipeline.
@@ -169,6 +173,16 @@ Renders the profile picture (two takes) and banner into `media/channel/`, in the
 ### `npm run check`
 
 Tests every key in `.env` and checks n8n and git. Never prints keys.
+
+### `npm run costs`
+
+Where the API money goes: `npm run costs` (or `-- "<folder words>"` for some videos) sums every logged Claude call by kind and model, most expensive first, with its tokens, then each stage's Claude and Gemini spend a video. Calls are logged one by one (each kind's count, tokens and cost, in `runs.jsonl`) from 2026-12-09; before that only stage totals were. Free: it only reads the logs.
+
+### `npm run model-test`
+
+Before moving a kind of Claude call to a cheaper model in `claude-models.json`, a side-by-side test on a finished video's own calls. `npm run model-test -- "<title words>"` says what it would run and roughly what it costs; `--go` runs it. Footage picks: every scene whose pick had runners-up is asked again, with the same candidates in the same shuffled order, on Opus, Sonnet and Haiku, and each answer is scored against the pick in the finished video (after the owner's and the reviews' swaps) and against Opus's. Scene plans: the first planning call, on Sonnet and Haiku, saved beside Opus's first plan, sentence by sentence, for a reader to compare. `--only=footage` or `--only=scenes`; `--models=` names others. Results in `media/<video>/model-test/`; nothing in the video changes. About $2 for a 12-minute video.
+
+`claude-models.json` holds the model for each kind of call (a call's label without its scene numbers, as `npm run costs` lists it); anything not named uses the default, Opus 5.5. Each call's cost is priced for the model it ran on.
 
 ### `npm run guard`
 
