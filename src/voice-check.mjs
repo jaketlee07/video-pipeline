@@ -7,23 +7,22 @@
 //   npm run voice-check -- mall             the row with "mall" in its title
 //   npm run voice-check -- mall --first=60  only the first 60 seconds
 //   npm run voice-check -- mall --model=gemini-3.8-flash
-//                                           another Gemini model (if the free tier
-//                                           refuses the first, Flash steps in anyway)
+//                                           another Gemini model (if the first is
+//                                           over its rate limit, Flash steps in anyway)
 //   npm run voice-check -- --takes a.mp3 b.mp3 c.mp3
 //                                           takes of the same text, judged and
 //                                           ranked (a voice test, or a calibration)
 //
 // Writes media/<slug>/review/voice-check.md and .json (for --takes, beside the first
-// take). Free on Gemini's free tier; see src/gemini.mjs. Its judgment is a second
+// take). A few cents (src/gemini.mjs prints it). Its judgment is a second
 // opinion: the owner's ear decides.
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { audioForGemini, listen, LISTEN_MODEL } from "./gemini.mjs";
 import { clock } from "./hear.mjs";
-import { keepEarlier } from "./paths.mjs";
+import { keepEarlier, videoDir } from "./paths.mjs";
 
-const MEDIA = fileURLToPath(new URL("../media/", import.meta.url));
 const PROBLEMS = ["rushed", "flat", "pause too short", "pause too long", "odd emphasis", "mispronounced", "glitch", "other"];
 
 // Kept free of examples from any real narration, so a calibration isn't led to the answer.
@@ -113,7 +112,7 @@ async function checkTakes(files, text, model) {
 async function checkVideo(query, first, model) {
   const { findVideo } = await import("./notion.mjs");
   const video = await findVideo(query, "Approved");
-  return checkVoice(video, join(MEDIA, video.slug), { first, model });
+  return checkVoice(video, videoDir(video.slug), { first, model });
 }
 
 /** Gemini's check of one video's narration.wav. npm run voice runs it at the end. */

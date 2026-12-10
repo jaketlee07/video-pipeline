@@ -5,7 +5,9 @@
 //   to 1970. Needs FRED_API_KEY in .env (free).
 // - The Census Bureau: a town's, county's or state's population at each census
 //   (2000, 2010, 2020) and, between them, the American Community Survey's
-//   five-year estimates (2009 on). Needs CENSUS_API_KEY in .env (free).
+//   five-year estimates (2009 on). Needs CENSUS_API_KEY in .env (free). Before
+//   2000, the census counts in the place's Wikipedia article, when its 2000–2020
+//   counts are exactly the Bureau's.
 //
 // A chart scene with `data` (src/scenes.mjs) is filled from here, when the series
 // found is the same measure as the brief's (officialChart): then any year the
@@ -13,7 +15,7 @@
 // may need the same correction. A series that doesn't match leaves the chart as
 // the brief has it, with a note to check.
 import { fileURLToPath } from "node:url";
-import { cached } from "./commons.mjs";
+import { AGENT, cached } from "./commons.mjs";
 import { loadEnv } from "./env.mjs";
 
 const CACHE_DIR = fileURLToPath(new URL("../media/.cache/data/", import.meta.url));
@@ -104,11 +106,50 @@ export async function fredSeries({ search, id = null, years = null, from = null,
   return points.length ? { title: series.title, units, id: series.id, frequency: series.frequency_short, points, source: `FRED, Federal Reserve Bank of St. Louis (${series.id})` } : null;
 }
 
+// A count from the Census Bureau's API: a place's, county's or state's population
+// in a census year, or its ACS five-year estimate (2009 on); null when it has none.
+async function apiCount(level, state, name, year, key) {
+  const [dataset, variable] = DECENNIAL[year] ?? (year >= 2009 ? ACS(year) : []);
+  if (!dataset) return null;
+  const geo = level === "state" ? { for: `state:${state}` } : { for: `${level}:*`, in: `state:${state}` };
+  const rows = await getJSON(`${CENSUS}/${dataset}?${new URLSearchParams({ get: `NAME,${variable}`, ...geo, key })}`, "census").catch((err) => {
+    console.log(`  Census ${year}: ${err.message}`);
+    return null;
+  });
+  if (!rows) return null;
+  // "Fairfield city, Alabama", "Jefferson County, Alabama": the name before its kind.
+  const plain = (s) => s.toLowerCase().replace(/,.*$/, "").replace(/\s+(city|town|village|borough|cdp|municipality)$/, "").trim();
+  const row = level === "state" ? rows[1] : rows.slice(1).find((r) => plain(r[0]) === plain(name));
+  return row ? Number(row[1]) : null;
+}
+
+// The census counts in the place's Wikipedia article ("US Census population" or
+// "Historical populations"), as year → count: the Census Bureau's own figures for
+// the years its API doesn't reach (1990 and before), as the article tables them.
+async function censusTable(place) {
+  const title = place.trim();
+  const url = `https://en.wikipedia.org/w/api.php?${new URLSearchParams({ action: "parse", page: title, prop: "wikitext", redirects: "1", format: "json", formatversion: "2" })}`;
+  const cache = cached(CACHE_DIR, "census table", url);
+  let text = cache.results;
+  if (!text) {
+    const res = await fetch(url, { headers: { "User-Agent": AGENT }, signal: AbortSignal.timeout(60000) }).catch(() => null);
+    text = cache.save((await res?.json().catch(() => null))?.parse?.wikitext ?? "");
+  }
+  const counts = new Map();
+  const us = text.match(/\{\{\s*US Census population[\s\S]*?\n\s*\}\}/i)?.[0];
+  if (us) for (const m of us.matchAll(/\|\s*(1[789]\d0|20[0-2]0)\s*=\s*([\d,]+)/g)) counts.set(Number(m[1]), Number(m[2].replace(/,/g, "")));
+  const hist = !counts.size && text.match(/\{\{\s*Historical populations[\s\S]*?\n\s*\}\}/i)?.[0];
+  if (hist) for (const m of hist.matchAll(/\|\s*(1[789]\d0|20[0-2]0)\s*\|\s*([\d,]+)/g)) counts.set(Number(m[1]), Number(m[2].replace(/,/g, "")));
+  return counts;
+}
+
 /**
  * A place's population ('Fairfield, Alabama', 'Jefferson County, Alabama' or
- * 'Alabama') in each of `years` from 2000 on: the census in 2000, 2010 and 2020,
- * the ACS five-year estimate in the years between (2009 on). Returns
- * { title, points, source } or null.
+ * 'Alabama') in each of `years`: from 2000 on, the Census Bureau's API (the census
+ * in 2000, 2010 and 2020, the ACS five-year estimate between, 2009 on); before
+ * 2000, the census counts its Wikipedia article tables, used only when that
+ * table's 2000, 2010 and 2020 counts are exactly the API's, so it's a faithful
+ * copy. Returns { title, points, source } or null.
  */
 export async function censusPopulation({ place, years }) {
   const key = loadEnv().CENSUS_API_KEY;
@@ -120,22 +161,28 @@ export async function censusPopulation({ place, years }) {
   const state = FIPS[stateName];
   if (!state) return null;
   const level = !name ? "state" : /\bcounty|parish|borough\b/i.test(name) ? "county" : "place";
+  const wanted = [...new Set(years)].sort();
   const points = [];
-  for (const year of [...new Set(years)].filter((y) => y >= 2000).sort()) {
-    const [dataset, variable] = DECENNIAL[year] ?? (year >= 2009 ? ACS(year) : []);
-    if (!dataset) continue;
-    const geo = level === "state" ? { for: `state:${state}` } : { for: `${level}:*`, in: `state:${state}` };
-    const rows = await getJSON(`${CENSUS}/${dataset}?${new URLSearchParams({ get: `NAME,${variable}`, ...geo, key })}`, "census").catch((err) => {
-      console.log(`  Census ${year}: ${err.message}`);
-      return null;
-    });
-    if (!rows) continue;
-    // "Fairfield city, Alabama", "Jefferson County, Alabama": the name before its kind.
-    const plain = (s) => s.toLowerCase().replace(/,.*$/, "").replace(/\s+(city|town|village|borough|cdp|municipality)$/, "").trim();
-    const row = level === "state" ? rows[1] : rows.slice(1).find((r) => plain(r[0]) === plain(name));
-    if (row) points.push({ label: String(year), value: Number(row[1]) });
+  for (const year of wanted.filter((y) => y >= 2000)) {
+    const value = await apiCount(level, state, name, year, key);
+    if (value != null) points.push({ label: String(year), value });
   }
-  return points.length ? { title: `Population of ${place}`, points, source: "U.S. Census Bureau" } : null;
+  let older = false;
+  const before = wanted.filter((y) => y < 2000 && y % 10 === 0);
+  if (before.length) {
+    const table = await censusTable(place);
+    const checks = [2000, 2010, 2020].filter((y) => table.has(y));
+    const official = await Promise.all(checks.map((y) => apiCount(level, state, name, y, key)));
+    const faithful = checks.length >= 2 && checks.every((y, i) => official[i] === table.get(y));
+    if (faithful) {
+      for (const y of before) if (table.has(y)) points.push({ label: String(y), value: table.get(y) });
+      older = true;
+    } else {
+      console.log(`  Census before 2000: ${place}'s Wikipedia census table ${table.size ? "doesn't match the Census Bureau's own 2000–2020 counts" : "wasn't found"}, so the years before 2000 come from the brief.`);
+    }
+  }
+  points.sort((a, b) => Number(a.label) - Number(b.label));
+  return points.length ? { title: `Population of ${place}`, points, source: "U.S. Census Bureau", ...(older ? { note: "counts before 2000 as tabled in the place's Wikipedia article, checked against the Census Bureau's 2000–2020 counts" } : {}) } : null;
 }
 
 const yearOf = (label) => Number(String(label).match(/\b(1[89]|20)\d\d\b/)?.[0]) || null;
@@ -205,5 +252,5 @@ export async function officialChart(chart) {
     notes.push(`${p.label}: the brief has ${p.value}, ${got.source} has ${value}`);
     return { ...p, value, display: null };
   });
-  return { chart: { ...chart, points, source: got.source, data: { ...d, title: got.title, units: got.units } }, notes };
+  return { chart: { ...chart, points, source: got.source, data: { ...d, title: got.title, units: got.units, ...(got.note ? { note: got.note } : {}) } }, notes };
 }

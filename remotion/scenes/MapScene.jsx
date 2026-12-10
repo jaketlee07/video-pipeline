@@ -1,7 +1,8 @@
+import { Video } from "@remotion/media";
 import { geoPath } from "d3-geo";
 import { feature, mesh } from "topojson-client";
 import us from "us-atlas/counties-albers-10m.json";
-import { AbsoluteFill, Easing, interpolate, spring, useCurrentFrame, useVideoConfig } from "remotion";
+import { AbsoluteFill, Easing, interpolate, spring, staticFile, useCurrentFrame, useVideoConfig } from "remotion";
 import { BOTTOM_SPACE, colors, fonts, lookStyle } from "../theme.js";
 import { Aerial } from "./Aerial.jsx";
 import { BarMap } from "./BarMap.jsx";
@@ -187,6 +188,8 @@ const STATE_ABBR = { Alabama: "Ala.", Arizona: "Ariz.", Arkansas: "Ark.", Califo
 
 // Starts on the whole country and zooms to the places, which then get pins and labels.
 export function MapScene({ map }) {
+  // A map rendered once ahead (src/prerender.mjs), played as a clip.
+  if (map.prerendered) return <Video src={staticFile(map.prerendered)} muted objectFit="cover" style={{ width: "100%", height: "100%" }} />;
   if (map.style === "tally") return <TallyMap map={map} />;
   if (map.style === "bars") return <BarMap map={map} />;
   if (map.style === "relief") return <Relief map={map} />;

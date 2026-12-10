@@ -17,7 +17,7 @@
 // A website scene with `dates` shows the page changing: the top of it as it looked
 // on each date, wiping from one to the next. A source that's a PDF is shown in a
 // PDF viewer instead (src/pdf.mjs).
-import { spawnSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -409,6 +409,7 @@ async function captureVersions(context, { id, url, dates }, dir) {
         if (["fixed", "sticky"].includes(getComputedStyle(el).position) && el.getBoundingClientRect().top > innerHeight / 2) el.style.setProperty("visibility", "hidden", "important");
       }
     });
+    await hidePlayers(best.page);
     await best.page.screenshot({ path: join(dir, file), type: "jpeg", quality: 88 });
     title ??= (await best.page.title()).trim();
     versions.push({ file, archived: best.copy.date, pageURL: best.copy.pageURL });
@@ -651,7 +652,15 @@ async function grab(page, y0, y1, shift) {
     await page.evaluate(hideClutter);
     await page.waitForTimeout(400);
     const scrolled = await page.evaluate(() => window.scrollY);
-    const data = await page.screenshot({ type: "png", clip: { x: 0, y: at - scrolled, width: VIEW.width, height } });
+    const clip = { x: 0, y: at - scrolled, width: VIEW.width, height };
+    let data = await page.screenshot({ type: "png", clip });
+    // A player hideClutter didn't know by name still shows as a solid black box:
+    // found in the picture itself, hidden, and the screen taken again.
+    const boxes = blackBoxes(data, VIEW.width, height);
+    if (boxes.length && (await page.evaluate(hideBoxes, boxes.map((b) => ({ ...b, y: b.y + clip.y }))))) {
+      await page.waitForTimeout(200);
+      data = await page.screenshot({ type: "png", clip });
+    }
     parts.push({ data: data.toString("base64"), height });
   }
   await page.evaluate(() => {
@@ -660,6 +669,84 @@ async function grab(page, y0, y1, shift) {
     window.scrollTo(0, 0);
   });
   return parts;
+}
+
+// Solid black rectangles in a screenshot (`png`, `width` × `height` CSS pixels),
+// the size of a video player or bigger: a player that didn't load, or its black
+// poster. Returns their boxes in CSS pixels, from the picture's top left.
+export function blackBoxes(png, width, height) {
+  const w = 180;
+  const k = width / w;
+  const h = Math.max(1, Math.round(height / k));
+  const px = execFileSync("ffmpeg", ["-v", "error", "-i", "pipe:0", "-vf", `scale=${w}:${h},format=gray`, "-f", "rawvideo", "-"], { input: png, maxBuffer: 1 << 24 });
+  const dark = (i) => px[i] < 24;
+  const seen = new Uint8Array(w * h);
+  const boxes = [];
+  for (let start = 0; start < w * h; start++) {
+    if (seen[start] || !dark(start)) continue;
+    // The dark region joined to this pixel, and its bounding box.
+    let [x0, y0, x1, y1, count] = [w, h, 0, 0, 0];
+    const stack = [start];
+    seen[start] = 1;
+    while (stack.length) {
+      const i = stack.pop();
+      const x = i % w;
+      const y = (i - x) / w;
+      count++;
+      x0 = Math.min(x0, x);
+      x1 = Math.max(x1, x);
+      y0 = Math.min(y0, y);
+      y1 = Math.max(y1, y);
+      for (const n of [x > 0 && i - 1, x < w - 1 && i + 1, y > 0 && i - w, y < h - 1 && i + w]) {
+        if (n !== false && !seen[n] && dark(n)) {
+          seen[n] = 1;
+          stack.push(n);
+        }
+      }
+    }
+    const bw = x1 - x0 + 1;
+    const bh = y1 - y0 + 1;
+    // Player-sized (about 240 × 130 CSS px or more) and solid, not a dark photo's shadows.
+    if (bw >= 30 && bh >= 16 && count >= bw * bh * 0.95) boxes.push({ x: x0 * k, y: y0 * k, width: bw * k, height: bh * k });
+  }
+  return boxes;
+}
+
+// Hides any black box left on the screen as it is now (blackBoxes, hideBoxes).
+async function hidePlayers(page) {
+  const boxes = blackBoxes(await page.screenshot({ type: "png", clip: { x: 0, y: 0, ...VIEW } }), VIEW.width, VIEW.height);
+  if (boxes.length && (await page.evaluate(hideBoxes, boxes))) await page.waitForTimeout(200);
+}
+
+// In the page: hides the element that is each black box (`boxes` in viewport
+// pixels): the largest one at its middle that covers it and isn't much bigger,
+// with no words of its own. Never a picture, however dark (a night photo, a
+// chart on black). Returns how many it hid.
+export function hideBoxes(boxes) {
+  let hidden = 0;
+  const picture = (el) => {
+    if (el.matches("img, picture, canvas, svg") || getComputedStyle(el).backgroundImage.includes("url(")) return true;
+    return [...el.querySelectorAll("img, picture, canvas")].some((x) => {
+      const r = x.getBoundingClientRect();
+      return r.width > 100 && r.height > 60;
+    });
+  };
+  for (const b of boxes) {
+    const at = document.elementsFromPoint(b.x + b.width / 2, b.y + b.height / 2);
+    if (at.slice(0, 3).some((el) => el.matches("img, picture, canvas"))) continue;
+    const fits = at.filter((el) => {
+      if (el.matches("html, body, main, article") || picture(el)) return false;
+      const r = el.getBoundingClientRect();
+      const overlap = Math.max(0, Math.min(r.right, b.x + b.width) - Math.max(r.left, b.x)) * Math.max(0, Math.min(r.bottom, b.y + b.height) - Math.max(r.top, b.y));
+      return overlap >= b.width * b.height * 0.8 && r.width * r.height <= b.width * b.height * 1.6 && (el.innerText ?? "").trim().length <= 40 && !el.querySelector("h1, h2, p");
+    });
+    const outer = fits.at(-1);
+    if (outer) {
+      outer.style.setProperty("visibility", "hidden", "important");
+      hidden++;
+    }
+  }
+  return hidden;
 }
 
 // Ads and pop-ups that would cover the page in the picture: ad slots and their

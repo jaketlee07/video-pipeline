@@ -24,9 +24,12 @@ import { totalSpent } from "./claude.mjs";
 import { prepareGraphics, tallyMap } from "./graphics.mjs";
 import { fitClips, mixNarration } from "./inserts.mjs";
 import { prepareMusic, previewMix } from "./music.mjs";
+import { checkMusic } from "./music-check.mjs";
 import { parallaxClips } from "./parallax.mjs";
 import { APPROVED, findVideo, updateVideo } from "./notion.mjs";
 import { DEFAULT_LOOK, applyTransitions, loadLook, lookProp, nameTab } from "./looks.mjs";
+import { isSlow, prerendered, renderSlowScenes } from "./prerender.mjs";
+import { filesIn } from "./public-dir.mjs";
 import { keepEarlier, videoDir } from "./paths.mjs";
 import { SFX_DIR, kitReady, sfxEvents } from "./sfx.mjs";
 import { SPLIT_SECONDS } from "./splits.mjs";
@@ -638,6 +641,13 @@ Done: the music for "${video.title}" is in media/${video.slug}/music.wav (${musi
   Narration and music together: ${loudness.toFixed(1)} LUFS (YouTube plays at -14)${music.credits.length ? `\n  Credits needed in the description: ${music.credits.join("; ")}` : ""}
   Claude cost: about $${totalSpent().toFixed(2)}
   Listen: open media/${video.slug}/render/music-preview.m4a`);
+    // Gemini listens to the mix, when there's a key for it.
+    try {
+      console.log("");
+      await checkMusic(video, dir);
+    } catch (err) {
+      console.log(`\nMusic check skipped (${err.message}); run npm run music-check to try again.`);
+    }
     return;
   }
   // Beats over the shots: numbers as they're said, what a photo shows, logos
@@ -674,21 +684,42 @@ Done: the music for "${video.title}" is in media/${video.slug}/music.wav (${musi
   mkdirSync(join(publicDir, "footage"), { recursive: true });
   linkSync(join(dir, timing.audio), join(publicDir, "narration.wav"));
   if (music) linkSync(join(dir, "music.wav"), join(publicDir, "music.wav"));
-  const filesOf = (media) => (media ? [media.src, ...(media.levels ?? []).map((l) => l.src), media.before?.src, media.after?.src] : []);
   mkdirSync(join(publicDir, "screenshots"), { recursive: true });
-  const pageFiles = (w) => (w ? [w.src, ...(w.versions ?? []).map((v) => v.src)] : []);
-  const logoFiles = (flow) => (flow?.parties ?? []).map((p) => p.logo?.src);
-  const beatFiles = (list) => (list ?? []).map((b) => b.logo?.src);
-  const panelFiles = (panels) => (panels ?? []).flatMap((p) => filesOf(p.media));
-  const photoFiles = (photos) => (photos?.shots ?? []).map((p) => p.src);
-  const clipFiles = clips.map((c) => c.src);
-  for (const file of new Set([...scenes.flatMap((s) => [...filesOf(s.media), ...filesOf(s.backdrop), ...filesOf(s.map?.sat), ...pageFiles(s.website), ...logoFiles(s.flow), ...panelFiles(s.panels), ...beatFiles(s.beats), ...photoFiles(s.photos)]), ...clipFiles].filter(Boolean))) {
+  // Every file a scene or clip names (its footage, a map's layers or old sheets, a
+  // paper trail's clippings), as the preview tools and the reference render do
+  // (src/public-dir.mjs): a list by kind of scene missed the newer ones.
+  const link = (file) => {
+    if (existsSync(join(publicDir, file))) return;
     mkdirSync(dirname(join(publicDir, file)), { recursive: true });
     linkSync(join(dir, file), join(publicDir, file));
+  };
+  for (const file of new Set([...filesIn(scenes), ...filesIn(clips)])) {
+    if (file.includes("://")) continue;
+    if (!existsSync(join(dir, file))) throw new Error(`${file} is missing (named by a scene), so the video can't be rendered; run the stage that makes it again.`);
+    link(file);
   }
   if (props.sfx.length) {
     mkdirSync(join(publicDir, "sfx"), { recursive: true });
     for (const sound of new Set(props.sfx.map((e) => e.sound))) linkSync(join(SFX_DIR, `${sound}.mp3`), join(publicDir, "sfx", `${sound}.mp3`));
+  }
+  // Scenes slow to draw (the 3D relief map) play a clip rendered once
+  // (src/prerender.mjs); in the Studio they're drawn live.
+  if (!studio && scenes.some(isSlow)) {
+    const shown = (s) => previewAt === null || (s.from < frameAt(previewAt + previewSeconds) && s.from + s.frames > frameAt(previewAt));
+    const { ready, missing } = prerendered(scenes, props, dir, shown);
+    if (missing.length) {
+      const once = await bundle({ entryPoint: ENTRY, publicDir });
+      try {
+        await renderSlowScenes(missing, props, dir, once);
+      } finally {
+        rmSync(once, { recursive: true, force: true });
+      }
+      for (const m of missing) ready.set(m.scene.id, m.file);
+    }
+    for (const scene of scenes.filter((s) => ready.has(s.id))) {
+      link(ready.get(scene.id));
+      scene.map = { ...scene.map, prerendered: ready.get(scene.id) };
+    }
   }
   const propsPath = join(renderDir, "props.json");
   writeFileSync(propsPath, JSON.stringify(props));

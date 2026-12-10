@@ -16,8 +16,9 @@ import { Photos } from "./scenes/Photos.jsx";
 import { TitleCard } from "./scenes/TitleCard.jsx";
 import { Website } from "./scenes/Website.jsx";
 import { colors } from "./theme.js";
+import { kindOf, LENGTH, shownFor } from "./transitions.js";
 
-function Scene({ scene }) {
+export function Scene({ scene }) {
   switch (scene.kind) {
     case "footage":
       return <Footage media={scene.media} seed={scene.id} />;
@@ -45,18 +46,7 @@ function Scene({ scene }) {
   }
 }
 
-// How a new picture comes in. src/render.mjs picks one for each cut from the
-// video's look, by the cut's reason (src/looks.mjs): "zoom", a quick push and
-// blur the way an editor cuts on a zoom (a flyover only blurs, since scaling it
-// would crop its attribution); "cut", straight in; "dissolve"; "slide", the new
-// picture sliding over the old; "wipe", left to right behind an accent line; and
-// "iris", opening from the middle. A plan saved before cuts had kinds (only
-// `cut`, true or false) zooms on every cut.
-const LENGTH = { zoom: 8, cut: 0, dissolve: 12, slide: 14, wipe: 14, iris: 16 };
-// These show the picture before underneath, so that scene runs on for their length.
-const OVER = new Set(["dissolve", "slide", "wipe", "iris"]);
-const kindOf = (scene) => (scene?.cut ? scene.transition ?? "zoom" : null);
-const overlapOf = (scene) => (OVER.has(kindOf(scene)) ? LENGTH[kindOf(scene)] : 0);
+// How a new picture comes in, and how long each scene runs on under the next: transitions.js.
 
 function Enter({ kind, earth, children }) {
   const frame = useCurrentFrame();
@@ -86,7 +76,7 @@ export const LongForm = ({ scenes, music, sfx = [], clips = [], nameTab = null }
   // fontSynthesis: a look's font with one weight is used as it is, never thickened by the browser.
   <AbsoluteFill style={{ backgroundColor: colors.background, fontSynthesis: "none" }}>
     {scenes.map((scene, i) => (
-      <Sequence key={scene.id} from={scene.from} durationInFrames={scene.frames + overlapOf(scenes[i + 1])} premountFor={30} name={`${scene.id} ${scene.kind}`}>
+      <Sequence key={scene.id} from={scene.from} durationInFrames={shownFor(scenes, i)} premountFor={30} name={`${scene.id} ${scene.kind}`}>
         {scene.lead ? (
           // A map first, then the scene's own shot coming in on a cut (render.mjs, `lead`).
           <>

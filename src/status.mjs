@@ -129,6 +129,7 @@ function costs(slug) {
     runs: runs.length,
     since: runs[0].at,
     claudeUsd: runs.reduce((sum, r) => sum + (r.claudeUsd ?? 0), 0),
+    geminiUsd: runs.reduce((sum, r) => sum + (r.geminiUsd ?? 0), 0),
     credits: runs.reduce((sum, r) => sum + (r.elevenCredits ?? 0), 0),
     estimated: runs.some((r) => r.creditsEstimated),
   };
@@ -281,7 +282,7 @@ async function detail(video, titles) {
   const c = costs(video.slug);
   console.log(
     c
-      ? `\nSpent since ${when(Date.parse(c.since))} (${c.runs} run${c.runs === 1 ? "" : "s"} logged): about $${c.claudeUsd.toFixed(2)} of Claude API, ${c.credits.toLocaleString("en-US")} ElevenLabs credits${c.estimated ? " (some estimated)" : ""}. Claude Code chat work isn't counted.`
+      ? `\nSpent since ${when(Date.parse(c.since))} (${c.runs} run${c.runs === 1 ? "" : "s"} logged): about $${c.claudeUsd.toFixed(2)} of Claude API, ${c.geminiUsd ? `$${c.geminiUsd.toFixed(2)} of Gemini API, ` : ""}${c.credits.toLocaleString("en-US")} ElevenLabs credits${c.estimated ? " (some estimated)" : ""}. Claude Code chat work isn't counted.`
       : "\nSpent: nothing logged yet (runs are logged from Dec 3, 2026 on, in runs.jsonl).",
   );
   const fixes = fixCount(dir);
