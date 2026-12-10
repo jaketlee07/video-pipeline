@@ -170,19 +170,23 @@ One line each here. Each command links to [everything it does](docs/Commands.md)
 
 ## What a video costs
 
-Claude, roughly:
+About $14 a video of API calls, measured on the last two videos with their re-runs:
 
-| Step | Cost |
+| Stage | Average a video |
 | --- | --- |
-| Pitch | about $0.75 |
-| Hook round and claims log | about $1, on top of the brief and script |
-| Creative director | about $0.30 |
-| Footage | about $0.90 |
-| Tags | about $0.20 |
-| Package | about $0.12 |
+| Draft and claims | $4.55 |
+| Footage | $3.12 |
+| Scenes, with the creative director | $2.23 |
+| Render (tags and music) | $2.06 |
+| Pitch | $0.92 |
+| Voice (claims update and narration check) | $0.70 |
+| Package | $0.27 |
 
-- **ElevenLabs:** about one credit a character of narration. The 15-minute Walmart script took about 5,800.
-- **What a video really cost:** every stage run is logged with its spend in `media/<video>/runs.jsonl`, and `npm run status -- "<title words>"` adds it up.
+- **ElevenLabs:** about one credit a character of narration. The 15-minute Walmart script took about 5,800; the mall video about 5,300.
+- **Gemini:** cents for each check, and under $1 for a render review. Logged from 2026-12-09.
+- **Reviews in Claude Code** cost nothing extra: the script review, the plan review, the review-fix specialists and the scout run on your Claude subscription, not the API.
+- **Which model:** every API call runs on Opus 5.5. `claude-models.json` sets the model for each kind of call. A side-by-side test on the mall video (`npm run model-test`) kept the two biggest jobs on Opus. On footage picks, Opus matched the finished video's picks 60% of the time and Sonnet and Haiku 40%. On scene planning, Sonnet's plan was weaker and Haiku couldn't finish. The results are under `tested` in that file.
+- **What a video really cost:** every stage run is logged with its spend in `media/<video>/runs.jsonl`, and `npm run status -- "<title words>"` adds it up. `npm run costs` breaks it down by kind of call (logged from 2026-12-09), so you can see which calls are worth testing next.
 
 ## Rules
 
@@ -201,7 +205,8 @@ Claude, roughly:
 | `remotion/` | The video template: one component per scene type, captions, the thumbnail and the theme. |
 | `media/` | Everything generated: each video's files in `media/<video>/`, plus the channel's snapshots, tests and music. Gitignored. |
 | `test/` | The timing checks (`npm test`). |
-| `.claude/` | Skills, the reviewer agent and the review-fix workflow. |
+| `.claude/` | Skills, the agents (the video, script and plan reviewers, the cold viewer and the scout) and the review-fix workflow. |
+| `claude-models.json` | Which Claude model each kind of call uses, and what the model tests found. |
 | `assets/sfx/` | The sound-effect kit. |
 | `scripts/` | Setup helpers and the commit check. |
 | `docs/` | The guide book, the setup guide and the [commands in detail](docs/Commands.md). |
