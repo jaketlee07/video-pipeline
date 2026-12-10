@@ -35,7 +35,7 @@ import { checkClaims, claimsSection } from "./claims.mjs";
 import { ask, extractTag, prompt, totalSpent } from "./claude.mjs";
 import { hookRound } from "./hooks.mjs";
 import { lessonsFor } from "./lessons.mjs";
-import { findVideo, getMarkdown, pageSections, setMarkdown, unescapeMarkdown, updateVideo } from "./notion.mjs";
+import { findVideo, getMarkdown, pageSections, pitchForSteps, setMarkdown, unescapeMarkdown, updateVideo } from "./notion.mjs";
 import { videoDir } from "./paths.mjs";
 import { channelReviewStatus } from "./performance.mjs";
 import { PLACE_GAP_SECONDS, parseScript, placeGaps, wordCount, WORDS_PER_SECOND } from "./script.mjs";
@@ -105,7 +105,7 @@ async function main() {
   const markdown = await getMarkdown(video.id);
   const sections = pageSections(markdown);
   const section = (name) => sections.find((s) => s.name?.toLowerCase() === name)?.body ?? "";
-  const pitch = section("pitch") ? unescapeMarkdown(section("pitch")) : "";
+  const pitch = section("pitch") ? pitchForSteps(unescapeMarkdown(section("pitch")), { material: true }) : "";
   const vars = {
     title: video.title,
     subFormat: video.subFormat ?? "not set; pick the best fit",
@@ -160,7 +160,7 @@ async function main() {
   } else {
     console.log("\n2/4 The hook round: four openings, ranked by a critic...");
     // The hooks need the promise, not the material notes under it.
-    const round = await hookRound({ title: video.title, brief, pitch: pitch.split(/^#{3,4}\s*Material found/m)[0].trim(), system });
+    const round = await hookRound({ title: video.title, brief, pitch: pitchForSteps(pitch), system });
     hookChoice = round.choice;
     hooks = round.section;
     console.log("\n3/4 Writing the script around the chosen hook...");

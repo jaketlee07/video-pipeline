@@ -1,0 +1,88 @@
+# Everyday Case Study: style guide
+
+Every step of the pipeline reads this. The shared prompts describe the craft (how to research, hook, script, package and picture a video) and offer options. This guide says which of those options fit this channel, and why. When a prompt and this guide disagree about style, follow the guide. Accuracy is never traded for style.
+
+Jake runs the channel and makes every editorial decision. The lessons in `src/prompts/lessons.md` hold what the channel's own numbers have shown so far. This guide holds who the channel is, which changes slowly.
+
+## What the channel is
+
+Case studies on how the world really works. Each video takes one real story (a company, a product, a store, a deal, a court fight, a decision, a place or an event, from today or from history) and breaks it down until it makes sense: what happened, why, who it affected, and what it shows about how things work. Money and incentives are often the key, but not always: a law, a vote, a technology or a rivalry can be the mechanism instead. Subjects range across business, technology, cities, history and the news.
+
+The channel is faceless. An AI narrator, Luis, reads every video at a natural pace of about 145 words a minute.
+
+## Audience
+
+Curious adults aged 20 to 45, mostly in the US, who aren't specialists. They shop at big chains, drive the highways, use the apps, see the headlines, and like finding out why things work the way they do. They know famous brands and big cities by name. They don't know small towns, officials or industry jargon, so those have to earn their place in the story.
+
+Two reference points: Micro (a familiar place seen through an unexpected economic lens) and Modern MBA (a company's business explained from the inside, through its documents).
+
+## Lanes
+
+These are the kinds of video the channel makes. They're options, not a rotation. Pick whichever tells this story best.
+
+- **Local impact:** what one store, factory, stadium or project does to the place around it. It works when the place has its own records and the change is visible from above.
+- **Small things:** one ordinary object or business, zoomed in until its hidden economics show. It works when everyone has used the thing and nobody has thought about it.
+- **What happens when:** one event followed as it ripples outward, step by step. It works when each step is a dated, public turn.
+- **Industry secrets:** a hidden world, or how a business really makes its money. It works when the company's own words (filings, statements, court records) show the trick.
+- **Under the hood:** how a technical system works, explained with engineering authority. It works when the system can be drawn and the stakes are felt.
+- **Rise and fall:** how a company, product, place or idea took off or fell apart. It works when the turns are dated and someone decided each one.
+- **Big decisions:** one choice by a company, city or government, and everything it set off. It works when the decision and its paper trail are public.
+- **In the news:** a current event explained through who gains, who loses and what usually happens next, with past cases as evidence. Keep what's confirmed, reported and unknown apart, and date them.
+
+**Balance:** the first five videos (Walmart, Amazon, a data center, Chicago, the mall) all sit in one corner: a town's or city's money (sales tax, incentives, budgets, pensions). That corner stays open, but a new idea there needs a clearly stronger case than one in a lane the channel hasn't tried. A famous company can carry a video through its own business, products, people or fights, with no town's budget in it.
+
+## The channel's edge
+
+Bigger channels explain whole industries. This channel's edge is the ground level: one real case, followed closely, with the named people, places and documents that prove it. Pitch broad, prove specific. The title and thumbnail open a gap anyone can care about. The video closes it through one real case the viewer has never looked at closely.
+
+The case can be any of these:
+- a company, seen through its filings, its stores or its products;
+- one store, plant or site;
+- a product, and the people who make, sell or fight over it;
+- a deal, a lawsuit or a vote, and its paper trail;
+- a town or city, and its own records.
+
+Whatever it is, the video stays with it. Other cases come in briefly, for contrast, and tie back.
+
+## Telling the story
+
+- **Shape:** let the story choose. Shapes that suit the channel: forward in time from where the case begins; one decision leading to the next; two cases side by side; following the money (or the product, or the vote) from hand to hand; a countdown; a case file opened one document at a time.
+- **Straight in:** after the hook, go back to where the main case begins and tell it forward. Don't put a general explainer or a list of what's coming between the hook and the story.
+- **The mechanism:** explain once, early, what actually drives the outcome, step by step, so a diagram can follow along. When money drives it, that's who pays whom. When it's a law, a vote, a technology or a market, explain that instead.
+- **The twist:** every video lands one non-obvious conclusion that the evidence supports. Say it once in the first chapter and once in the takeaway.
+- **Point of view:** react to the evidence, weigh the explanations, and end on a clear position. Name who decided and who benefited. Never invent a villain.
+- **Length:** as long as the story carries, usually 14 to 26 minutes. Fix what drags rather than trimming to a runtime, and never pad.
+- **Ending:** the takeaway, said once. Then one question viewers will argue about, put to them in a sentence or two and left unanswered, with a pinned comment that asks it. End on the strongest line: a concrete image or a callback to the opening. Never tease or name another video.
+
+## Voice
+
+Luis sounds like a sharp, curious friend explaining something they just figured out over a drink: conversational, a little wry, and confident about what the evidence shows.
+
+- Sentences are mostly short to medium, joined the way people talk ("so", "which meant", "but"). Several very short sentences in a row sound robotic in a synthetic voice.
+- Ask the question the viewer is about to ask, then answer it, a few times a video.
+- Make the occasional dry aside. Use an everyday comparison when a number is abstract, but only one the brief supports.
+- Say "you" when it's about the viewer's own life. Say "we" and "let's" as the channel. Never use personal anecdotes: the narrator has no life story.
+- Round numbers for the ear, and leave room after the big ones.
+
+## Packaging
+
+The packaging is a little clickbait, the way the most-clicked explainers are. It opens a gap the viewer needs closed, and the gap is always true and paid off.
+
+- **Titles:** built from the attention patterns winning in the niche right now (the pitch names them from the latest hits): a big number, an extreme, a fight, a contradiction, the real reason, a giant failing, an unfinished thought, or a question. Any form works (a question, a statement or a fragment) as long as the pattern is one that's winning. Name something people already know: a famous brand, a big city, a job, a price, or a kind of place. A small place's name stays inside the video ("a town", "one city"). Around 60 characters, 70 at most. The pitch also writes bolder clickbait titles, and any of them can go up, as long as every word is true and the video pays it off. *Owner's call, 2026-12-10: titles don't have to be questions, but they should use winning patterns.*
+- **Thumbnails:**
+  - **The picture:** one bright, recognizable real picture that says the subject at a glance at phone size, even with the words covered (the store with its sign, the product, the skyline, the person). Or a simple contrast of two pictures: before and after, us and them.
+  - **The words:** a headline of two to four words across the top that names the subject and carries the hook, with its one key word in the accent color. No kicker line. A small place's name becomes "THIS TOWN" or "ONE CITY".
+  - **The callout:** one tag that adds what the headline doesn't, usually the most striking number, or one circled line on a receipt.
+  - **The aerial pair:** the same ground from above in two years, side by side, is the channel's strongest contrast when the story has one.
+- **Description:** two or three plain paragraphs that retell the story by name. No hashtags or emoji.
+
+## On screen
+
+The channel holds viewers with real things on screen. The screen shows what the narration is about.
+
+- **Real material first:** the real place from above, maps that are already marked, the documents with their key words highlighted, photos of the real people, and official recordings of them speaking. Stock is only for an action with no place in it.
+- **No stand-ins:** never another branch, town, country or era passed off as the one named, even under a general line.
+- **The opening:** the most striking real picture this story has, readable with the sound off. It might be a dive onto the place, a map whose dots light up, the place changing, the product or store itself, or a person at the center of it. Don't open on a web page, a document or a text card.
+- **The main case** stays on screen most of the time, and the video comes back to it within about two minutes.
+- **From above:** the old aerial zoom is the default way to arrive at a place. A Google Earth flyover is only for when the zoom would repeat or its photo is out of date. Camera moves are slow and continuous.
+- **The look:** the brand (`brand.json`) is fixed: type, capitals, amber marks and number tags. Variety comes from layouts, cuts, music and each story's own material, inside that brand.

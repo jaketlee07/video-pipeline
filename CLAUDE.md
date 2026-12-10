@@ -21,6 +21,7 @@ A faceless YouTube channel's videos, made by a chain of npm commands (README, "H
 - `.claude/agents/scout.md`: once a week, after `npm run weekly`, it looks for what the pipeline doesn't do yet and writes proposals to `media/channel/scout.md`. Nothing gets built without the owner's go.
 - Claude Code agents bill to the owner's subscription; the npm stages bill the API. `npm run costs` shows which API calls cost the most. `claude-models.json` sets the model for each kind of call. Move a call to a cheaper model only after `npm run model-test` shows it holds up.
 - `docs/YouTube-Automation-Guide-Book.md` explains why things are the way they are.
+- `channels/everyday-case-study/style.md`: the channel's style guide, which every step reads. `channel.json` beside it holds the channel's name and niche.
 
 ## Rules
 
@@ -29,6 +30,7 @@ A faceless YouTube channel's videos, made by a chain of npm commands (README, "H
 - Keep every version while a video is being made: copy a file to `earlier/` before changing it by hand. Once it's on YouTube, `npm run tidy -- --go` moves its old cuts (video and audio only) to the Trash; their text stays.
 - Nothing private in git: keys, the channel's own analytics figures, anything in `.commit-guard`. The pre-commit hook (`scripts/commit-guard.mjs`, turned on with `git config core.hooksPath .githooks`) checks. Never skip it with `--no-verify`.
 - Commit only when the owner asks.
+- Keep `src/prompts/` channel-neutral: craft and options to choose from, not examples copied from our own videos. What's specific to a channel (its lanes, voice, packaging, look) goes in its style guide.
 - You can't hear audio. List the times for the owner to listen to.
 - Log each hand fix in `media/<slug>/fixes.md` (`fix-video` skill).
 - After changing timing code (`src/inserts.mjs`, `src/beats.mjs`, `src/script.mjs`), run `npm test`. After changing anything in `remotion/`, run `npm run test:render` (`--update` only when the change was meant).

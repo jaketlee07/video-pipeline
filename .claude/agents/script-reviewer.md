@@ -21,7 +21,7 @@ You do **one pass**, the one you're asked for: structure, delivery or truth. Oth
 - **`src/prompts/script.md`:** the writer's rules. Judge the script against them, and never ask for something they forbid.
 - **`src/prompts/lessons.md`:** what the channel's numbers taught. These are guides; the accuracy ones are firm.
 - **`media/<slug>/brief.md`:** the research. **`media/<slug>/claims.md`:** every claim checked against the brief, each marked ✓ sourced, ⚠️ uncertain or ❌.
-- **Context:** `src/prompts/channel.md`, and the rules in `.claude/agents/youtube-reviewer.md` ("Its rules").
+- **Context:** the channel's style guide, `channels/everyday-case-study/style.md` (its lanes, voice, length, ending and packaging), and the rules in `.claude/agents/youtube-reviewer.md` ("Its rules"). The guide wins on style.
 
 ## Structure pass
 
@@ -37,7 +37,7 @@ You do **one pass**, the one you're asked for: structure, delivery or truth. Oth
 4. **Where viewers leave.** A retention risk map: at least three times where a cold viewer is most likely to leave, each with the reason and a fix.
    - Watch for a missing pull back in near the 60% mark.
    - Watch for a chapter with no payoff of its own: a number, a reveal or a real case.
-   - Watch for the main place gone more than about two minutes.
+   - Watch for the main case (a place, company, product or person) gone more than about two minutes.
    - Watch for the central question not felt for several minutes.
 5. **The treadmill.** Paragraphs that say again what's already been said in new words. Tangents that don't serve the main case.
 6. **Names.** Vague references where a name exists in the brief ("a local official", "experts").

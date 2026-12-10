@@ -12,6 +12,7 @@ import { execFileSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { channel } from "./channel.mjs";
 import { listen } from "./gemini.mjs";
 
 const PER_CALL = 6;
@@ -37,7 +38,7 @@ const SCHEMA = {
   required: ["clips"],
 };
 
-const BRIEF = `You're checking footage for Everyday Case Study, a faceless YouTube channel of documentary case studies about real American places, companies and public money. Each clip below was picked for a scene from stock or archive footage, judging from stills. Watch each one start to end and decide whether it fits its scene.
+const BRIEF = `You're checking footage for ${channel().name}, ${channel().description}. Each clip below was picked for a scene from stock or archive footage, judging from stills. Watch each one start to end and decide whether it fits its scene.
 
 Say "drop" only for a clear problem a viewer would notice:
 - it doesn't show what the scene needs, or it changes partway to something that doesn't fit;

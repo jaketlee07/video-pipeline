@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import Anthropic from "@anthropic-ai/sdk";
 import { loadEnv } from "./env.mjs";
+import { channel } from "./channel.mjs";
 import { addClaude, addClaudeCall } from "./ledger.mjs";
 import { lessonsFor } from "./lessons.mjs";
 
@@ -26,9 +27,10 @@ export const modelFor = (label) => OVERRIDE[kindOf(label)] ?? ROUTES.models?.[ki
 const env = loadEnv();
 const client = new Anthropic({ apiKey: env.ANTHROPIC_API_KEY });
 
-// Prompts live in src/prompts/*.md so the channel's voice can be tuned without
-// touching code. {{name}} placeholders are filled from `vars`. A prompt that acts
-// on the channel's lessons (src/lessons.mjs) gets its sections of lessons.md: at
+// Prompts live in src/prompts/*.md so the craft can be tuned without touching
+// code. {{name}} placeholders are filled from `vars`, except {{channel}} (the
+// channel's name) and {{style}} (its style guide), which come from the channel's
+// folder (src/channel.mjs). A prompt that acts on the channel's lessons (src/lessons.mjs) gets its sections of lessons.md: at
 // {{lessons}} if it has one, otherwise as a section at the end. Pass
 // { lessons: false } when the text is only hashed to tell whether a plan is stale,
 // so a new channel review never re-plans a video already under way.
@@ -37,6 +39,8 @@ export function prompt(name, vars = {}, { lessons = true } = {}) {
   const learned = lessons ? lessonsFor(name) : "";
   const filled = text.replace(/\{\{(\w+)\}\}/g, (_, key) => {
     if (key === "lessons") return learned || "None yet.";
+    if (key === "channel") return channel().name;
+    if (key === "style") return channel().style;
     if (!(key in vars)) throw new Error(`prompts/${name}.md uses {{${key}}}, which wasn't provided`);
     return vars[key];
   });

@@ -157,6 +157,15 @@ export function pageSection(markdown, name) {
   return pageSections(markdown).find((s) => s.name?.toLowerCase() === name.toLowerCase())?.body ?? null;
 }
 
+// The Pitch section as the later steps read it: the package for the angle picked,
+// without the list of other angles, and without the material found unless asked.
+// Older pitches, made before angles, pass through unchanged.
+export function pitchForSteps(section, { material = false } = {}) {
+  let text = section.replace(/^#{3,4}\s*Angles\s*$[\s\S]*?(?=^#{3,4}\s)/m, "");
+  if (!material) text = text.split(/^#{3,4}\s*Material found/m)[0];
+  return text.trim();
+}
+
 // The exact text of a "## <name>" section in the page's markdown, heading included,
 // up to the next "## " heading, or null.
 function sectionText(markdown, name) {

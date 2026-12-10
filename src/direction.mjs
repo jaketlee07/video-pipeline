@@ -31,7 +31,7 @@ import { betaZodOutputFormat } from "@anthropic-ai/sdk/helpers/beta/zod";
 import { z } from "zod";
 import { ask, prompt, totalSpent } from "./claude.mjs";
 import { DEFAULT_LOOK, brandKeeps, loadLook, lookIds, lookMenu } from "./looks.mjs";
-import { APPROVED, findVideo, getMarkdown, pageSection, publishedVideos, unescapeMarkdown } from "./notion.mjs";
+import { APPROVED, findVideo, getMarkdown, pageSection, pitchForSteps, publishedVideos, unescapeMarkdown } from "./notion.mjs";
 import { keepEarlier, videoDir } from "./paths.mjs";
 import { parseScript } from "./script.mjs";
 
@@ -174,7 +174,7 @@ export async function makeDirection({ video, dir, markdown, dry = false }) {
   if (!paragraphs.length) throw new Error(`"${video.title}" has no Script on its page to direct.`);
   const script = paragraphs.reduce((out, p, i) => `${out}${p.part !== paragraphs[i - 1]?.part ? `\n### ${p.part}\n` : ""}${p.text}\n`, "").trim();
   const pitchSection = pageSection(markdown, "Pitch");
-  const pitch = pitchSection ? unescapeMarkdown(pitchSection).split(/^#{3,4}\s*Material found/m)[0].trim() : "No pitch was made for this video.";
+  const pitch = pitchSection ? pitchForSteps(unescapeMarkdown(pitchSection)) : "No pitch was made for this video.";
   const recent = (await publishedVideos())
     .filter((v) => v.slug !== video.slug)
     .map((v) => summary(v.slug, v.title))

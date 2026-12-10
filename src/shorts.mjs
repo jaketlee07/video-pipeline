@@ -25,13 +25,14 @@ import { creditsFor } from "./credits.mjs";
 import { findVideo, publishedVideos } from "./notion.mjs";
 import { clock, partsOf } from "./parts.mjs";
 import { keepEarlier, videoDir } from "./paths.mjs";
+import { channel } from "./channel.mjs";
 
 const args = process.argv.slice(2);
 const keepWords = args.includes("--keep-words");
 const query = args.filter((a) => !a.startsWith("--")).join(" ") || undefined;
 
 const ENTRY = fileURLToPath(new URL("../remotion/index.jsx", import.meta.url));
-const SYSTEM = "You cut YouTube Shorts from the videos of a faceless YouTube channel of case studies on how the world really works.";
+const SYSTEM = `You cut YouTube Shorts from the videos of ${channel().name}, ${channel().description}. Follow its style guide for the packaging style.\n\n<style_guide>\n${channel().style}\n</style_guide>`;
 const COUNT = 3;
 // Shorts can run three minutes, but under a minute they're shown and finished far more.
 const MAX_SECONDS = 58;

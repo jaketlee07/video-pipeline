@@ -1,4 +1,4 @@
-Last updated 2026-12-09, by hand: counts softened into guides at the owner's request ("nothing should be too strict"), and the narration pace set to take B's 145 words a minute. The previous version is `earlier/lessons-2026-12-09.md`; the last channel review's is `earlier/lessons-2026-12-08.md`. The channel review rewrites this file before each new video.
+Last updated 2026-12-10, by hand, twice at the owner's request ("it's always town tax and stuff like that"; style belongs in the channel's style guide, `channels/everyday-case-study/style.md`): lesson 22 asks for one real case rather than one real place, and for a varied lane; lessons 1, 6 and 7 follow the main case, which can be a company, product or person as well as a place. Before that, on 2026-12-09, counts were softened into guides ("nothing should be too strict") and the narration pace set to take B's 145 words a minute. The previous version is `earlier/lessons-2026-12-10.md`; the last channel review's is `earlier/lessons-2026-12-08.md`. The channel review rewrites this file before each new video.
 
 These lessons guide; they aren't a checklist. A video can break one when its story has a good reason, and the review judges whether it paid off. Only the accuracy lessons (nothing said or shown that the brief doesn't hold, labels true of their year) are firm.
 
@@ -50,11 +50,12 @@ As of the 2026-12-08 snapshot: five videos, three retention curves (Walmart, the
 
 ## Topic
 
-**(22) Pick a subject the viewer already knows by name, and tell it through one real place.**
+**(22) Pick a subject the viewer already knows by name, and tell it through one real case.**
 
-- The main subject is a famous brand, a big city, a state, a national institution, or a national story already in the feed (AI data centers, cities going broke, malls dying). The story is told through one real place. The small town is the proof inside the story, not the hook.
+- The main subject is a famous brand, a big city, a state, a national institution, or a national story already in the feed (AI data centers, cities going broke, malls dying). The story is told through one real case: a store, a product, a deal, a court case, a document or a place. When the case is a small town, the town is the proof inside the story, not the hook.
+- Vary the lane. All five videos so far are about a city's money (sales tax, incentives, budgets, pensions). That lane stays an option, not the default: a famous company can be followed through its own business, products, people or fights instead. *Owner's call, 2026-12-10.*
 - A famous name isn't enough on its own: the picture has to carry it too (21). Chicago is famous, and its card clicked among our lowest.
-- Business mechanics (how a famous company makes its money, shown through one real place) is the lane with the biggest small-channel risers in the watch. It's untested on our channel. To test it, keep our visual method (the store with its logo, real towns from above, a map of locations), so the result speaks to the topic, not to a new look.
+- Business mechanics (how a famous company makes its money, shown through one real store, product or deal) is the lane with the biggest small-channel risers in the watch. It's untested on our channel. To test it, keep our visual method (the store with its logo, real towns from above, a map of locations), so the result speaks to the topic, not to a new look.
 - Hold off on a "Which … First?" series until Chicago's first week shows where its steady views come from.
 
 *Hypothesis (2026-12-03; evidence added 2026-12-07 and 2026-12-08):* the competitor hits and risers; our best launch card showed a famous storefront; Chicago's famous name over an unrecognizable picture clicked low.
@@ -84,7 +85,7 @@ When the narration turns on what an official, executive, resident or researcher 
 **(1) Open on the story's most eye-catching real picture, readable with the sound off.**
 
 Frame one is the muted feed preview.
-- It's a real place, a map that's already marked, or the place changing. It's never a web page, document or text card.
+- It's the real thing: a place, a map that's already marked, the place changing, or the store, product or person at the center. It's never a web page, document or text card.
 - It shows what the first sentence is about, and within seconds the viewer sees what the title and thumbnail promised.
 - There's no fixed opening device: use the most striking picture this story has.
 
@@ -101,7 +102,7 @@ Frame one is the muted feed preview.
 
 **(7) No stand-ins in the first minute.**
 
-Every shot in the first minute shows the main place, its map, its people or its documents. That rules out stock, and it rules out another branch of the same chain.
+Every shot in the first minute shows the main case: its place or map, its stores or products, its people or its documents. That rules out stock, and it rules out another branch of the same chain passed off as this one.
 
 *Hypothesis (2026-12-03):* Walmart's biggest drop came over Walmarts from other states. See (7) under Visuals.
 
@@ -119,10 +120,10 @@ Every shot in the first minute shows the main place, its map, its people or its 
 
 ## Script
 
-**(6) Stay with the main place, and save the answer for the payoff.**
+**(6) Stay with the main case, and save the answer for the payoff.**
 
-- The main place is on screen about 70% of the time, and never more than about 2 minutes away. The draft is checked for this.
-- A side case gets 45 seconds or less, and it ends on its tie back to the main place.
+- The main case (a place, company, product or person) is on screen about 70% of the time, and rarely more than about 2 minutes away. The draft is checked for this.
+- A side case gets 45 seconds or less, and it ends on its tie back to the main case.
 - A case that another of our videos already told gets a line, not a section.
 - A payoff lands near the halfway mark. The title's answer isn't given before the payoff.
 

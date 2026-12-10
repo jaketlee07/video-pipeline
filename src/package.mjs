@@ -27,10 +27,11 @@ import { bundle } from "@remotion/bundler";
 import { renderStill, selectComposition } from "@remotion/renderer";
 import { z } from "zod";
 import { ask, prompt, totalSpent } from "./claude.mjs";
-import { APPROVED, findVideo, getMarkdown, pageSection, publishedVideos, unescapeMarkdown } from "./notion.mjs";
+import { APPROVED, findVideo, getMarkdown, pageSection, pitchForSteps, publishedVideos, unescapeMarkdown } from "./notion.mjs";
 import { clock, partsOf } from "./parts.mjs";
 import { keepEarlier, videoDir } from "./paths.mjs";
 import { creditsFor } from "./credits.mjs";
+import { channel } from "./channel.mjs";
 
 const args = process.argv.slice(2);
 const force = args.includes("--force");
@@ -38,7 +39,7 @@ const keepWords = args.includes("--keep-words");
 const query = args.filter((a) => !a.startsWith("--")).join(" ") || undefined;
 
 const ENTRY = fileURLToPath(new URL("../remotion/index.jsx", import.meta.url));
-const SYSTEM = "You package videos for a faceless YouTube channel of case studies on how the world really works.";
+const SYSTEM = `You package videos for ${channel().name}, ${channel().description}. Follow its style guide for the packaging style.\n\n<style_guide>\n${channel().style}\n</style_guide>`;
 // YouTube's limit is 5,000 characters; a little is kept spare.
 const DESCRIPTION_LIMIT = 4900;
 // YouTube rejects a thumbnail over 2 MB.
@@ -65,8 +66,8 @@ const Picture = z.object({
     .describe("For a photo: where its subject is, as fractions of its width and height from the top left (0.5, 0.5 is the middle)"),
   label: z
     .object({
-      big: z.string().describe("A number or one or two words, at most 8 characters: '33%+', '<1%', 'BANKRUPT'"),
-      small: z.string().describe("Empty, unless the number would mislead without it; then what it is in about three words, at most 26 characters: 'of sales tax'"),
+      big: z.string().describe("A number or one or two words, at most 8 characters"),
+      small: z.string().describe("Empty, unless the number would mislead without it; then what it is in about three words, at most 26 characters"),
       tone: z.enum(["amber", "red", "light"]).describe("amber for the number that matters, red for a loss, light for the plain side of a contrast"),
     })
     .nullable()
@@ -82,7 +83,7 @@ const Package = z.object({
       pictures: z.array(Picture).describe("One picture filling the frame, or two side by side"),
       receipt: z
         .object({
-          title: z.string().describe("What the receipt is, at most 16 characters: 'City sales tax'"),
+          title: z.string().describe("What the receipt is, at most 16 characters"),
           item: z.string().describe("The circled line's item, at most 10 characters"),
           value: z.string().describe("Its value, at most 8 characters"),
           stamp: z.string().describe("An optional stamp across it, one word, or empty"),
@@ -322,7 +323,7 @@ async function main() {
     let pitch = "No pitch was made for this video.";
     try {
       const section = pageSection(await getMarkdown(video.id), "Pitch");
-      if (section) pitch = unescapeMarkdown(section).split(/^#{3,4}\s*Material found/m)[0].trim();
+      if (section) pitch = pitchForSteps(unescapeMarkdown(section));
     } catch (err) {
       console.log(`  (Couldn't read the pitch from Notion: ${err.message})`);
     }

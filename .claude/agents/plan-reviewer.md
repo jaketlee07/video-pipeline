@@ -29,8 +29,8 @@ For each scene in your range with a picture, check:
   - Does the picture show what the line says, where it says? A photo of another town's mall, another state's plates, a 2020 photo under a 1976 line, or stock where the story's own place is named: each is a finding.
   - The source title and year in the index tell you more than the picture alone.
 - **The first minute.**
-  - Only the main place itself: no stock, no stand-ins (lesson 7).
-  - The first frame must read as a real place or a map at feed size.
+  - Only the main case itself (its place, store, product or people): no stock, no stand-ins (lesson 7).
+  - The first frame must read as the real thing at feed size: a place, a map, the store, the product or a person.
 - **People.** A person the narration names is shown as themselves (title names them), never a stand-in.
 - **Repeats.** The same picture, or near-identical ones, close together. A stretch of one kind of shot for more than about 30 seconds.
 - **Weak fits.**
