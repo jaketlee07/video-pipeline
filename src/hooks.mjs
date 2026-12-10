@@ -7,7 +7,7 @@ import { z } from "zod";
 import { ask, prompt } from "./claude.mjs";
 
 const Hooks = z.object({
-  hooks: z.array(z.object({ opening: z.string().describe("Which opening: 'A scene', 'Someone in a real place', ..."), text: z.string() })).describe("Four"),
+  hooks: z.array(z.object({ opening: z.string().describe("Which opening: 'A scene', 'Someone in it', 'The document', ..."), text: z.string() })).describe("Four"),
 });
 const Critique = z.object({
   ranked: z.array(z.object({ hook: z.number().int().describe("Hook number, from 1"), score: z.number().int().describe("Out of 10"), problems: z.array(z.string()) })).describe("Every hook, best first"),

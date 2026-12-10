@@ -1,0 +1,26 @@
+{
+  "name": "Everyday Case Study",
+  "description": "a faceless YouTube channel of documentary case studies on how the world really works: real companies, places, products and decisions, told through real documents, people and places",
+  "competitors": {
+    "about": "Who we compare ourselves with, by @handle: npm run ideas (topics) and npm run competitors (what's working right now) both read these. Independent explainer channels in our niche (business, cities, tech, news). invisiblemapgeo is The Invisible Map, the owner's model for pace.",
+    "handles": [
+      "ModernMBA", "Micro-Econ-YT", "Wendoverproductions", "HowMoneyWorks", "EconomicsExplained",
+      "halfasinteresting", "PolyMatter", "LogicallyAnswered", "MagnatesMedia", "BusinessCasual",
+      "TLDRBusiness", "EconomyMedia", "WallStreetMillennial", "RetailArchaeology", "CityBeautiful",
+      "CityNerd", "Asianometry", "ColdFusion", "invisiblemapgeo"
+    ]
+  },
+  "searches": {
+    "about": "Searches for smaller channels breaking out on our kind of story, which the competitor watch runs each time (100 of the 10,000 free daily quota units each). The business-mechanics ones were added by the channel review of 2026-12-07: without them the watch could only find place stories.",
+    "terms": [
+      "small town economy explained",
+      "why this city is going broke",
+      "city council vote explained",
+      "how one company changed a town",
+      "data center town fight",
+      "business model explained",
+      "why does this company",
+      "how does this company make money"
+    ]
+  }
+}

@@ -14,7 +14,7 @@
 //     still under 3 weeks old; at most 4 a channel;
 //   - the fastest risers since the last snapshot (views gained a day);
 //   - rising channels: smaller channels (under 200K subscribers) whose video on
-//     one of our kinds of story (SEARCHES in src/niche.mjs) has twice their
+//     one of our kinds of story (searches in channels/<slug>/channel.json) has twice their
 //     subscriber count in views;
 //   - each tracked channel's pace: uploads in the last 30 days, typical length and
 //     usual views.
@@ -174,7 +174,7 @@ async function saveThumbs(videos) {
 }
 
 function report(data, previous) {
-  const lines = [`# Competitor watch, ${data.date}`, "", `Public numbers from the YouTube Data API for ${data.channels.length} channels in our niche (src/niche.mjs). "Usual" is the median views of a channel's long uploads 3 weeks to 4 months old (to a year when it has fewer than 5).`, ""];
+  const lines = [`# Competitor watch, ${data.date}`, "", `Public numbers from the YouTube Data API for ${data.channels.length} channels in our niche (channels/<slug>/channel.json). "Usual" is the median views of a channel's long uploads 3 weeks to 4 months old (to a year when it has fewer than 5).`, ""];
   lines.push("## Hits from the last 90 days", "", `Long videos at ${HIT}× their channel's usual or more (${EARLY_HIT}× while under 3 weeks old), at most ${PER_CHANNEL} a channel. Thumbnails are in \`../thumbs/<id>.jpg\`.`, "");
   lines.push("| × usual | Views | Age | Length | Channel (subscribers) | Title |", "|---|---|---|---|---|---|");
   for (const v of data.hits) lines.push(`| ${v.multiple.toFixed(1)}×${v.early ? " (early)" : ""} | ${compact(v.views)} | ${Math.round(v.ageDays)} d | ${minutes(v.seconds)} | ${v.channel} (${compact(v.subscribers)}) | [${v.title.replace(/\|/g, "/")}](${v.url}) |`);

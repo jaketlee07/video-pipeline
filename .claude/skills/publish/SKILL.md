@@ -10,7 +10,7 @@ argument-hint: "[title words or YouTube link]"
 
 1. `npm run package -- "<words>"` (about $0.15). Everything lands in `media/<slug>/package/`; `upload.txt` lists every YouTube Studio field in order.
 2. Check what Claude wrote against the channel's rules:
-   - **Titles** are true questions that lead with the twist, conflict or stake. A little clickbait, never more than the narration says. No small town's name.
+   - **Titles** use an attention pattern that's winning in the niche now (the pitch names them), in any form, not only questions. Clickbait, never more than the narration says. No small town's name.
    - **Thumbnails:** the headline names the subject, with one callout, each claim as strong as the narration makes it.
    - **Description:** the story, chapters and every license credit. Never cut the credits. No tease of a next video.
    - The **pinned comment** comes from the Notion page. Dated items (a vote due soon) go there.

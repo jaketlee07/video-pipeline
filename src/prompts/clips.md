@@ -1,4 +1,4 @@
-Pick short clips from official meeting recordings to play, with their own sound, in the video "{{title}}" on Everyday Case Study. The narration pauses for each one, so the viewer hears the real people in the story instead of the narrator describing them. Below are the video's narration and a transcript of each recording, a line at each pause, starting with its time in seconds.
+Pick short clips from official meeting recordings to play, with their own sound, in the video "{{title}}" on {{channel}}. The narration pauses for each one, so the viewer hears the real people in the story instead of the narrator describing them. Below are the video's narration and a transcript of each recording, a line at each pause, starting with its time in seconds.
 
 Good clips:
 - A real person saying the thing the narration is about, in their own words: a resident at public comment saying why they're for or against it, a company's representative making its case, an official explaining a vote, the vote being called. One that says what the narration already quotes is best: it plays in place of the narrator reading that quote (`replace`).

@@ -20,7 +20,7 @@ A Notion table is the control panel: each video is a row, and its Status says wh
 
 ```mermaid
 flowchart TD
-  idea["Idea in Notion"] --> pitch["npm run pitch<br/>material check, titles, thumbnails, first 15 s"]
+  idea["Idea in Notion"] --> pitch["npm run pitch<br/>five angles, material check, titles, thumbnails, first 15 s"]
   pitch --> go{{"You: mark it Go<br/>in Notion, or ! npm run go"}}
   go --> draft["npm run draft<br/>brief, hook round, script, claims log"]
   draft --> approve{{"You: check the claims, edit, approve<br/>checkpoint 1: in Notion, or ! npm run approve"}}
@@ -36,7 +36,7 @@ flowchart TD
 ```
 
 0. **Before each new video:** `npm run weekly` (or `npm run performance` and `npm run competitors`), then the channel review (`/channel-review`). It grades the last videos' tests and rewrites `src/prompts/lessons.md`, whose sections each stage reads. `npm run draft` won't start without a recent review.
-1. **Pitch:** `npm run pitch -- "<title words>"` on an idea. Read the **Pitch** on its Notion page: the material found, three titles and thumbnails, the first 15 seconds, and a verdict. If it's worth making, set the row to **Go**. From Claude Code: `npm run show -- "<title words>" pitch` prints the Pitch, and you type `! npm run go -- "<title words>"`.
+1. **Pitch:** `npm run pitch -- "<title words>"` on an idea. Read the **Pitch** on its Notion page: five angles on the idea (each a different kind of video), then for the best one three titles and thumbnails, the first 15 seconds, a verdict and the material found. For another angle's package, `npm run pitch -- "<title words>" --angle=2`. If it's worth making, set the row to **Go**. From Claude Code: `npm run show -- "<title words>" pitch` prints the Pitch, and you type `! npm run go -- "<title words>"`.
 2. **Draft:** `npm run draft`. The research backs the pitch, a critic picks the best of four hooks, and the script and its claims log go on the page.
 3. **Checkpoint 1:** on the page, start with **Claims** (every ❌ and ⚠️, with what the brief says). Fact-check the brief's key numbers and quotes, and edit the script freely.
    - A paragraph starting `[pause]` gets a beat of silence.
@@ -72,7 +72,7 @@ One line each here. Each command links to [everything it does](docs/Commands.md)
 | Command | What it does | Cost |
 | --- | --- | --- |
 | [`npm run ideas`](docs/Commands.md#npm-run-ideas) | Topics from the videos that beat their own channel's usual; `--add` puts them in Notion as Idea rows. | Claude, about $0.10 |
-| [`npm run pitch`](docs/Commands.md#npm-run-pitch) | Before Go: is the real material there, and can it win the click? Titles, thumbnails, the first 15 seconds and a verdict. | Claude, about $0.75 |
+| [`npm run pitch`](docs/Commands.md#npm-run-pitch) | Before Go: which way to tell it, is the real material there, and can it win the click? Five angles, then titles, clickbait titles borrowed from what's winning, thumbnails, the first 15 seconds and a verdict for the best one (`--angle=N` for another). | Claude, about $1.50 |
 | [`npm run go`](docs/Commands.md#npm-run-go--npm-run-approve) | You mark the topic Go from a terminal (typed with `!` in Claude Code), after it shows the pitch's verdict. | Free |
 
 ### The script (checkpoint 1)
@@ -180,14 +180,15 @@ Claude, roughly:
 - **Ask before spending ElevenLabs credits,** or before downloading recordings and photos.
 - **Keep every version while a video is being made:** a file changed by hand is copied to `earlier/` first. Once the video is on YouTube, `npm run tidy -- --go` clears its old cuts.
 - **Nothing private in git.** That means keys, the channel's own analytics figures, and the words in `.commit-guard`. The pre-commit hook (`npm run guard`) checks; never skip it.
-- **The channel's voice and standards** are in `src/prompts/channel.md`. What the numbers have taught is in `src/prompts/lessons.md`, rewritten by each channel review.
+- **The channel's style** (what it makes, its lanes, voice, packaging and look) is in its style guide, `channels/everyday-case-study/style.md`, which every step reads. The prompts in `src/prompts/` stay channel-neutral: they describe the craft and offer options, and the guide says which fit. What the numbers have taught is in `src/prompts/lessons.md`, rewritten by each channel review.
 
 ## Layout
 
 | Path | What's there |
 | --- | --- |
 | `src/` | The pipeline stages, one file each. |
-| `src/prompts/` | Claude's prompts, with the channel's voice (`channel.md`) and lessons (`lessons.md`). |
+| `channels/<channel>/` | One folder per channel: its style guide (`style.md`) and its name and niche (`channel.json`: the channels and searches it compares itself with). `CHANNEL` in `.env` picks one; Everyday Case Study by default. |
+| `src/prompts/` | Claude's prompts, channel-neutral, plus the lessons (`lessons.md`). |
 | `remotion/` | The video template: one component per scene type, captions, the thumbnail and the theme. |
 | `media/` | Everything generated: each video's files in `media/<video>/`, plus the channel's snapshots, tests and music. Gitignored. |
 | `test/` | The timing checks (`npm test`). |

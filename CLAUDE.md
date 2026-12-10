@@ -17,6 +17,7 @@ A faceless YouTube channel's videos, made by a chain of npm commands (README, "H
 - `.claude/agents/youtube-reviewer.md`: the video review after each render and the channel review before each draft. Gemini watches each render as a second reviewer (`npm run gemini-review`), since it can see the video move and hear it; it also watches each new video pick (`src/gemini-watch.mjs`) and listens to each cut meeting clip (`clips/check.json`).
 - `.claude/workflows/review-fix.js`: one round of review, fix and check after each full render, when the owner asks for the loop.
 - `docs/YouTube-Automation-Guide-Book.md` explains why things are the way they are.
+- `channels/everyday-case-study/style.md`: the channel's style guide, which every step reads. `channel.json` beside it holds the channel's name and niche.
 
 ## Rules
 
@@ -25,6 +26,7 @@ A faceless YouTube channel's videos, made by a chain of npm commands (README, "H
 - Keep every version while a video is being made: copy a file to `earlier/` before changing it by hand. Once it's on YouTube, `npm run tidy -- --go` moves its old cuts (video and audio only) to the Trash; their text stays.
 - Nothing private in git: keys, the channel's own analytics figures, anything in `.commit-guard`. The pre-commit hook (`scripts/commit-guard.mjs`, turned on with `git config core.hooksPath .githooks`) checks. Never skip it with `--no-verify`.
 - Commit only when the owner asks.
+- Keep `src/prompts/` channel-neutral: craft and options to choose from, not examples copied from our own videos. What's specific to a channel (its lanes, voice, packaging, look) goes in its style guide.
 - You can't hear audio. List the times for the owner to listen to.
 - Log each hand fix in `media/<slug>/fixes.md` (`fix-video` skill).
 - After changing timing code (`src/inserts.mjs`, `src/beats.mjs`, `src/script.mjs`), run `npm test`. After changing anything in `remotion/`, run `npm run test:render` (`--update` only when the change was meant).

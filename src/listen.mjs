@@ -20,6 +20,7 @@ import { fileURLToPath } from "node:url";
 import { betaZodOutputFormat } from "@anthropic-ai/sdk/helpers/beta/zod";
 import { z } from "zod";
 import { ask, prompt, totalSpent } from "./claude.mjs";
+import { channel } from "./channel.mjs";
 
 const MODEL_NAME = "ggml-large-v3-turbo-q5_0.bin";
 const MODEL_URL = `https://huggingface.co/ggerganov/whisper.cpp/resolve/main/${MODEL_NAME}`;
@@ -286,7 +287,7 @@ export async function checkNarration(video, dir) {
       label: "narration check",
       effort: "medium",
       maxTokens: 16000,
-      system: "You proof-listen narration for a faceless YouTube channel of case studies on how the world really works.",
+      system: `You proof-listen narration for ${channel().name}, ${channel().description}.`,
       user: prompt("listen", { title: video.title, count: String(found.length), differences: listing }),
       format: betaZodOutputFormat(Verdicts),
     });

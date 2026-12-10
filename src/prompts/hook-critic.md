@@ -22,6 +22,7 @@ Judge each hook on:
 - **The thread.** Does it leave a question the viewer needs answered?
 - **The facts.** Is every one in the brief, and none that the brief marks ⚠️? Name any that isn't.
 - **The ear.** Does it sound natural read aloud: sentences short enough for the ear, not a string of very short ones, nothing a synthetic voice would trip on?
+- **The voice.** Does it sound like the narrator the style guide describes?
 - **The lessons** from this channel's own numbers, as guides rather than a checklist: a hook that breaks one for a good reason can still win.
 
 For each hook, list its problems (none is fine) and give it a score out of 10. Pick the winner, and say in one sentence why it beats the others. Then write the winner as the script will use it: fix its problems with the smallest edits, keep its facts to the brief, and change nothing that works.

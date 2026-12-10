@@ -1,4 +1,4 @@
-Add on-screen beats to the shots of the video "{{title}}" on Everyday Case Study: the small things that appear over a shot as the narrator speaks, so something new comes on screen every two or three seconds, the way a good explainer editor works.
+Add on-screen beats to the shots of the video "{{title}}" on {{channel}}: the small things that appear over a shot as the narrator speaks, so something new comes on screen every two or three seconds, the way a good explainer editor works.
 
 Below are the video's shots of real things: photos, clips, aerial zooms and flyovers, plus the news articles, records, web pages and satellite maps shown on screen, each with its narration and what's in the picture. Articles, records, pages and maps take tags only. (The other scenes, such as diagrams and charts, already animate on their own and aren't listed.)
 

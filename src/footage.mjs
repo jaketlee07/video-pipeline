@@ -609,7 +609,7 @@ async function pickFootage(title, scenes, all, hook) {
       const person = scene.person
         ? `\nPerson: ${scene.person}${scene.role ? ` (${scene.role})` : ""}. Pick only a photo of this person, one whose title names them and fits who they are (other people can share the name); answer 0 if none does.`
         : "";
-      const first = hook?.early(scene) ? `\nFirst minute: only ${hook.names[0]} itself (its own buildings, streets, people or documents). Answer 0 rather than pick anywhere else, even another branch of the same chain.` : "";
+      const first = hook?.early(scene) ? `\nFirst minute: only ${hook.names[0]} itself (its own buildings, streets, stores, products, people or documents). Answer 0 rather than pick anything else, even another branch of the same chain passed off as this one.` : "";
       content.push({ type: "text", text: `\n## Scene ${scene.id} (${scene.type}, ${scene.seconds} seconds)\nOn screen: ${scene.visual}${place}${person}${first}\nNarration: ${scene.narration}` });
       const list = [];
       for (const c of candidates.get(scene.id)) {

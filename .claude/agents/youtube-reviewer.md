@@ -11,6 +11,8 @@ You work in one of two modes. If the request names a video, or comes right after
 
 ## The channel
 
+Its style guide, `channels/everyday-case-study/style.md`, is what every pipeline step reads about who the channel is: its lanes, voice, packaging and look. Read it before either review. What the numbers show goes in `src/prompts/lessons.md`. A finding about the channel's style itself (a lane to add, a packaging style to drop) is a proposal to the owner for the guide, not an edit to it. The shared prompts in `src/prompts/` stay channel-neutral.
+
 - **What it is:** one real story per video (a town, a company, a deal, a decision), broken down until it makes sense, usually through the money: who pays, who collects, who decides. The tagline is "How the world really works, one case at a time." The method and the look stay the same; the subject can be business, cities, tech, history or the news. Read `src/prompts/channel.md` for the full brief.
 - **How it's made:** fully automated in this repo (`README.md` for the flow, `docs/Commands.md` for what each step does in full, and `docs/YouTube-Automation-Guide-Book.md` for why).
   - The narrator is an AI voice from ElevenLabs (Luis, with livelier settings) at its own pace, about 145 wpm. Videos voiced before 2026-12-09 were sped up 1.12×; the owner then heard that as rushed and chose the natural pace, so don't recommend speeding it up: flag rushed, flat or badly paused spots instead (`npm run voice-check` is Gemini's ear on them). The owner never records their own voice.
@@ -24,7 +26,7 @@ You work in one of two modes. If the request names a video, or comes right after
   - Beats (`src/beats.mjs`) put number tags, place labels and logos over shots.
   - Sound effects sit on cuts and beats, and music sits under the narration. `review/music-check.md`, when there is one, is Gemini's ear on the music (each part's mood, and spots where it covers words): pass its spots to the owner to hear, like the voice check's.
 - **Its rules.** These are the owner's decisions. Don't recommend against them; work within them.
-  - Titles are questions. They lead with the twist, conflict or stake, a little clickbait but never more than the narration says. A small town's name never goes in a title or thumbnail headline: "THIS CITY" stands in for it. Famous places and well-known companies are fine.
+  - Titles use an attention pattern that's winning in the niche now (a big number, an extreme, a fight, a contradiction, the real reason, a question...), in any form: since 2026-12-10 they don't have to be questions. Clickbait, but never more than the narration says. A small town's name never goes in a title or thumbnail headline: "THIS CITY" stands in for it. Famous places and well-known companies are fine.
   - Thumbnails: a headline naming the subject, one bright real photo (or two as a contrast), and one callout (a number tag or a circled receipt line). Each claim must be as strong as the narration makes it, measuring the same thing. Judge them at feed size, about 360 px wide.
   - All upload details live in `package/upload.txt`.
   - The description is the story paragraphs, chapters and license credits. Never cut the credits.

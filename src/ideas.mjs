@@ -4,7 +4,7 @@
 // the uploads around it says its topic or packaging hit. Public stats come from the
 // YouTube Data API (YOUTUBE_API_KEY; a run uses about 150 of the 10,000 free daily
 // units, and answers are cached for a day). Then Claude names what the outliers
-// share and suggests Everyday Case Study ideas from them (about $0.15).
+// share and suggests ideas for the channel from them (about $0.15).
 //
 //   npm run ideas                  the outliers, then Claude's ideas
 //   npm run ideas -- --list        just the outliers, no Claude
@@ -14,7 +14,7 @@
 //                                  research step reads. No new searches or Claude.
 //
 // Each run is saved to media/ideas/<date>.md (and .json, for --add). Edit CHANNELS
-// in src/niche.mjs to change who's compared.
+// in channels/<slug>/channel.json to change who's compared.
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { betaZodOutputFormat } from "@anthropic-ai/sdk/helpers/beta/zod";
@@ -93,7 +93,12 @@ async function existingRows() {
   let cursor;
   do {
     const page = await notion("POST", `data_sources/${env.NOTION_DATA_SOURCE_ID}/query`, { page_size: 100, ...(cursor && { start_cursor: cursor }) });
-    for (const r of page.results) rows.push({ title: r.properties.Title.title.map((t) => t.plain_text).join(""), status: r.properties.Status.select?.name ?? "" });
+    for (const r of page.results)
+      rows.push({
+        title: r.properties.Title.title.map((t) => t.plain_text).join(""),
+        status: r.properties.Status.select?.name ?? "",
+        subFormat: r.properties["Sub-format"]?.select?.name ?? "",
+      });
     cursor = page.has_more ? page.next_cursor : undefined;
   } while (cursor);
   return rows;
@@ -112,7 +117,7 @@ async function suggest(list, rows) {
     effort: "medium",
     maxTokens: 16000,
     system: prompt("channel"),
-    user: prompt("ideas", { outliers: forClaude, existing: rows.map((r) => `- ${r.title} (${r.status})`).join("\n"), count: String(IDEAS) }),
+    user: prompt("ideas", { outliers: forClaude, existing: rows.map((r) => `- ${r.title} (${[r.status, r.subFormat].filter(Boolean).join(", ")})`).join("\n"), count: String(IDEAS) }),
     format: betaZodOutputFormat(Ideas),
   });
   return Ideas.parse(JSON.parse(reply));

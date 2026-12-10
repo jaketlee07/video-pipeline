@@ -17,6 +17,7 @@ import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { chromium } from "playwright";
+import { channel } from "./channel.mjs";
 import { competitorSnapshots, THUMBS_DIR } from "./competitors.mjs";
 import { allVideos } from "./notion.mjs";
 
@@ -134,7 +135,7 @@ async function main() {
     for (const [i, pair] of pairs.entries()) {
       const image = join(pkg, `thumbnail-${pair.thumbnail}.jpg`);
       if (!existsSync(image)) throw new Error(`No thumbnail-${pair.thumbnail}.jpg in the package.`);
-      const ours = { image: pathToFileURL(image).href, title: plan.titles[pair.title - 1].title, channel: "Everyday Case Study", meta: "New", length: seconds ? length(seconds) : "" };
+      const ours = { image: pathToFileURL(image).href, title: plan.titles[pair.title - 1].title, channel: channel().name, meta: "New", length: seconds ? length(seconds) : "" };
       const desktop = [...feed.slice(0, OURS_DESKTOP).map((c) => card(c)), card(ours, true), ...feed.slice(OURS_DESKTOP).map((c) => card(c))];
       const phone = [...feed.slice(0, OURS_PHONE).map((c) => card(c)), card(ours, true), ...feed.slice(OURS_PHONE, 5).map((c) => card(c))];
       await shoot(browser, page(desktop, { width: 1280, columns: 4, theme: "light" }), join(out, `pair-${i + 1}-desktop.png`), 1280);

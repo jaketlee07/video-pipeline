@@ -152,7 +152,7 @@ function stages(video, dir, titles) {
   if (status <= 1) {
     const pitch = pitchOf(dir);
     if (pitch) add("✓", "Pitch", `${pitch.verdict}: "${pitch.titles[0]?.title}"`);
-    else add("·", "Pitch", "no material check, titles or thumbnails yet", { who: "Claude", what: `npm run pitch -- ${words} (about $0.75)` });
+    else add("·", "Pitch", "no angles, material check, titles or thumbnails yet", { who: "Claude", what: `npm run pitch -- ${words} (about $1.50)` });
   }
   if (status <= 0) add("·", "Topic", "an Idea in Notion", { who: "You", what: `Read the Pitch (Notion, or npm run show -- ${words} pitch), and mark the row Go if it's worth making (Notion, or ! npm run go -- ${words}).` });
   else add("✓", "Topic", "marked Go");
