@@ -218,7 +218,7 @@ Every API call used to run on Opus 5.5, the top model at $4 / $20 per million to
 
 `claude-models.json` sets the model for each kind of call, as data, so moving one is a one-line change. Every call is now logged with its tokens and cost (`npm run costs`). A call moves only after `npm run model-test` shows the cheaper model holds up on a finished video's own calls. The rule is to keep Opus where the writing or judgment is the product: the pitch, the brief, hooks, script, claims, direction and packaging.
 
-Prompt caching was looked at and left off. The prefixes shared between calls are only one to two thousand tokens, so it would save cents a video.
+Prompt caching was tested and left off (2026-12-09, $0.18). The one big shared input is the brief, about 16,000 tokens, sent to roughly ten calls a video. A cached brief is read back for under a cent instead of about 7 cents, but only by a call asking for the same answer format. A different structured-output schema starts a new cache, and each of those ten calls has its own. The repeats that do share a format (claims re-checks hours apart, a re-run stage) are too rare and too far apart to pay for the cache writes. Most of the bill is output and the footage candidates' pictures, which caching doesn't touch.
 
 The first test (the mall video, 2026-12-09, about $2.30) kept both calls it tried on Opus.
 - **Footage picks.** On 45 scenes with runners-up, Opus's picks matched the finished video's 60% of the time, Sonnet's and Haiku's 40%. Opus was right where the others weren't on ten or eleven scenes, against one or two the other way.
