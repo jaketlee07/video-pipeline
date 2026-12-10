@@ -196,6 +196,39 @@ Gemini watches each render as a second reviewer (`npm run gemini-review`, run by
 
 Gemini also listens to the music (`npm run music-check`, at the end of `npm run music`). Claude picks each part's mood from the words alone; Gemini hears the mix the viewer will hear and says, part by part, whether the mood fits and what would fit better, and where the music covers a word or a change jars. It's a second opinion, like the voice check: the owner listens to the spots it lists.
 
+### Reviewers at each step, in parallel (added 2026-12-09)
+
+The video review came only after the render, so a weak script line or a wrong shot was found when fixing it cost the most: a re-voice or another 20 to 30 minute render. Now each step has its own readers, each looking at one thing, run side by side:
+- **Before checkpoint 1,** `/script-review`.
+  - Three script-reviewer passes:
+    - structure and retention: the beats, whether the ending pays off the hook, open questions, where viewers would leave;
+    - delivery: does it sound like a person talking, or like AI writing;
+    - truth: any line, picture or metaphor that claims more than the brief and the claims log hold, with searches for evidence against the central claims.
+  - A cold viewer who reads only the narration and says what it took away. Its wrong answers show what isn't clear.
+  - The techniques come from published Claude skills for script writing and AI-writing cleanup. Their rules that clash with this channel's (a next-video tease, a mid-video subscribe ask, invented colour) were left out.
+- **Before the render,** `/plan-review`. Contact sheets of every pick (`npm run plan-sheet`), checked in stretches for wrong places, people, years and repeats, and every on-screen number checked against the brief.
+- **After the render,** the review-fix workflow's review is five specialists at once (picture, sound, facts on screen, story and pacing, packaging). A merge step confirms each must-fix against a frame.
+- **Weekly,** a scout agent looks for what the pipeline doesn't do yet and writes proposals to `media/channel/scout.md`.
+
+These agents run in Claude Code on the owner's subscription, so they add nothing to a video's API bill. None of them changes the script, approves anything or spends credits: they write into `review/`, and the main session makes the fixes the owner wants.
+
+### Which Claude model does what (2026-12-09)
+
+Every API call used to run on Opus 5.5, the top model at $4 / $20 per million tokens in and out, even simple jobs like picking stock footage from stills. Sonnet 5.5 costs half that, and Haiku 5.5 a fortieth ($0.10 / $0.50, under 100,000 tokens a prompt).
+
+`claude-models.json` sets the model for each kind of call, as data, so moving one is a one-line change. Every call is now logged with its tokens and cost (`npm run costs`). A call moves only after `npm run model-test` shows the cheaper model holds up on a finished video's own calls. The rule is to keep Opus where the writing or judgment is the product: the pitch, the brief, hooks, script, claims, direction and packaging.
+
+Prompt caching was looked at and left off. The prefixes shared between calls are only one to two thousand tokens, so it would save cents a video.
+
+The first test (the mall video, 2026-12-09, about $2.30) kept both calls it tried on Opus.
+- **Footage picks.** On 45 scenes with runners-up, Opus's picks matched the finished video's 60% of the time, Sonnet's and Haiku's 40%. Opus was right where the others weren't on ten or eleven scenes, against one or two the other way.
+  - Haiku picked wrong places: a snowy forest road for the mall's last open stores, and a Florida mall for an Ohio one.
+  - Sonnet left good scenes with nothing.
+  - Most of the picking cost is the candidates' pictures going in, not the answer coming out.
+- **The scene plan.** Haiku ran out of output before finishing. Sonnet's plan cost $0.47 and had good ideas, but it repeated the same warehouse shot where Opus varied the pictures, and it held each shot longer.
+
+The results are noted in `claude-models.json` under `tested`. The next candidates are the small helper calls (search words, music moods, cleanup) and lower effort on Opus, each tested the same way. Fewer re-runs, now that the script and the plan are reviewed before the expensive steps, may save more than any model change.
+
 ### Maps that carry the story
 
 Two map scenes are planned from the brief rather than from a place name (`src/prompts/map-details.md`):
