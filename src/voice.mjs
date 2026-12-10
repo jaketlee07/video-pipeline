@@ -298,7 +298,7 @@ Done: "${video.title}" is narrated.
     console.log(`\nNarration check failed (${err.message}); run npm run listen to try again.`);
   }
 
-  // Gemini listens to how it's said (free tier), when there's a key for it.
+  // Gemini listens to how it's said, when there's a key for it.
   try {
     console.log("");
     await checkVoice(video, dir);

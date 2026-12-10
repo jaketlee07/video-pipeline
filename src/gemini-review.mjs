@@ -10,7 +10,7 @@
 //   npm run gemini-review -- mall --force    again, even when it's up to date
 //   npm run gemini-review -- mall --model=gemini-3.8-flash
 //
-// Two looks, both free on Gemini's free tier: the whole video at Gemini's usual
+// Two looks (well under a dollar for a long video; the run prints it): the whole video at Gemini's usual
 // resolution, then the first 60 seconds at high resolution, where most viewers
 // decide. Writes media/<slug>/review/gemini.md and gemini.json, each spot tied to its
 // scene; the reviewer agent reads them as a second opinion and checks each against
@@ -20,9 +20,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { forget, LISTEN_MODEL, listen, upload, videoForGemini } from "./gemini.mjs";
-import { keepEarlier } from "./paths.mjs";
+import { keepEarlier, videoDir } from "./paths.mjs";
 
-const MEDIA = fileURLToPath(new URL("../media/", import.meta.url));
 const FIRST = 60;
 const KINDS = ["mismatch", "wrong place", "hold", "unreadable", "covered", "confusing", "mix", "sound effect", "glitch", "drag", "other"];
 
@@ -104,7 +103,7 @@ function table(spots, props) {
 
 /** Gemini's watch of one video's render. */
 export async function geminiReview(video, { force = false, model = LISTEN_MODEL } = {}) {
-  const dir = join(MEDIA, video.slug);
+  const dir = videoDir(video.slug);
   const render = join(dir, "render", `${video.slug}.mp4`);
   if (!existsSync(render)) throw new Error(`No render yet for "${video.title}" (media/${video.slug}/render/${video.slug}.mp4). Run npm run render first.`);
   const out = join(dir, "review");

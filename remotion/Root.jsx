@@ -1,5 +1,6 @@
-import { Composition, Still } from "remotion";
-import { LongForm } from "./LongForm.jsx";
+import { AbsoluteFill, Composition, Still } from "remotion";
+import { LongForm, Scene } from "./LongForm.jsx";
+import { colors } from "./theme.js";
 import { Short } from "./Short.jsx";
 import { Banner, ProfilePicture } from "./stills/ChannelArt.jsx";
 import { Thumbnail } from "./stills/Thumbnail.jsx";
@@ -17,6 +18,22 @@ export const Root = () => (
       durationInFrames={30}
       defaultProps={{ fps: 30, duration: 1, scenes: [], music: false }}
       calculateMetadata={({ props }) => ({ durationInFrames: Math.max(1, Math.ceil(props.duration * props.fps)) })}
+    />
+    {/* One scene alone, for scenes slow to draw that src/prerender.mjs renders once
+        and the video then plays as a clip (the 3D relief map). */}
+    <Composition
+      id="Scene"
+      component={({ scene }) => (
+        <AbsoluteFill style={{ backgroundColor: colors.background, fontSynthesis: "none" }}>
+          <Scene scene={scene} />
+        </AbsoluteFill>
+      )}
+      width={1920}
+      height={1080}
+      fps={30}
+      durationInFrames={30}
+      defaultProps={{ scene: null, frames: 1 }}
+      calculateMetadata={({ props }) => ({ durationInFrames: Math.max(1, props.frames) })}
     />
     <Composition
       id="Short"

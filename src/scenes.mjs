@@ -54,7 +54,7 @@ const Scene = z.object({
       source: z.string(),
       data: z
         .object({
-          source: z.enum(["census", "fred"]).describe("census: a town's, county's or state's population (2000 on); fred: a series the Federal Reserve's FRED database holds, like retail sales, jobs, unemployment, prices, or a county's population back to 1970"),
+          source: z.enum(["census", "fred"]).describe("census: a town's, county's or state's population (census years back to the place's first, ACS estimates between them from 2009); fred: a series the Federal Reserve's FRED database holds, like retail sales, jobs, unemployment, prices, or a county's population back to 1970"),
           place: z.string().nullable().describe("census: 'Fairfield, Alabama', 'Jefferson County, Alabama' or 'Alabama'; fred: null"),
           search: z.string().nullable().describe("fred: the words of the series' title, every one of which must be in it, like 'unemployment rate Jefferson County Alabama' or 'advance retail sales department stores'; census: null"),
           series: z.string().nullable().describe("fred: the series' FRED id when you know it for certain, like 'UNRATE' or 'RSDSELD' (it's checked against `search`); otherwise null. census: null"),

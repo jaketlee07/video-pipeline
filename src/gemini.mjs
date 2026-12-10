@@ -4,18 +4,42 @@
 // gemini-review).
 //
 // Uses the Interactions API (aistudio.google.com/docs/interactions) and, for video,
-// the Files API (aistudio.google.com/docs/files), on the free tier. Google may use
-// what the free tier is sent to improve its products, so send only what's made to
-// be public (narration, renders), never anything private.
+// the Files API (aistudio.google.com/docs/files), on the paid tier since
+// 2026-12-09: Google says paid-tier content isn't used to improve its products
+// (aistudio.google.com/docs/pricing). Still, send only what's made to be public
+// (narration, renders, stock, official recordings), never anything private.
+// Each call's cost goes in the run's log (src/ledger.mjs).
 import { execFileSync } from "node:child_process";
 import { readFileSync, statSync } from "node:fs";
 import { loadEnv } from "./env.mjs";
+import { addGemini } from "./ledger.mjs";
 
 const env = loadEnv();
 export const LISTEN_MODEL = env.GEMINI_MODEL || "gemini-4-hydrogen";
-// The free tier allows each model only so many requests; when the first is used up,
-// this one listens instead. In the 2026-12-09 calibration the two heard much the same.
+// Each model allows only so many requests a minute; when the first is over its
+// limit, this one listens instead. In the 2026-12-09 calibration the two heard
+// much the same.
 const FALLBACK_MODEL = "gemini-3.8-flash";
+// List prices per token (USD, standard paid tier, aistudio.google.com/docs/pricing,
+// read 2026-12-09): input of every kind alike; output includes thinking.
+const PRICES = {
+  "gemini-4-hydrogen": () => ({ input: 1.5e-6, output: 7.5e-6 }),
+  "gemini-3.8-flash": () => (Date.now() < Date.parse("2027-01-01T08:00:00Z") ? { input: 0.75e-6, output: 3.75e-6 } : { input: 1.5e-6, output: 7.5e-6 }),
+};
+let spent = 0;
+export const geminiSpent = () => spent;
+
+// The rough cost of a finished interaction, logged and added to the run's spend.
+function logUsage(model, usage) {
+  if (!usage) return;
+  const price = (PRICES[model] ?? PRICES["gemini-4-hydrogen"])();
+  const input = usage.total_input_tokens ?? 0;
+  const output = (usage.total_output_tokens ?? 0) + (usage.total_thought_tokens ?? 0);
+  const cost = input * price.input + output * price.output;
+  spent += cost;
+  addGemini(cost);
+  console.log(`   Gemini (${model}): ${input.toLocaleString("en-US")} tokens in, ${output.toLocaleString("en-US")} out, about $${cost.toFixed(2)}`);
+}
 const API = "https://generativelanguage.googleapis.com/v1beta";
 const UPLOAD = "https://generativelanguage.googleapis.com/upload/v1beta/files";
 const REVISION = "2026-05-20";
@@ -36,7 +60,7 @@ export function videoForGemini(path, out) {
 // Uploads a file through the Files API and waits until it can be used. Returns
 // { uri, name, mime_type }. Google deletes it after 48 hours; forget() does it sooner.
 export async function upload(path, mimeType) {
-  if (!env.GEMINI_API_KEY) throw new Error("No GEMINI_API_KEY in .env (a free key: aistudio.google.com → Get API key).");
+  if (!env.GEMINI_API_KEY) throw new Error("No GEMINI_API_KEY in .env (aistudio.google.com → Get API key).");
   const bytes = statSync(path).size;
   const start = await fetch(UPLOAD, {
     method: "POST",
@@ -89,7 +113,7 @@ async function call(method, path, body) {
     if (res.ok) return json;
     const code = json?.error?.code ?? json?.error?.status ?? "";
     const message = json?.error?.message ?? JSON.stringify(json);
-    if (code === "quota_exceeded") throw new Error(`Gemini: today's free quota is used up (it resets at midnight Pacific). ${message}`);
+    if (code === "quota_exceeded") throw new Error(`Gemini: the quota is used up (see aistudio.google.com/rate-limit). ${message}`);
     const retry = res.status === 429 || res.status === 503 || res.status === 500;
     if (!retry || attempt >= 4) {
       const error = new Error(`Gemini ${res.status}${code ? ` (${code})` : ""}: ${message}`);
@@ -145,7 +169,7 @@ const parseJson = (text) => JSON.parse(text.trim().replace(/^```(?:json)?\s*/i, 
  * background and polls, so a long listen can't time out the connection.
  */
 export async function listen(parts, { schema, model = LISTEN_MODEL } = {}) {
-  if (!env.GEMINI_API_KEY) throw new Error("No GEMINI_API_KEY in .env (a free key: aistudio.google.com → Get API key).");
+  if (!env.GEMINI_API_KEY) throw new Error("No GEMINI_API_KEY in .env (aistudio.google.com → Get API key).");
   const audioBytes = parts.filter(Buffer.isBuffer).reduce((sum, b) => sum + b.length, 0);
   if (audioBytes > MAX_AUDIO_BYTES) throw new Error(`${(audioBytes / 1048576).toFixed(1)} MB of audio is too much for one request; send less (--first, or fewer takes).`);
   const input = parts.map((p) => (Buffer.isBuffer(p) ? { type: "audio", data: p.toString("base64"), mime_type: "audio/mp3" } : typeof p === "string" ? { type: "text", text: p } : p));
@@ -156,11 +180,11 @@ export async function listen(parts, { schema, model = LISTEN_MODEL } = {}) {
     interaction = await run(body);
     if (interaction.status === "completed") break;
     const errors = JSON.stringify(interaction.errors ?? interaction.error ?? "");
-    // Over a free-tier limit, a background run fails instead of answering 429: wait
+    // Over a rate limit, a background run fails instead of answering 429: wait
     // once, then hand the job to the other model.
     if (/RESOURCE_EXHAUSTED/.test(errors)) {
       if (attempt === 1) {
-        console.log(`  ${body.model} is over its free-tier limit; trying again in 30 s`);
+        console.log(`  ${body.model} is over its rate limit; trying again in 30 s`);
         await new Promise((r) => setTimeout(r, 30000));
         continue;
       }
@@ -169,10 +193,11 @@ export async function listen(parts, { schema, model = LISTEN_MODEL } = {}) {
         body.model = FALLBACK_MODEL;
         continue;
       }
-      throw new Error(`Gemini's free-tier limit is used up for now (limits: aistudio.google.com/rate-limit; daily ones reset at midnight Pacific).`);
+      throw new Error(`Gemini's rate limit is used up for now (limits: aistudio.google.com/rate-limit; daily ones reset at midnight Pacific).`);
     }
     throw new Error(`Gemini interaction ${interaction.status}: ${errors.slice(0, 400)}`);
   }
+  logUsage(interaction.model ?? body.model, interaction.usage);
   if (interaction.id) call("DELETE", `interactions/${interaction.id}`).catch(() => {});
   const text = textOf(interaction);
   if (!schema) return { text, model: body.model };

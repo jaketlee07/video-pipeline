@@ -25,7 +25,7 @@
 // 0.8 s in all, with the render's own pause, reads best), caption words that don't match what's said, burned-in
 // captions or logos to crop, and sound trouble. It changes nothing: listen at the
 // times it gives, then set `to`, `skip`, `crop` or `captions` in sources.json.
-// Official meeting recordings are public, so they're fine for the free tier.
+// Official meeting recordings are public, so they're fine to send. A few cents.
 //
 // A clip in sources.json:
 //   { id, recording: "recordings/x.mp4", from: 3725.4, to: 3741.0,

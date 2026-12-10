@@ -94,6 +94,7 @@ One line each here. Each command links to [everything it does](docs/Commands.md)
 | [`npm run voice`](docs/Commands.md#npm-run-voice) | The narrator reads the script, with the timing of every word. Checks the claims log first. | ElevenLabs, about 1 credit a character |
 | [`npm run listen`](docs/Commands.md#npm-run-listen) | Checks the narration says what the script says, and lists the moments to hear. | Claude, about $0.03 |
 | [`npm run voice-check`](docs/Commands.md#npm-run-voice-check) | Gemini listens to the narration and flags rushed, flat or badly paused spots, with times and fixes; `--takes` ranks takes of the same text. | Free (Gemini free tier) |
+| [`npm run music-check`](docs/Commands.md#npm-run-music-check) | Gemini listens to the music under the narration: whether each part's mood fits, and where the music covers a word or a change jars. |
 | [`npm run hear`](docs/Commands.md#npm-run-hear) | Plays the moments the narration check flagged, or any time of the render, through your speakers. | Free |
 | [`npm run library`](docs/Commands.md#npm-run-library) | A video's own real photos (approved by hand), for people and events no free library has. | Free |
 | [`npm run clips`](docs/Commands.md#npm-run-clips) | Real voices from official meeting recordings: transcribe, suggest, cut, caption. | Free; Claude for `--suggest` |

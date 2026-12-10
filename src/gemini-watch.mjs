@@ -6,8 +6,8 @@
 // scene's alternates, to swap back by hand if the call was wrong.
 //
 // Each clip goes as a small copy (480 px, four frames a second, no sound, the
-// first 15 seconds), six to a request. Stock and archive footage is public, so
-// it's fine for the free tier, where Google may use what it's sent.
+// first 15 seconds), six to a request, a few cents each. Stock and archive
+// footage is public, so it's fine to send.
 import { execFileSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
