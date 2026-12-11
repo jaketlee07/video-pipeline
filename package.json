@@ -22,6 +22,7 @@
     "render": "node src/render.mjs",
     "storyboard": "node src/render.mjs --storyboard",
     "look": "node src/look-check.mjs",
+    "graphics": "node src/graphics-library.mjs",
     "n8n:up": "docker compose up -d",
     "n8n:down": "docker compose down",
     "n8n:logs": "docker compose logs -f n8n",
