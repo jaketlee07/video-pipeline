@@ -59,7 +59,9 @@ const ARTICLE_COPIES_TRIED = 3;
 // stretch in between cut out.
 const DEEP_SCREENS = 2.6;
 const CUT_HEIGHT = 56;
-const BLOCKED = /captcha|are you a robot|not a robot|verify (that )?you are (a )?human|access denied|unusual traffic|press (&|and) hold|just a moment\.\.\./i;
+// "Request blocked" and "could not be satisfied": CloudFront's 403 page, which can
+// arrive with a 200 (a CourtListener opinion, 2026-12-10).
+const BLOCKED = /captcha|are you a robot|not a robot|verify (that )?you are (a )?human|access denied|unusual traffic|press (&|and) hold|just a moment\.\.\.|request blocked|request could not be satisfied|\b403 (error|forbidden)\b/i;
 // A page that's gone but still answers 200.
 const MISSING = /page (you('re| are) looking for )?(doesn't|does not|could not|couldn't|can't|cannot) (exist|be found)|page not found|\b404\b|no longer available/i;
 // Buttons that turn down a cookie banner. One that only accepts is left alone.
@@ -639,8 +641,8 @@ async function grab(page, y0, y1, shift) {
     const height = Math.min(VIEW.height, y1 - y);
     const at = y === 0 ? 0 : y - shift;
     await page.evaluate((top) => window.scrollTo(0, top), at);
-    if (y > 0) {
-      await page.evaluate(() => {
+    const unpin = () =>
+      page.evaluate(() => {
         window.__hidden ??= [];
         for (const el of document.querySelectorAll("body *")) {
           if (!["fixed", "sticky"].includes(getComputedStyle(el).position)) continue;
@@ -648,9 +650,12 @@ async function grab(page, y0, y1, shift) {
           window.__hidden.push(el);
         }
       });
-    }
+    if (y > 0) await unpin();
     await page.evaluate(hideClutter);
     await page.waitForTimeout(400);
+    // Some headers pin themselves only once the page has scrolled, during the wait
+    // above: the Post and Courier's printed across a photo (2026-12-10).
+    if (y > 0) await unpin();
     const scrolled = await page.evaluate(() => window.scrollY);
     const clip = { x: 0, y: at - scrolled, width: VIEW.width, height };
     let data = await page.screenshot({ type: "png", clip });
@@ -803,6 +808,12 @@ function hideClutter() {
     const text = el.innerText?.trim() ?? "";
     if (text.length < 160 && /how can i help|what can i help|chat with us|ask (me|us) anything|virtual assistant/i.test(text) && small(el)) hide(el);
   }
+  // A Video.js player that failed to load (common in archived copies): black, with
+  // its error text inside, so the empty-box rule below misses it (WDTN, 2026-12-10).
+  for (const el of document.querySelectorAll(".video-js")) {
+    const error = el.querySelector(".vjs-error-display");
+    if (el.classList.contains("vjs-error") || (error && !error.classList.contains("vjs-hidden"))) hide(el);
+  }
   // An empty black box the size of a player (one that didn't load).
   for (const el of document.querySelectorAll("body div, body figure, body section")) {
     const r = el.getBoundingClientRect();
@@ -880,13 +891,17 @@ export async function captureClipping(url, out, { person = null, match = null, h
     if (loaded.error) return loaded;
     await page.evaluate(hideClutter);
     // Headers and bars pinned to the screen would land on top of the headline in
-    // a full-page screenshot, so they go too.
-    await page.evaluate(() => {
-      for (const el of document.querySelectorAll("body *")) {
-        const pos = getComputedStyle(el).position;
-        if (pos === "fixed" || pos === "sticky") el.style.setProperty("display", "none", "important");
-      }
-    });
+    // a full-page screenshot, so they go too: now, and again just before the
+    // screenshot, since some sites pin their header only once the page has
+    // scrolled (CSP Daily News, 2026-12-10).
+    const unpin = () =>
+      page.evaluate(() => {
+        for (const el of document.querySelectorAll("body *")) {
+          const pos = getComputedStyle(el).position;
+          if (pos === "fixed" || pos === "sticky") el.style.setProperty("display", "none", "important");
+        }
+      });
+    await unpin();
     // A photo further down loads only once it's near the screen.
     const wanted = (match ?? person?.trim().split(/\s+/).at(-1) ?? "").toLowerCase();
     if (wanted) {
@@ -930,6 +945,7 @@ export async function captureClipping(url, out, { person = null, match = null, h
     // cut-off line of whatever sits above it shows.
     const [pad, top] = headline ? [28, 28] : [16, 0];
     const clip = { x: Math.max(0, found.x0 - pad), y: Math.max(0, found.y0 - top), width: Math.min(VIEW.width, found.x1 - found.x0 + 2 * pad), height: Math.min(1600, found.y1 - found.y0 + top + pad) };
+    await unpin();
     await page.screenshot({ path: out, clip, fullPage: true });
     return { width: Math.round(clip.width), height: Math.round(clip.height), caption: found.caption };
   } finally {
