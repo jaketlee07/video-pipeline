@@ -4,7 +4,8 @@
 //
 // An idea is a headline over one or two real pictures from the video, with a
 // callout, plus at most two bold devices: a face-off (two sides, VS between), a
-// company's own logo or mascot cut out beside the subject, a stamped word, a ban
+// company's own logo or mascot cut out beside the subject, a person or thing lifted
+// out of one of the photos (src/cutout.mjs), a stamped word, a ban
 // circle or X, a hand-drawn arrow, one huge number, the video's own chart, a
 // person's quoted words, or a red glow of heat. src/package.mjs asks Claude for
 // the ideas and renders them; this file holds what's shared and testable.
@@ -36,7 +37,7 @@ export const LENGTH_BADGE = [1100, 630, 180, 90];
 // at a glance, and the extras are dropped (the prompt asks for two at most).
 const MAX_MARKS = 3;
 
-const Target = z.enum(["first", "second", "logo"]).describe("What it goes on: the first picture, the second picture, or the logo");
+const Target = z.enum(["first", "second", "logo"]).describe("What it goes on: the first picture, the second picture, or the logo or cut-out beside the subject");
 const Backing = z.string().describe("The narration's own words that say it, copied exactly, a few words to a sentence");
 
 export const Picture = z.object({
@@ -52,6 +53,7 @@ export const Picture = z.object({
     })
     .nullable()
     .describe("A tag on this picture, or null"),
+  lift: z.boolean().describe("For a photo of a person or a thing: lift its subject out of the background as a cut-out with a white edge, in a face-off or as the only picture; false otherwise"),
 });
 
 export const Idea = z.object({
@@ -62,6 +64,14 @@ export const Idea = z.object({
   pictures: z.array(Picture).describe("One picture filling the frame, or two: side by side, or a face-off"),
   versus: z.boolean().describe("With two pictures: a face-off, the first filling the frame and the second on a tilted card, VS between"),
   logo: z.object({ image: z.number().int().describe("A LOGO image's number") }).nullable().describe("A company's or group's own logo or mascot, cut out and set big on the side away from the subject; or null"),
+  cutout: z
+    .object({
+      image: z.number().int().describe("A photo's number"),
+      x: z.number().describe("Where the person or thing to lift is, as a fraction of the photo's width from the left"),
+      y: z.number().describe("And of its height from the top"),
+    })
+    .nullable()
+    .describe("A person or thing lifted out of another photo, set big beside the subject with a white edge, standing on the frame's bottom; or null"),
   stamp: z
     .object({ word: z.string().describe("One word, at most 9 letters: SUED, BANNED, CLOSED, DENIED, FINED"), on: Target, backing: Backing })
     .nullable()
@@ -126,6 +136,8 @@ export const thumbnailWords = (t) =>
     t.quote && `quote: "${t.quote.words}" (${t.quote.who})`,
     t.arrow?.words && `arrow: ${t.arrow.words}`,
     t.versus && "face-off",
+    t.cutout && "a cut-out beside it",
+    t.pictures.some((p) => p.lift) && "lifted out of its photo",
     t.chart && `chart ${t.chart.chart}`,
     t.heat && "heat",
   ]
@@ -291,7 +303,7 @@ export function checkClaims(t, narration) {
 }
 
 // The marks an idea carries besides its headline, in the order they're kept.
-const MARKS = ["versus", "logo", "chart", "number", "receipt", "label", "quote", "stamp", "strike", "arrow"];
+const MARKS = ["versus", "logo", "cutout", "chart", "number", "receipt", "label", "quote", "stamp", "strike", "arrow"];
 const has = (t, mark) => (mark === "label" ? t.pictures.some((p) => p.label) : Boolean(t[mark]));
 const drop = (t, mark) => {
   if (mark === "label") for (const p of t.pictures) p.label = null;
@@ -304,34 +316,37 @@ const drop = (t, mark) => {
 // what was dropped and why.
 export function settle(t, images, charts = []) {
   const notes = [];
-  const bgOf = (p) => images.find((b) => b.file === p.file);
+  const bgOf = (p) => images.find((b) => b.file === (p.cut ?? p.file));
+  const isMark = (p) => ["logo", "cutout"].includes(bgOf(p)?.kind);
   t.style ??= "top";
   t.versus ??= false;
   t.heat ??= false;
-  for (const key of ["logo", "stamp", "strike", "arrow", "number", "chart", "quote"]) t[key] ??= null;
+  for (const key of ["logo", "cutout", "stamp", "strike", "arrow", "number", "chart", "quote"]) t[key] ??= null;
   t.pictures = t.pictures.slice(0, 2);
+  for (const p of t.pictures) p.lift ??= false;
   const say = (mark, why) => {
     if (has(t, mark)) notes.push(`${mark} dropped: ${why}`);
     drop(t, mark);
   };
   if (t.logo && bgOf({ file: t.logo.file })?.kind !== "logo") say("logo", "its image isn't a logo");
+  if (t.cutout && !t.cutout.cut) say("cutout", "nothing was lifted from its photo");
   if (t.chart && !charts.find((c) => c.n === t.chart.chart)) say("chart", `there's no chart ${t.chart.chart}`);
   if (t.pictures.length === 2) {
-    if (t.pictures.some((p) => bgOf(p)?.kind === "logo")) t.versus = true;
-    if (t.versus) for (const mark of ["logo", "chart", "number", "receipt", "label", "quote"]) say(mark, "a face-off has no room for it");
-    else for (const mark of ["logo", "chart", "number", "receipt", "quote"]) say(mark, "two pictures side by side have no room for it");
+    if (t.pictures.some(isMark)) t.versus = true;
+    if (t.versus) for (const mark of ["logo", "cutout", "chart", "number", "receipt", "label", "quote"]) say(mark, "a face-off has no room for it");
+    else for (const mark of ["logo", "cutout", "chart", "number", "receipt", "quote"]) say(mark, "two pictures side by side have no room for it");
   } else {
     t.versus = false;
     if (t.quote || t.style === "block") {
-      for (const mark of ["logo", "chart", "number", "receipt", "label"]) say(mark, t.quote ? "the quote takes the words' place" : "the block headline takes the bottom");
+      for (const mark of ["logo", "cutout", "chart", "number", "receipt", "label"]) say(mark, t.quote ? "the quote takes the words' place" : "the block headline takes the bottom");
     }
     // One callout on the open side.
-    const callouts = ["logo", "chart", "number", "receipt", "label"].filter((m) => has(t, m));
+    const callouts = ["logo", "cutout", "chart", "number", "receipt", "label"].filter((m) => has(t, m));
     for (const mark of callouts.slice(1)) say(mark, `one callout at a time (keeping the ${callouts[0]})`);
   }
   if (t.quote) t.style = "none";
   // A mark on something that isn't there moves to the first picture.
-  const cards = t.versus ? ["first", "second"] : t.logo ? ["first", "logo"] : t.pictures.length === 2 ? ["first", "second"] : ["first"];
+  const cards = t.versus ? ["first", "second"] : t.logo || t.cutout ? ["first", "logo"] : t.pictures.length === 2 ? ["first", "second"] : ["first"];
   for (const key of ["stamp", "strike", "arrow"]) if (t[key] && !cards.includes(t[key].on)) t[key].on = cards.at(-1);
   const kept = MARKS.filter((m) => has(t, m));
   for (const mark of kept.slice(MAX_MARKS).reverse()) say(mark, `more than ${MAX_MARKS} marks don't read at a glance`);
@@ -346,8 +361,9 @@ const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 // block), and the bottom-right corner, where YouTube shows the video's length,
 // is kept clear. `t` should be settled first.
 export function layout(t, images, charts = []) {
-  const bgOf = (p) => images.find((b) => b.file === p.file);
-  const isLogo = (p) => bgOf(p)?.kind === "logo";
+  const bgOf = (p) => images.find((b) => b.file === (p.cut ?? p.file));
+  // A logo or a cut-out: a mark with no background of its own.
+  const isLogo = (p) => ["logo", "cutout"].includes(bgOf(p)?.kind);
   const style = t.style ?? "top";
   const headline = style === "none" ? "" : t.headline;
   // Where the room below a top headline starts.
@@ -366,8 +382,11 @@ export function layout(t, images, charts = []) {
   const cardTarget = (c) => ({ at: c.at, r: Math.max(c.w, c.h) / 2, card: c });
   const card = (p, at, w, h, tilt, as) => {
     const bg = bgOf(p);
-    const logo = bg.kind === "logo";
+    const logo = bg.kind === "logo" || bg.kind === "cutout";
     const look = logo && bg.cutout && as === "sticker" ? "sticker" : "card";
+    // A person lifted out of a photo stands on the frame's bottom, taller.
+    const standing = bg.kind === "cutout" && look === "sticker";
+    if (standing) h = Math.max(h, H - Math.max(top, 40) + 10);
     // A sticker is the mark's own shape, as big as its box allows, blown up at
     // most 1.8 times its pixels.
     if (look === "sticker") {
@@ -376,7 +395,8 @@ export function layout(t, images, charts = []) {
     }
     // A photo on a card fills it, cropped around its subject.
     const position = `${Math.round((p.subject?.x ?? 0.5) * 100)}% ${Math.round((p.subject?.y ?? 0.5) * 100)}%`;
-    return { image: { src: bg.file, width: bg.width, height: bg.height, position }, at, w, h, tilt: look === "sticker" ? 0 : tilt, look, fill: !logo, light: logo && bg.light && look === "card", glow: false };
+    if (standing) at = [at[0], H - h / 2 + 12];
+    return { image: { src: bg.file, width: bg.width, height: bg.height, position }, at, w, h, tilt: look === "sticker" ? 0 : tilt, look, fill: !logo, light: logo && bg.light && look === "card", glow: false, bottom: standing };
   };
 
   const [a, b] = t.pictures;
@@ -384,6 +404,8 @@ export function layout(t, images, charts = []) {
   // A card with a stamp on it shrinks and rises, so the stamp crosses its bottom
   // edge and the face above stays clear.
   const room = (on, k = 0.76) => (t.stamp?.on === on ? { k, lift: 46 } : { k: 1, lift: 0 });
+  // The mark beside the subject: a logo, or a cut-out.
+  const beside = t.logo ? { file: t.logo.file } : t.cutout?.cut ? { file: t.cutout.cut, cut: t.cutout.cut } : null;
   if (t.pictures.length === 2 && t.versus) {
     if (isLogo(a)) {
       props.ground = true;
@@ -415,7 +437,7 @@ export function layout(t, images, charts = []) {
     targets.first = onPicture(left);
     targets.second = onPicture(right);
   } else {
-    const callout = Boolean(a.label || t.receipt || t.logo || t.chart || t.number);
+    const callout = Boolean(a.label || t.receipt || beside || t.chart || t.number);
     const subjectLeft = wordsLeft ? false : (a.subject?.x ?? 0.5) <= 0.5 || ["aerial", "change"].includes(bgOf(a).kind);
     open = subjectLeft ? "right" : "left";
     const calloutX = subjectLeft ? W * 0.74 : W * 0.26;
@@ -431,10 +453,9 @@ export function layout(t, images, charts = []) {
       targets.first = onPicture(img);
     }
     props.receipt = t.receipt && { ...t.receipt, at: [calloutX, 440] };
-    if (t.logo) {
-      const logo = { file: t.logo.file };
-      const r = room("logo");
-      const c = card(logo, [calloutX, mid + 10 - r.lift], 500 * r.k, Math.min(440, H - top - 80) * r.k, 4, "sticker");
+    if (beside) {
+      const r = t.cutout ? room("none") : room("logo");
+      const c = card(beside, [calloutX, mid + 10 - r.lift], 500 * r.k, Math.min(440, H - top - 80) * r.k, 4, "sticker");
       props.cards.push(c);
       targets.logo = cardTarget(c);
     }
@@ -456,7 +477,7 @@ export function layout(t, images, charts = []) {
     const g = targets[t.stamp.on];
     const width = clamp(g.r * 2.1, 390, 520);
     // On a card, across its bottom edge, so the face above stays clear.
-    const below = g.card ? g.card.h * 0.5 + 34 : g.r * 0.55;
+    const below = g.card ? (g.card.bottom ? g.card.h * 0.12 : g.card.h * 0.5 + 34) : g.r * 0.55;
     let at = [clamp(g.at[0], width / 2 + 24, W - width / 2 - 24), clamp(g.at[1] + below, top + 70, H - 90)];
     // Clear of the video's length in the corner.
     if (at[0] + width / 2 > LENGTH_BADGE[0] && at[1] + 70 > LENGTH_BADGE[1]) at = [at[0], LENGTH_BADGE[1] - 80];
@@ -499,6 +520,7 @@ export function boxes(props) {
   if (props.stamp) out.push({ what: "stamp", box: [props.stamp.at[0] - props.stamp.width / 2, props.stamp.at[1] - 80, props.stamp.width, 160] });
   if (props.number) out.push({ what: "number", box: [props.number.at[0] - props.number.width / 2, props.number.at[1] - 130, props.number.width, 260] });
   if (props.chart) out.push({ what: "chart", box: props.chart.box });
-  for (const c of props.cards) out.push({ what: "card", box: [c.at[0] - c.w / 2, c.at[1] - c.h / 2, c.w, c.h] });
+  // A cut-out standing on the bottom may pass under the length badge: it's a picture, not words.
+  for (const c of props.cards) if (!c.bottom) out.push({ what: "card", box: [c.at[0] - c.w / 2, c.at[1] - c.h / 2, c.w, c.h] });
   return out;
 }
