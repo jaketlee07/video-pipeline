@@ -42,13 +42,15 @@ The plan: one YouTube channel of case studies on how the world really works, bui
 
 **Channel name: Everyday Case Study** (chosen November 18, 2026). Broad enough for every sub-format above, and it says what the videos are: a case study of something ordinary. On November 18 the YouTube handle @EverydayCaseStudy, everydaycasestudy.com and everydaycasestudy.co were all free; the TikTok and Instagram handles are confirmed at signup.
 
-**About text** (YouTube Studio, Customization, Basic info, Description):
+**About text** (YouTube Studio, Customization, Basic info, Description; rewritten December 11, 2026):
 
-> What happens to a town when its Walmart leaves? Why do some companies, cities and ideas take off while others fall apart?
+> The stories behind the companies, places and headlines you already know.
 >
-> Everyday Case Study takes one real story and breaks it down until it makes sense: what happened, why it happened, who it affected, and what it shows about how the world works. Business, technology, cities, history, the news: each video is a case study built from the record, with the sources listed in every description.
+> Everyday Case Study takes one real case and breaks it down from the record: the filings, votes, court cases and budgets behind it. What happened, who paid, who decided, and what it shows about how the world really works.
 >
 > Comment with the story you want us to break down next.
+
+It names no videos, by the owner's choice. The first version opened with the Walmart video's question and promised "the sources listed in every description", which the descriptions don't do (they credit photos and footage only). Add that promise back only if the descriptions start listing research sources.
 
 Channel art: `npm run channel-art` renders the profile picture and banner. Thumbnails, titles and descriptions come from `npm run package`.
 
@@ -64,7 +66,8 @@ Use a dedicated Gmail for the channel, run the channel as a Brand Account, and l
 - [ ] Create the YouTube channel as a Brand Account under that Gmail
 - [ ] Add your personal Gmail as an owner so you can switch in without logging out
 - [ ] Sign up for a Pexels API key, ElevenLabs, Canva and socials with the channel Gmail
-- [ ] Claim @EverydayCaseStudy on YouTube, and grab everydaycasestudy on TikTok and Instagram for Shorts reposts
+- [x] Claim @EverydayCaseStudy on YouTube (confirmed December 11, 2026: youtube.com/@everydaycasestudy is the channel)
+- [ ] Grab everydaycasestudy on TikTok and Instagram for Shorts reposts
 - [ ] Link to your existing AdSense account once eligible (AdSense is per person, not per channel; only one allowed)
 - [ ] Use personal devices and accounts only
 - [ ] Later: custom domain email via Google Workspace once sponsors reach out
