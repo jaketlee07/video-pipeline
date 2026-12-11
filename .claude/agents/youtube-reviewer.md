@@ -125,7 +125,7 @@ These are measured notes from earlier research, plus your own knowledge. Web sea
 4. **Compare.**
    - Read the earlier videos' `review/metrics.json` and `review/review.md`, if they exist, to see whether this one improves on them.
    - Read `src/prompts/lessons.md`, if it exists, to see whether the video follows the channel's own lessons.
-   - Read `media/<slug>/direction.md`, the creative director's plan: say whether the render followed its structure and opening, whether its signature visual comes back and pays off, and whether it repeats what it said it would avoid. A direction that hurt the video is a finding too.
+   - Read `media/<slug>/direction.md`, the creative director's plan: say whether the render followed its structure and opening, whether its signature visual comes back and pays off, whether its 3D shot (if it named one) is there, and whether it repeats what it said it would avoid. A direction that hurt the video is a finding too.
    - Read `media/*/fixes.md`: the fixes made by hand in this video's earlier rounds and in other videos, one line each, with the stage that should have caught it. Flag any that came back in this render, and in (b) name the lever for any fix that keeps recurring.
    - Read any retention numbers the owner gives, or `media/channel/performance/latest/`, if the video is already up.
    - If `package/feed/` exists (`npm run feed`), look at each pair among the competitors' cards for the channel-level section: does ours stand out, read at phone size, and say something the title doesn't? Gemini's read of the same feeds is in `package/feed/gemini.md`, including whether it noticed ours first when not told which card it was.
