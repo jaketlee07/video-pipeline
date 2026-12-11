@@ -13,11 +13,19 @@
 //   still     a frame from an official meeting recording already in
 //             recordings/ (src/clips.mjs cuts the clips with sound).
 //             { id, kind, recording, at: "1:23:45", shows, person?, source }
+//   logo      a company's or group's own logo or mascot, from its own site, for a
+//             video about that company (thumbnails set it beside the story's
+//             picture; src/package.mjs). Saved as a PNG; `cutout: true` clears a
+//             plain background from the edges in, and `crop` takes just the
+//             mascot from a logo with its name beside it.
+//             { id, kind, url, shows, brand, source, crop?, cutout? }
 //
 //   npm run library -- walmart            add what's new in sources.json
 //   npm run library -- walmart --redo=a,b   fetch entries a and b again
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import sharp from "sharp";
 import { extname, join } from "node:path";
 import { agentFor } from "./commons.mjs";
 import { findVideo } from "./notion.mjs";
@@ -37,6 +45,8 @@ function creditFor(e) {
   if (e.credit !== undefined) return e.credit;
   if (e.kind === "clipping") return `Source: ${e.source}`;
   if (e.kind === "still") return `Video: ${e.source}`;
+  // A company's own mark, shown as itself: no credit line.
+  if (e.kind === "logo") return null;
   return e.license && !/^(public domain|cc0)/i.test(e.license) ? `Photo: ${(e.author ?? e.source).slice(0, 60)} · ${e.license}` : null;
 }
 
@@ -64,7 +74,53 @@ async function fetchOne(dir, e) {
     const [width, height] = sizeOf(join(dir, file));
     return { file, width, height };
   }
+  if (e.kind === "logo") {
+    const file = `photos/${e.id}.png`;
+    const res = await fetch(e.url, { headers: { "User-Agent": agentFor(e.url) } });
+    if (!res.ok) return { error: `HTTP ${res.status}` };
+    await sharp(Buffer.from(await res.arrayBuffer())).png().toFile(join(dir, file));
+    const [width, height] = sizeOf(join(dir, file));
+    return { file, width, height };
+  }
   return { error: `unknown kind "${e.kind}"` };
+}
+
+// A logo's plain background (the colour at its corners) made transparent, filled
+// in from the edges so the same colour inside the mark (a mascot's white eyes)
+// stays, then trimmed to what's left.
+export async function cutOut(path, { tolerance = 48 } = {}) {
+  const { data, info } = await sharp(path).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+  const { width: w, height: h } = info;
+  const at = (x, y) => (y * w + x) * 4;
+  const corners = [at(0, 0), at(w - 1, 0), at(0, h - 1), at(w - 1, h - 1)];
+  const ground = [0, 1, 2].map((c) => corners.reduce((sum, i) => sum + data[i + c], 0) / 4);
+  const plain = (i) => data[i + 3] < 16 || Math.hypot(data[i] - ground[0], data[i + 1] - ground[1], data[i + 2] - ground[2]) <= tolerance;
+  const seen = new Uint8Array(w * h);
+  const queue = [];
+  for (let x = 0; x < w; x++) queue.push(x, (h - 1) * w + x);
+  for (let y = 0; y < h; y++) queue.push(y * w, y * w + w - 1);
+  while (queue.length) {
+    const p = queue.pop();
+    if (seen[p] || !plain(p * 4)) continue;
+    seen[p] = 1;
+    data[p * 4 + 3] = 0;
+    const x = p % w;
+    if (x > 0) queue.push(p - 1);
+    if (x < w - 1) queue.push(p + 1);
+    if (p >= w) queue.push(p - w);
+    if (p < w * (h - 1)) queue.push(p + w);
+  }
+  // Trim to the mark, with a little room for the sticker's outline.
+  let [x0, y0, x1, y1] = [w, h, -1, -1];
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (data[at(x, y) + 3] > 16) [x0, y0, x1, y1] = [Math.min(x0, x), Math.min(y0, y), Math.max(x1, x), Math.max(y1, y)];
+  if (x1 < 0) throw new Error("cutting out the background left nothing: set cutout to false");
+  const pad = 4;
+  const box = { left: Math.max(0, x0 - pad), top: Math.max(0, y0 - pad) };
+  box.width = Math.min(w, x1 + pad + 1) - box.left;
+  box.height = Math.min(h, y1 + pad + 1) - box.top;
+  const out = await sharp(data, { raw: { width: w, height: h, channels: 4 } }).extract(box).png().toBuffer();
+  writeFileSync(path, out);
+  return [box.width, box.height];
 }
 
 async function main() {
@@ -101,6 +157,7 @@ async function main() {
       execFileSync("mv", [`${full}.crop.png`, full]);
       [got.width, got.height] = sizeOf(full).map((n) => Math.round(n / k));
     }
+    if (e.kind === "logo" && e.cutout) [got.width, got.height] = await cutOut(join(dir, got.file));
     const { url, recording, at, ...rest } = e;
     library.push({ ...rest, ...got, pageURL: e.pageURL ?? e.url ?? null, credit: creditFor(e), from: e });
     console.log(`  ${e.id}: ${e.kind}, ${got.width}×${got.height}`);
@@ -112,7 +169,9 @@ Done: ${library.length} of ${sources.length} photos in the library.${problems.le
   Next: npm run footage (photo sets and image scenes choose from these too)`);
 }
 
-main().catch((err) => {
-  console.error(`\n${err.message}`);
-  process.exit(1);
-});
+if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  main().catch((err) => {
+    console.error(`\n${err.message}`);
+    process.exit(1);
+  });
+}

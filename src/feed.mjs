@@ -1,25 +1,37 @@
 // The mock feed: each of a video's title-and-thumbnail pairs placed among real
 // videos from channels like ours, as a viewer scrolling a home feed would see it,
-// to judge whether ours stands out and reads at small size. Plain code, no Claude:
-// the publish skill (or the youtube-reviewer agent) looks at the pictures.
+// to judge whether ours stands out and reads at small size. No Claude: Gemini
+// looks at the pictures (two or three cents), and so does the publish skill.
 //
 //   npm run feed -- "<title words>"
+//   npm run feed -- "<title words>" --no-gemini     just the pictures
+//   npm run feed -- "<title words>" --dir=package-try   a trial package's feeds
 //
 // Needs the package (npm run package: package.json and thumbnail-N.jpg) and a
 // competitor snapshot (npm run competitors) for the other videos and their
 // thumbnails. For each A/B pair in package.json `tests` (or just title 1 with
 // thumbnail 1), writes package/feed/pair-N-desktop.png (a four-across grid, light)
-// and pair-N-phone.png (one column at 390 px, light and dark side by side). The
-// cards are generic, with no platform logo: only the picture, length, title,
-// channel and age, the way a feed shows them.
+// and pair-N-phone-light.png and -dark.png (one column at 390 px); each thumbnail
+// in no pair gets the same as card-N-*, with title 1. The cards are generic, with
+// no platform logo: only the picture, length, title, channel and age, the way a
+// feed shows them.
+//
+// Then Gemini looks twice (src/gemini.mjs). First at each desktop feed alone,
+// not told which card is ours: which three it notices first and which it would
+// click. Then told, at every feed together: the words it can read on our
+// thumbnail on a phone, what it takes the video to be about, whether the title
+// and thumbnail add up, and the one change that would help most, with the best
+// card overall. Written to package/feed/gemini.md. Public material only: our
+// thumbnails and titles among other channels' public cards.
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { chromium } from "playwright";
 import { channel } from "./channel.mjs";
 import { competitorSnapshots, THUMBS_DIR } from "./competitors.mjs";
 import { allVideos } from "./notion.mjs";
+import { geminiSpent, listen } from "./gemini.mjs";
 
 const MEDIA = fileURLToPath(new URL("../media/", import.meta.url));
 const OTHERS = 11; // other videos in the feed
@@ -114,6 +126,93 @@ async function shoot(browser, html, path, width) {
   }
 }
 
+// A feed picture as Gemini takes it: a JPEG, at most 1280 px wide.
+function picture(png) {
+  const jpg = png.replace(/\.png$/, ".gemini.jpg");
+  execFileSync("ffmpeg", ["-nostdin", "-v", "error", "-y", "-i", png, "-vf", "scale='min(1280,iw)':-2", "-q:v", "4", jpg]);
+  const data = readFileSync(jpg).toString("base64");
+  rmSync(jpg, { force: true });
+  return { type: "image", data, mime_type: "image/jpeg" };
+}
+
+const GLANCE = {
+  type: "object",
+  properties: {
+    first: { type: "array", items: { type: "integer" }, description: "The three cards you'd notice first, by number, in order" },
+    click: { type: "integer", description: "The one card you'd click" },
+    why: { type: "string", description: "In a sentence: what made the first one catch your eye" },
+  },
+  required: ["first", "click", "why"],
+};
+const LOOK = {
+  type: "object",
+  properties: {
+    cards: {
+      type: "array",
+      items: {
+        type: "object",
+        properties: {
+          feed: { type: "integer" },
+          reads: { type: "string", description: "Every word you can read on our thumbnail on the phone, exactly; 'nothing' if none" },
+          about: { type: "string", description: "What you'd take the video to be about from the card alone, in a sentence" },
+          standsOut: { type: "string", enum: ["yes", "somewhat", "no"] },
+          addsUp: { type: "string", description: "Do the title and thumbnail say two things that add up, or repeat each other, or tell two different stories? A sentence" },
+          weakest: { type: "string", description: "What works least on our thumbnail at this size" },
+          change: { type: "string", description: "The one change to our thumbnail that would help most" },
+        },
+        required: ["feed", "reads", "about", "standsOut", "addsUp", "weakest", "change"],
+      },
+    },
+    best: { type: "integer", description: "The feed whose card of ours is strongest" },
+    bestWhy: { type: "string" },
+  },
+  required: ["cards", "best", "bestWhy"],
+};
+// Our card's number in the desktop grid, counted from 1.
+const OURS_CARD = OURS_DESKTOP + 1;
+
+// Gemini on the feeds: a glance at each alone, not told which card is ours, then
+// a look at ours in every feed. Returns gemini.md.
+async function geminiLooks(pairs) {
+  const glances = [];
+  for (const pair of pairs) {
+    const answer = await listen(
+      [
+        "You're scrolling a YouTube home feed on a laptop. The picture is one screen of it: twelve video cards, numbered 1 to 12 left to right and then top to bottom, four to a row.",
+        picture(pair.desktop),
+        "Which three cards would you notice first, in order, and which one would you click? Judge only what's on the screen.",
+      ],
+      { schema: GLANCE },
+    );
+    glances.push(answer);
+  }
+  const parts = [
+    `You're judging a YouTube channel's thumbnails and titles before upload. Each feed below shows the same real videos from other channels, with ours placed among them: on the laptop it's card ${OURS_CARD} (third in the first row), on the phone the second card. Each feed tries one of our thumbnail-and-title pairs. Look the way someone scrolling would, at the size shown, and be blunt.`,
+  ];
+  for (const [i, pair] of pairs.entries()) {
+    parts.push(`Feed ${i + 1} (${pair.label}): our title is "${pair.title}". The laptop, then the phone (dark):`, picture(pair.desktop), picture(pair.phone));
+  }
+  parts.push("For each feed, say what you can read on our thumbnail on the phone, what you'd take the video to be about, whether it stands out, whether the title and thumbnail add up, what works least, and the one change that would help most. Then say which feed's card of ours is strongest, and why.");
+  const look = await listen(parts, { schema: LOOK });
+  const lines = [`# Gemini on the mock feeds (${new Date().toISOString().slice(0, 10)}, ${look.model})`, ""];
+  lines.push("## At a glance, not told which card was ours", "");
+  for (const [i, pair] of pairs.entries()) {
+    const g = glances[i];
+    const rank = (g.first ?? []).indexOf(OURS_CARD);
+    const noticed = rank < 0 ? "not in the first three it noticed" : `noticed ${["first", "second", "third"][rank]}`;
+    lines.push(`- **${pair.label}** (thumbnail ${pair.thumbnail}, "${pair.title}"): ${noticed}; ${g.click === OURS_CARD ? "**would click ours**" : `would click card ${g.click}`}. ${g.why}`);
+  }
+  lines.push("", "## Ours, feed by feed", "");
+  for (const c of look.cards ?? []) {
+    const pair = pairs[c.feed - 1];
+    if (!pair) continue;
+    lines.push(`### ${pair.label}: thumbnail ${pair.thumbnail} with "${pair.title}"`, `- Reads on the phone: ${c.reads}`, `- Takes it to be about: ${c.about}`, `- Stands out: ${c.standsOut}`, `- Title and thumbnail: ${c.addsUp}`, `- Weakest: ${c.weakest}`, `- Change: ${c.change}`, "");
+  }
+  const best = pairs[look.best - 1];
+  if (best) lines.push(`## Strongest: ${best.label} (thumbnail ${best.thumbnail})`, "", look.bestWhy, "");
+  return `${lines.join("\n")}\n`;
+}
+
 async function main() {
   const query = process.argv.slice(2).filter((a) => !a.startsWith("--")).join(" ").toLowerCase();
   if (!query) throw new Error('Name the video: npm run feed -- "<title words>"');
@@ -121,32 +220,46 @@ async function main() {
   const matches = (await allVideos()).filter((v) => v.status !== "Idea" && words.every((w) => v.title.toLowerCase().includes(w) || v.slug.includes(w)));
   if (matches.length !== 1) throw new Error(matches.length ? `${matches.length} videos match "${query}".` : `No video matches "${query}".`);
   const video = matches[0];
-  const pkg = join(MEDIA, video.slug, "package");
+  const folder = process.argv.find((a) => a.startsWith("--dir="))?.slice(6) || "package";
+  if (!/^[\w-]+$/.test(folder)) throw new Error(`--dir takes a plain folder name, like package-try, not "${folder}".`);
+  const pkg = join(MEDIA, video.slug, folder);
   if (!existsSync(join(pkg, "package.json"))) throw new Error(`No package yet for "${video.title}". Run npm run package first.`);
   const plan = JSON.parse(readFileSync(join(pkg, "package.json"), "utf8"));
   const seconds = duration(join(MEDIA, video.slug, "render", `${video.slug}.mp4`));
-  const pairs = plan.tests?.length ? plan.tests : [{ title: 1, thumbnail: 1 }];
+  const pairs = (plan.tests?.length ? plan.tests : [{ title: 1, thumbnail: 1 }]).map((p, i) => ({ ...p, name: `pair-${i + 1}`, label: `Pair ${i + 1}` }));
+  // Every other thumbnail too, with title 1, so each idea is seen in a feed.
+  const made = readdirSync(pkg)
+    .map((f) => Number(f.match(/^thumbnail-(\d+)\.jpg$/)?.[1]))
+    .filter(Boolean)
+    .sort((a, b) => a - b);
+  for (const n of made) if (!pairs.some((p) => p.thumbnail === n)) pairs.push({ title: 1, thumbnail: n, name: `card-${n}`, label: `Thumbnail ${n} alone` });
   const feed = others();
   const out = join(pkg, "feed");
   mkdirSync(out, { recursive: true });
 
   const browser = await chromium.launch();
   try {
-    for (const [i, pair] of pairs.entries()) {
+    for (const pair of pairs) {
       const image = join(pkg, `thumbnail-${pair.thumbnail}.jpg`);
       if (!existsSync(image)) throw new Error(`No thumbnail-${pair.thumbnail}.jpg in the package.`);
       const ours = { image: pathToFileURL(image).href, title: plan.titles[pair.title - 1].title, channel: channel().name, meta: "New", length: seconds ? length(seconds) : "" };
       const desktop = [...feed.slice(0, OURS_DESKTOP).map((c) => card(c)), card(ours, true), ...feed.slice(OURS_DESKTOP).map((c) => card(c))];
       const phone = [...feed.slice(0, OURS_PHONE).map((c) => card(c)), card(ours, true), ...feed.slice(OURS_PHONE, 5).map((c) => card(c))];
-      await shoot(browser, page(desktop, { width: 1280, columns: 4, theme: "light" }), join(out, `pair-${i + 1}-desktop.png`), 1280);
-      await shoot(browser, page(phone, { width: 390, columns: 1, theme: "light" }), join(out, `pair-${i + 1}-phone-light.png`), 390);
-      await shoot(browser, page(phone, { width: 390, columns: 1, theme: "dark" }), join(out, `pair-${i + 1}-phone-dark.png`), 390);
-      console.log(`  Pair ${i + 1}: "${ours.title}" with thumbnail ${pair.thumbnail}`);
+      Object.assign(pair, { title: ours.title, desktop: join(out, `${pair.name}-desktop.png`), phone: join(out, `${pair.name}-phone-dark.png`) });
+      await shoot(browser, page(desktop, { width: 1280, columns: 4, theme: "light" }), pair.desktop, 1280);
+      await shoot(browser, page(phone, { width: 390, columns: 1, theme: "light" }), join(out, `${pair.name}-phone-light.png`), 390);
+      await shoot(browser, page(phone, { width: 390, columns: 1, theme: "dark" }), pair.phone, 390);
+      console.log(`  ${pair.label}: "${ours.title}" with thumbnail ${pair.thumbnail}`);
     }
   } finally {
     await browser.close();
   }
-  console.log(`\nMock feeds in media/${video.slug}/package/feed/: ours is third in the first row on desktop, and second on the phone.`);
+  console.log(`\nMock feeds in media/${video.slug}/${folder}/feed/: ours is third in the first row on desktop, and second on the phone.`);
+  if (process.argv.includes("--no-gemini")) return;
+  console.log("Gemini is looking at them...");
+  const report = await geminiLooks(pairs);
+  writeFileSync(join(out, "gemini.md"), report);
+  console.log(`${report.split("\n").slice(2).join("\n")}\n  Saved: media/${video.slug}/${folder}/feed/gemini.md (Gemini about $${geminiSpent().toFixed(2)})`);
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {

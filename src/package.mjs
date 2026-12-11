@@ -1,18 +1,24 @@
 // Packaging: what a viewer sees before clicking, and the description under the
 // video. Claude writes five title options, three thumbnail ideas (a hook headline
 // that names the subject over one or two bright, real photos or aerial views from the video,
-// which it sees, with a number tag or a receipt as the callout) and the story
+// which it sees, with a number tag or a receipt as the callout, and at most two
+// bold devices: a face-off, a company's logo, a stamp, a strike, an arrow, a huge
+// number, the video's own chart, a quote, heat; src/thumbnail.mjs) and the story
 // paragraphs, chapter names and tags. The thumbnails are rendered in the videos'
 // look (remotion/stills/Thumbnail.jsx), and the description gets chapters from the
 // narration's timing and the credits from footage.json (the brief's sources go in
 // sources.txt, not the description).
 //
-//   npm run package -- walmart                 write it all, about $0.12 of Claude
+//   npm run package -- walmart                 write it all, about $0.20 of Claude
 //   npm run package -- walmart --keep-words    after editing package.json by hand
 //                                              (the words, or a picture's "file",
 //                                              from its "backgrounds" list): re-render
 //                                              the thumbnails and rebuild the
 //                                              description, without Claude
+//   npm run package -- walmart --dir=package-try   write to media/<slug>/package-try/
+//                                              instead, to try a packaging (after a
+//                                              prompt change) without touching the
+//                                              real one
 //
 // Everything for the upload ends up in media/<slug>/package/: upload.txt (every
 // field YouTube Studio asks for, in its order, with the text to paste), the video
@@ -32,11 +38,16 @@ import { clock, partsOf } from "./parts.mjs";
 import { keepEarlier, videoDir } from "./paths.mjs";
 import { creditsFor } from "./credits.mjs";
 import { channel } from "./channel.mjs";
+import { Idea, backgrounds, chartList, chartsOf, checkClaims, layout, settle, thumbnailWords } from "./thumbnail.mjs";
+import sharp from "sharp";
 
 const args = process.argv.slice(2);
 const force = args.includes("--force");
 const keepWords = args.includes("--keep-words");
 const query = args.filter((a) => !a.startsWith("--")).join(" ") || undefined;
+// The package's folder in media/<slug>/: package, or another for a trial.
+const folder = args.find((a) => a.startsWith("--dir="))?.slice(6) || "package";
+if (!/^[\w-]+$/.test(folder)) throw new Error(`--dir takes a plain folder name, like package-try, not "${folder}".`);
 
 const ENTRY = fileURLToPath(new URL("../remotion/index.jsx", import.meta.url));
 const SYSTEM = `You package videos for ${channel().name}, ${channel().description}. Follow its style guide for the packaging style.\n\n<style_guide>\n${channel().style}\n</style_guide>`;
@@ -46,53 +57,9 @@ const DESCRIPTION_LIMIT = 4900;
 const THUMBNAIL_BYTES = 2e6;
 // A chapter must run at least 10 seconds.
 const MIN_CHAPTER = 10;
-const MAX_IMAGES = 16;
-// How big the pen loop around a site is on the thumbnail, in pixels across.
-const CIRCLE_RADIUS = 190;
-// Real photos a thumbnail can use without a share-alike or no-derivatives license
-// attaching to it. Stock photos aren't of the real place, so they're left out.
-const FREE_TO_ADAPT = /^(public domain|cc0|cc by [\d.]+)$/i;
-// How much a photo is enlarged past filling the frame (or its half of it), to
-// bring its subject closer, and at most, to move the subject clear of the words;
-// and how far past its own pixels it may be blown up.
-const ZOOM = 1.4;
-const MAX_ZOOM = 1.9;
-const MAX_UPSCALE = 1.25;
-
-const Picture = z.object({
-  image: z.number().int().describe("Background image number"),
-  subject: z
-    .object({ x: z.number(), y: z.number() })
-    .describe("For a photo: where its subject is, as fractions of its width and height from the top left (0.5, 0.5 is the middle)"),
-  label: z
-    .object({
-      big: z.string().describe("A number or one or two words, at most 8 characters"),
-      small: z.string().describe("Empty, unless the number would mislead without it; then what it is in about three words, at most 26 characters"),
-      tone: z.enum(["amber", "red", "light"]).describe("amber for the number that matters, red for a loss, light for the plain side of a contrast"),
-    })
-    .nullable()
-    .describe("A tag on this picture, or null"),
-});
 const Package = z.object({
   titles: z.array(z.object({ title: z.string(), why: z.string() })),
-  thumbnails: z.array(
-    z.object({
-      kicker: z.string().describe("Leave empty: no small words above the headline"),
-      headline: z.string().describe("Two to four words that hook (a twist, a conflict or a stake) and name the subject, at most 22 characters"),
-      accent: z.string().describe("The one headline word to color: the one carrying the twist"),
-      pictures: z.array(Picture).describe("One picture filling the frame, or two side by side"),
-      receipt: z
-        .object({
-          title: z.string().describe("What the receipt is, at most 16 characters"),
-          item: z.string().describe("The circled line's item, at most 10 characters"),
-          value: z.string().describe("Its value, at most 8 characters"),
-          stamp: z.string().describe("An optional stamp across it, one word, or empty"),
-        })
-        .nullable()
-        .describe("With one picture only: a receipt with one line circled, or null"),
-      why: z.string(),
-    }),
-  ),
+  thumbnails: z.array(Idea),
   tests: z
     .array(z.object({ title: z.number().int().describe("Title number, from 1"), thumbnail: z.number().int().describe("Thumbnail number, from 1") }))
     .describe("Three title-and-thumbnail pairs for YouTube's A/B test, best first, the first using title 1"),
@@ -101,147 +68,14 @@ const Package = z.object({
   tags: z.array(z.string()),
 });
 
-// A 480-pixel-wide JPEG of a local image, as base64.
-function small(path) {
+// A 480-pixel-wide JPEG of a local image, as base64. A logo's clear background
+// shows as mid-grey, so a dark mark and a light one both read.
+async function small(path, logo = false) {
+  if (logo) return (await sharp(path).flatten({ background: "#8A8F99" }).resize({ width: 480, withoutEnlargement: true }).jpeg({ quality: 80 }).toBuffer()).toString("base64");
   return execFileSync("ffmpeg", ["-v", "error", "-nostdin", "-i", path, "-vf", "scale=480:-2", "-frames:v", "1", "-f", "image2", "-c:v", "mjpeg", "-q:v", "4", "-"], {
     stdio: ["ignore", "pipe", "ignore"],
   }).toString("base64");
 }
-
-// Photos and aerial views from the video that a thumbnail can use, each with what
-// the narration says over it. A site from above before and after comes first, as
-// two images in a row, since side by side they make the strongest contrast.
-function backgrounds(plan, footage) {
-  const narration = new Map(plan.scenes.map((s) => [s.id, s.narration]));
-  const seen = new Set();
-  const pairs = [];
-  const found = [];
-  for (const { id, pick } of footage.scenes) {
-    if (!pick) continue;
-    if (pick.kind === "change") {
-      if (seen.has(pick.before.file)) continue;
-      seen.add(pick.before.file);
-      const site = [pick.label, pick.sublabel].filter(Boolean).join(", ");
-      const shot = (s, about) => ({ kind: "change", file: s.file, width: pick.width, height: pick.height, pick, scene: id, about });
-      pairs.push(
-        shot(pick.before, `aerial photo of ${site} in ${pick.before.year}, BEFORE (the next image is the same view in ${pick.after.year}), the site circled`),
-        shot(pick.after, `aerial photo of ${site} in ${pick.after.year}, AFTER (the image before is the same view in ${pick.before.year}), the site circled`),
-      );
-      continue;
-    }
-    if (pick.kind === "photo" && pick.source !== "Pixabay" && FREE_TO_ADAPT.test(pick.license ?? "")) {
-      if (seen.has(pick.id)) continue;
-      seen.add(pick.id);
-      const what = pick.title ? `"${pick.title}" from ${pick.source}` : `a ${pick.source} photo tagged ${pick.about.replace(/^Tags: /, "")}`;
-      found.push({ kind: "photo", file: pick.file, width: pick.width, height: pick.height, pick, scene: id, about: `photo, ${what}` });
-    } else if (pick.kind === "aerial" && pick.circle && pick.box) {
-      const key = pick.center.join();
-      if (seen.has(key)) continue;
-      seen.add(key);
-      // The finest image where the site still fits, circled at CIRCLE_RADIUS.
-      const level = [...pick.levels].reverse().find((l) => CIRCLE_RADIUS / siteRadius(pick, l)[0] >= 720 / l.height) ?? pick.levels[0];
-      found.push({ kind: "aerial", file: level.file, width: level.width, height: level.height, level, pick, scene: id, about: `aerial view of ${[pick.label, pick.sublabel].filter(Boolean).join(", ")}, the site circled` });
-    }
-  }
-  return [...pairs, ...found].slice(0, MAX_IMAGES).map((b) => ({ ...b, about: `${b.about}; in the video under: "${narration.get(b.scene)?.slice(0, 160) ?? ""}"` }));
-}
-
-// The site's radius on an aerial image, in its pixels (as remotion/scenes/Aerial.jsx
-// draws it, a little outside the site's box).
-function siteRadius(pick, level) {
-  const [x0, y0, x1, y1] = pick.box;
-  return [Math.max(40, ((x1 - x0) / 2 / level.mpp) * 1.3), Math.max(30, ((y1 - y0) / 2 / level.mpp) * 1.3)];
-}
-
-// Where a background sits on the 1280×720 thumbnail: covering `box` ([x, y, w, h]),
-// with its subject (a photo's, as Claude placed it, or an aerial view's site) as
-// near `want` as the picture reaches.
-function placement(bg, box, want, subject, radius = CIRCLE_RADIUS) {
-  const [bx, by, bw, bh] = box;
-  const fitted = (w, h, focus, scale) => {
-    const left = Math.min(bx, Math.max(bx + bw - w * scale, want[0] - focus[0] * scale));
-    const top = Math.min(by, Math.max(by + bh - h * scale, want[1] - focus[1] * scale));
-    return [left + focus[0] * scale, top + focus[1] * scale];
-  };
-  if (bg.kind === "photo") {
-    const { width: w, height: h } = bg;
-    const sx = Math.min(0.95, Math.max(0.05, subject?.x ?? 0.5));
-    const sy = Math.min(0.95, Math.max(0.05, subject?.y ?? 0.5));
-    const cover = Math.max(bw / w, bh / h);
-    // Big enough for the subject to reach its spot with no gap at the edges.
-    const needed = Math.max((want[0] - bx) / (sx * w), (bx + bw - want[0]) / ((1 - sx) * w), (want[1] - by) / (sy * h), (by + bh - want[1]) / ((1 - sy) * h));
-    // Closer than the photo was taken, so its subject reads at a glance, but not
-    // blown up much past its own pixels.
-    const scale = Math.max(cover, Math.min(cover * MAX_ZOOM, MAX_UPSCALE, Math.max(cover * ZOOM, needed)));
-    const focus = [sx * w, sy * h];
-    return { focus, at: fitted(w, h, focus, scale), scale, circle: null };
-  }
-  if (bg.kind === "change") {
-    // The site's outline is kept as shares of the picture (src/naip.mjs).
-    const { x0, x1, y0, y1 } = bg.pick.site;
-    const site = [((x0 + x1) / 2) * bg.width, ((y0 + y1) / 2) * bg.height];
-    const circle = [Math.max(40, ((x1 - x0) / 2) * bg.width * 1.2), Math.max(30, ((y1 - y0) / 2) * bg.height * 1.2)];
-    const scale = Math.max(radius / circle[0], bw / bg.width, bh / bg.height);
-    return { focus: site, at: fitted(bg.width, bg.height, site, scale), scale, circle };
-  }
-  const { level, pick } = bg;
-  const [rx, ry] = siteRadius(pick, level);
-  const site = [level.width / 2 + (pick.box[0] + pick.box[2]) / 2 / level.mpp, level.height / 2 - (pick.box[1] + pick.box[3]) / 2 / level.mpp];
-  const scale = Math.max(radius / rx, bw / level.width, bh / level.height);
-  return { focus: site, at: fitted(level.width, level.height, site, scale), scale, circle: [rx, ry] };
-}
-
-// The thumbnail's layout. One picture fills the frame, its subject on the side
-// away from the callout (a label or a receipt); two split it, each labelled. The
-// headline takes the top, and the bottom-right corner, where YouTube shows the
-// video's length, is kept clear.
-// How far the split between two pictures leans, as in remotion/stills/Thumbnail.jsx.
-const LEAN = 70;
-function layout(t, images) {
-  const [W, H] = [1280, 720];
-  const bgOf = (p) => images.find((b) => b.file === p.file);
-  const image = (p, box, want, radius) => {
-    const bg = bgOf(p);
-    return { src: bg.file, width: bg.width, height: bg.height, ...placement(bg, box, want, p.subject, radius) };
-  };
-  if (t.pictures.length >= 2) {
-    const [a, b] = t.pictures;
-    const half = W / 2 + LEAN / 2;
-    return {
-      kicker: t.kicker,
-      headline: t.headline,
-      accent: t.accent,
-      receipt: null,
-      panels: [
-        { clip: "left", image: image(a, [0, 0, half, H], [W * 0.25, H * 0.45], 120), label: a.label && { ...a.label, at: [W * 0.25, 470], width: 520 } },
-        { clip: "right", image: image(b, [W - half, 0, half, H], [W * 0.75, H * 0.45], 120), label: b.label && { ...b.label, at: [W * 0.74, 470], width: 500 } },
-      ],
-    };
-  }
-  const [p] = t.pictures;
-  const callout = Boolean(p.label || t.receipt);
-  // The callout goes on the side away from the subject.
-  const subjectLeft = (p.subject?.x ?? 0.5) <= 0.5 || ["aerial", "change"].includes(bgOf(p).kind);
-  const calloutX = subjectLeft ? W * 0.74 : W * 0.26;
-  const want = [callout ? (subjectLeft ? W * 0.32 : W * 0.68) : W * 0.5, H * 0.58];
-  return {
-    kicker: t.kicker,
-    headline: t.headline,
-    accent: t.accent,
-    panels: [{ clip: "full", image: image(p, [0, 0, W, H], want), label: p.label && !t.receipt ? { ...p.label, at: [calloutX, 340], width: 520 } : null }],
-    receipt: t.receipt && { ...t.receipt, at: [calloutX, 440] },
-  };
-}
-
-// The words on a thumbnail, for the summary and the upload sheet.
-const thumbnailWords = (t) =>
-  [
-    [t.kicker, t.headline].filter(Boolean).join(" "),
-    ...t.pictures.filter((p) => p.label).map((p) => `${p.label.big} ${p.label.small}`),
-    t.receipt && `receipt: ${t.receipt.item} ${t.receipt.value}`,
-  ]
-    .filter(Boolean)
-    .join(" / ");
 
 // The brief's Sources list: [{ text, url }], minus notes after the link.
 function sourcesOf(brief) {
@@ -293,22 +127,26 @@ async function main() {
   const timing = JSON.parse(read(existsSync(join(dir, "render", "timing.json")) ? "render/timing.json" : "timing.json"));
   const footage = JSON.parse(read("footage.json"));
   const brief = read("brief.md");
-  const out = join(dir, "package");
+  const out = join(dir, folder);
   mkdirSync(out, { recursive: true });
   const parts = partsOf(plan, timing);
-  const images = backgrounds(plan, footage);
+  const images = await backgrounds(plan, footage, dir);
+  const charts = chartsOf(plan);
+  const narration = parts.map((p) => p.text).join(" ");
   if (!images.length) throw new Error(`"${video.title}" has no photo or aerial view a thumbnail could use.`);
 
   let words;
   const wordsPath = join(out, "package.json");
   if (keepWords) {
-    if (!existsSync(wordsPath)) throw new Error(`There's no package/package.json to keep yet. Run npm run package -- "${query ?? video.title}" first.`);
+    if (!existsSync(wordsPath)) throw new Error(`There's no ${folder}/package.json to keep yet. Run npm run package -- "${query ?? video.title}" first.`);
     words = JSON.parse(readFileSync(wordsPath, "utf8"));
+    // Ideas from before the bold devices have none of their fields.
+    for (const t of words.thumbnails ?? []) for (const key of ["logo", "stamp", "strike", "arrow", "number", "chart", "quote"]) t[key] ??= null;
     for (const t of words.thumbnails ?? []) {
       if (!t.headline || !t.pictures?.length) {
         throw new Error("package.json has thumbnails in the old layout (lines over one picture). Run without --keep-words to write new ones.");
       }
-      for (const p of t.pictures) {
+      for (const p of [...t.pictures, ...(t.logo ? [t.logo] : [])]) {
         if (p.file && !images.some((b) => b.file === p.file)) {
           throw new Error(`package.json: a thumbnail uses ${p.file}, which isn't one of the backgrounds listed there.`);
         }
@@ -327,10 +165,10 @@ async function main() {
     } catch (err) {
       console.log(`  (Couldn't read the pitch from Notion: ${err.message})`);
     }
-    const content = [{ type: "text", text: prompt("package", { title: video.title, parts: listing, facts, pitch }) }];
+    const content = [{ type: "text", text: prompt("package", { title: video.title, parts: listing, facts, pitch, charts: chartList(charts) }) }];
     for (const [i, bg] of images.entries()) {
       content.push({ type: "text", text: `Image ${i + 1}: ${bg.about}` });
-      content.push({ type: "image", source: { type: "base64", media_type: "image/jpeg", data: small(join(dir, bg.file)) } });
+      content.push({ type: "image", source: { type: "base64", media_type: "image/jpeg", data: await small(join(dir, bg.file), bg.kind === "logo") } });
     }
     // A reply now and then stops short (one thumbnail, no description); it's asked again once.
     for (let tries = 1; ; tries++) {
@@ -344,12 +182,16 @@ async function main() {
   }
   // Each thumbnail's picture by file, and the pictures it could use instead, so
   // package.json can be edited by hand.
+  // A bold claim the narration doesn't make is taken off, and so is whatever
+  // won't fit; each thumbnail's notes say what and why.
   for (const t of words.thumbnails) {
     t.pictures = t.pictures.slice(0, 2);
     // A receipt needs the frame to itself.
     if (t.pictures.length > 1) t.receipt = null;
     if (t.receipt && !t.receipt.stamp) delete t.receipt.stamp;
     for (const p of t.pictures) p.file ??= (images[p.image - 1] ?? images[0]).file;
+    if (t.logo) t.logo.file ??= images[t.logo.image - 1]?.file ?? null;
+    t.notes = [...checkClaims(t, narration), ...settle(t, images, charts)];
   }
   words.backgrounds = images.map((b) => ({ file: b.file, about: b.about }));
   writeFileSync(wordsPath, `${JSON.stringify(words, null, 2)}\n`);
@@ -360,7 +202,7 @@ async function main() {
   rmSync(publicDir, { recursive: true, force: true });
   mkdirSync(join(publicDir, "footage"), { recursive: true });
   const used = [];
-  for (const p of words.thumbnails.flatMap((t) => t.pictures)) {
+  for (const p of words.thumbnails.flatMap((t) => [...t.pictures, ...(t.logo ? [t.logo] : [])])) {
     const bg = images.find((b) => b.file === p.file);
     // Pictures come from footage/ or photos/ (the approved library), so make each one's folder.
     mkdirSync(dirname(join(publicDir, bg.file)), { recursive: true });
@@ -370,7 +212,7 @@ async function main() {
   const serveUrl = await bundle({ entryPoint: ENTRY, publicDir });
   const thumbnails = [];
   for (const [i, t] of words.thumbnails.entries()) {
-    const props = layout(t, images);
+    const props = layout(t, images, charts);
     const composition = await selectComposition({ serveUrl, id: "Thumbnail", inputProps: props });
     const file = join(out, `thumbnail-${i + 1}.jpg`);
     keepEarlier(file);
@@ -379,7 +221,7 @@ async function main() {
       if (statSync(file).size <= THUMBNAIL_BYTES) break;
     }
     const pictures = t.pictures.map((p) => images.find((b) => b.file === p.file).about.split(";")[0]);
-    thumbnails.push({ file: `thumbnail-${i + 1}.jpg`, words: thumbnailWords(t), background: pictures.join(" | ") });
+    thumbnails.push({ file: `thumbnail-${i + 1}.jpg`, words: thumbnailWords(t), background: pictures.join(" | "), notes: t.notes });
   }
   rmSync(publicDir, { recursive: true, force: true });
 
@@ -432,16 +274,16 @@ async function main() {
 
   const long = words.titles.filter((t) => t.title.length > 70);
   console.log(`
-Done. Everything for the upload is in media/${video.slug}/package/, listed in upload.txt:
+Done. Everything for the upload is in media/${video.slug}/${folder}/, listed in upload.txt:
   Titles (Claude's first choice first):
 ${words.titles.map((t, i) => `    ${i + 1}. ${t.title} (${t.title.length})`).join("\n")}${long.length ? "\n    Over 70 characters gets cut off in search results." : ""}
   Thumbnails:
-${thumbnails.map((t) => `    ${t.file}: ${t.words} (${t.background})`).join("\n")}
+${thumbnails.map((t) => `    ${t.file}: ${t.words} (${t.background})${t.notes.map((n) => `\n      ${n}`).join("")}`).join("\n")}
   A/B test pairs: ${testPairs(words, thumbnails).map((p, i) => `\n    ${i + 1}. ${p.thumbnail.file} + ${p.title}`).join("") || "none"}
   Description: ${description.length.toLocaleString("en-US")} of 5,000 characters${description.length > DESCRIPTION_LIMIT ? " (too long: shorten a paragraph in package.json)" : ""}, ${chapters.length} chapters, ${credits.length} credits (the ${sources.length} sources are in sources.txt)${length ? "" : "\n  No render yet: run npm run render, then this again to add the video and captions."}${pinned ? "" : "\n  No pinned comment on the Notion page."}
   To change the words or a background, edit package.json and run with --keep-words.
   Claude cost: about $${totalSpent().toFixed(2)}
-  Open: open media/${video.slug}/package/upload.txt`);
+  Open: open media/${video.slug}/${folder}/upload.txt`);
 }
 
 // The end screen points at a video already on the channel: the only one, or a

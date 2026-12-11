@@ -125,8 +125,8 @@ One line each here. Each command links to [everything it does](docs/Commands.md)
 
 | Command | What it does | Cost |
 | --- | --- | --- |
-| [`npm run package`](docs/Commands.md#npm-run-package) | Titles, thumbnails, the A/B test, description, chapters, tags, and `upload.txt` to follow in YouTube Studio. | Claude, about $0.12 |
-| [`npm run feed`](docs/Commands.md#npm-run-feed) | Each title and thumbnail in a mock home feed among real competitors, on desktop and phone. | Free |
+| [`npm run package`](docs/Commands.md#npm-run-package) | Titles, thumbnails (bold ones too: face-offs, logos, stamps, big numbers), the A/B test, description, chapters, tags, and `upload.txt` to follow in YouTube Studio. | Claude, about $0.20 |
+| [`npm run feed`](docs/Commands.md#npm-run-feed) | Each title and thumbnail in a mock home feed among real competitors, on desktop and phone, judged by Gemini. | Gemini, about $0.06 |
 | [`npm run shorts`](docs/Commands.md#npm-run-shorts) | Three Shorts cut from the finished video. | Claude |
 | [`npm run checkup`](docs/Commands.md#npm-run-checkup) | The check at 48 hours, 7 days or 28 days: numbers beside the other videos at the same age, drops, comments, tests. | Free |
 | [`npm run tidy`](docs/Commands.md#npm-run-tidy) | Moves the old cuts of published videos to the Trash (`--go`); the finals stay. | Free |

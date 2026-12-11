@@ -284,7 +284,7 @@ const fromLibrary = (dir, e) => ({
   id: `l-${e.id}`,
   source: e.source,
   kind: "photo",
-  about: `Title: ${e.shows}${e.kind === "clipping" ? " (a clipping of the news article, its photo and headline)" : e.kind === "still" ? " (a still from the official recording)" : ""}`,
+  about: `Title: ${e.shows}${e.kind === "clipping" ? " (a clipping of the news article, its photo and headline)" : e.kind === "still" ? " (a still from the official recording)" : e.kind === "logo" ? " (the company's own logo, cut out on a clear background)" : ""}`,
   title: e.shows,
   pageURL: e.pageURL ?? null,
   author: e.author ?? e.source,
