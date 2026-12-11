@@ -1,0 +1,25 @@
+// The library: every kind of graphic by name, as remotion/graphics/Graphic.jsx
+// draws it. A new kind is a component here and a sample in src/graphics-library.mjs.
+import { Calendar, Clock, Timeline } from "./time.jsx";
+import { Checklist, Icons, Stamp, Versus } from "./compare.jsx";
+import { Arrow, Counter, Money, Share, Trend } from "./numbers.jsx";
+import { Dollar, Price, Quote, Sum } from "./cards.jsx";
+
+export const KINDS = {
+  counter: Counter,
+  trend: Trend,
+  money: Money,
+  share: Share,
+  calendar: Calendar,
+  clock: Clock,
+  timeline: Timeline,
+  versus: Versus,
+  icons: Icons,
+  stamp: Stamp,
+  checklist: Checklist,
+  quote: Quote,
+  sum: Sum,
+  dollar: Dollar,
+  price: Price,
+  arrow: Arrow,
+};

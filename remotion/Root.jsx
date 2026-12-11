@@ -4,6 +4,7 @@ import { colors } from "./theme.js";
 import { Short } from "./Short.jsx";
 import { Banner, ProfilePicture } from "./stills/ChannelArt.jsx";
 import { Thumbnail } from "./stills/Thumbnail.jsx";
+import { GraphicPreview } from "./graphics/Preview.jsx";
 
 // Props come from src/render.mjs (the video), src/shorts.mjs (Shorts), src/package.mjs (thumbnails) and
 // src/channel-art.mjs (profile picture and banner).
@@ -44,6 +45,17 @@ export const Root = () => (
       durationInFrames={30}
       defaultProps={{ src: "video.mp4", from: 0, duration: 1, headline: "", accent: "", chunks: [] }}
       calculateMetadata={({ props }) => ({ durationInFrames: Math.max(1, Math.round(props.duration * 30)) })}
+    />
+    {/* One graphic from the library over a photo, for its preview sheet (src/graphics-library.mjs). */}
+    <Composition
+      id="Graphic"
+      component={GraphicPreview}
+      width={1920}
+      height={1080}
+      fps={30}
+      durationInFrames={120}
+      defaultProps={{ g: null, photo: null, frames: 120 }}
+      calculateMetadata={({ props }) => ({ durationInFrames: Math.max(1, props.frames ?? 120) })}
     />
     <Still id="Thumbnail" component={Thumbnail} width={1280} height={720} defaultProps={{ kicker: "", headline: "", accent: "", style: "top", panels: [], receipt: null }} />
     <Still id="ProfilePicture" component={ProfilePicture} width={800} height={800} defaultProps={{ variant: "receipt" }} />
