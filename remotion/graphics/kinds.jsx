@@ -3,7 +3,7 @@
 import { Calendar, Clock, Timeline } from "./time.jsx";
 import { Checklist, Icons, Stamp, Versus } from "./compare.jsx";
 import { Arrow, Counter, Gauge, Money, Share, Trend } from "./numbers.jsx";
-import { Flow, Web } from "./links.jsx";
+import { Streams, Web } from "./links.jsx";
 import { Dollar, Price, Quote, Redact, Sum } from "./cards.jsx";
 
 export const KINDS = {
@@ -24,7 +24,7 @@ export const KINDS = {
   price: Price,
   arrow: Arrow,
   gauge: Gauge,
-  flow: Flow,
+  streams: Streams,
   web: Web,
   redact: Redact,
 };

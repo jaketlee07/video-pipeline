@@ -8,8 +8,8 @@ const clamp = { extrapolateLeft: "clamp", extrapolateRight: "clamp" };
 
 // An odometer: each digit rolls into place, the last ones longest, then the
 // caption. With `then`, a second line lands under the number once it's rolled:
-// an old sum in today's dollars ("≈ $98,000 TODAY"), worked out from the CPI,
-// never estimated. g: { value: "$3.2 BILLION", then, label, note }.
+// an old sum in today's dollars ("≈ $98,000 TODAY"), as the narration says it
+// (so the claims log has checked it), never estimated here. g: { value: "$3.2 BILLION", then, label, note }.
 export function Counter({ g, move, size }) {
   const k = scaleOf(size);
   const p = progress(move, { ease: Easing.out(Easing.quad) });

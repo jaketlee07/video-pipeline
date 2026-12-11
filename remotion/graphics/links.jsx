@@ -10,7 +10,7 @@ const clamp = { extrapolateLeft: "clamp", extrapolateRight: "clamp" };
 // One sum on the left splitting into streams, each as thick as its share, that
 // run right into where the money went; the one that matters (`key`, default the
 // biggest) in amber. g: { value: "$10M", label, note, items: [{ name, value, key }] }.
-export function Flow({ g, move, box, size }) {
+export function Streams({ g, move, box, size }) {
   const k = scaleOf(size);
   const id = useId().replace(/:/g, "");
   const items = (g.items ?? []).slice(0, 6);
