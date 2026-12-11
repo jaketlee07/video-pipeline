@@ -39,6 +39,7 @@ import { keepEarlier, videoDir } from "./paths.mjs";
 import { creditsFor } from "./credits.mjs";
 import { channel } from "./channel.mjs";
 import { Idea, backgrounds, chartList, chartsOf, checkClaims, layout, settle, thumbnailWords } from "./thumbnail.mjs";
+import { liftCutouts } from "./cutout.mjs";
 import sharp from "sharp";
 
 const args = process.argv.slice(2);
@@ -141,12 +142,12 @@ async function main() {
     if (!existsSync(wordsPath)) throw new Error(`There's no ${folder}/package.json to keep yet. Run npm run package -- "${query ?? video.title}" first.`);
     words = JSON.parse(readFileSync(wordsPath, "utf8"));
     // Ideas from before the bold devices have none of their fields.
-    for (const t of words.thumbnails ?? []) for (const key of ["logo", "stamp", "strike", "arrow", "number", "chart", "quote"]) t[key] ??= null;
+    for (const t of words.thumbnails ?? []) for (const key of ["logo", "cutout", "stamp", "strike", "arrow", "number", "chart", "quote"]) t[key] ??= null;
     for (const t of words.thumbnails ?? []) {
       if (!t.headline || !t.pictures?.length) {
         throw new Error("package.json has thumbnails in the old layout (lines over one picture). Run without --keep-words to write new ones.");
       }
-      for (const p of [...t.pictures, ...(t.logo ? [t.logo] : [])]) {
+      for (const p of [...t.pictures, ...(t.logo ? [t.logo] : []), ...(t.cutout ? [t.cutout] : [])]) {
         if (p.file && !images.some((b) => b.file === p.file)) {
           throw new Error(`package.json: a thumbnail uses ${p.file}, which isn't one of the backgrounds listed there.`);
         }
@@ -191,7 +192,12 @@ async function main() {
     if (t.receipt && !t.receipt.stamp) delete t.receipt.stamp;
     for (const p of t.pictures) p.file ??= (images[p.image - 1] ?? images[0]).file;
     if (t.logo) t.logo.file ??= images[t.logo.image - 1]?.file ?? null;
-    t.notes = [...checkClaims(t, narration), ...settle(t, images, charts)];
+    if (t.cutout) t.cutout.file ??= images[t.cutout.image - 1]?.file ?? null;
+  }
+  // People and things lifted out of their photos (src/cutout.mjs), made once each.
+  const lifted = liftCutouts(words.thumbnails, images, dir);
+  for (const [i, t] of words.thumbnails.entries()) {
+    t.notes = [...lifted[i], ...checkClaims(t, narration), ...settle(t, images, charts)];
   }
   words.backgrounds = images.map((b) => ({ file: b.file, about: b.about }));
   writeFileSync(wordsPath, `${JSON.stringify(words, null, 2)}\n`);
@@ -202,8 +208,10 @@ async function main() {
   rmSync(publicDir, { recursive: true, force: true });
   mkdirSync(join(publicDir, "footage"), { recursive: true });
   const used = [];
-  for (const p of words.thumbnails.flatMap((t) => [...t.pictures, ...(t.logo ? [t.logo] : [])])) {
-    const bg = images.find((b) => b.file === p.file);
+  // A cut-out's own photo is listed too, so its credit goes in the description.
+  const shown = words.thumbnails.flatMap((t) => [...t.pictures.flatMap((p) => [p.file, p.cut]), t.logo?.file, t.cutout?.file, t.cutout?.cut]).filter(Boolean);
+  for (const file of new Set(shown)) {
+    const bg = images.find((b) => b.file === file);
     // Pictures come from footage/ or photos/ (the approved library), so make each one's folder.
     mkdirSync(dirname(join(publicDir, bg.file)), { recursive: true });
     if (!existsSync(join(publicDir, bg.file))) linkSync(join(dir, bg.file), join(publicDir, bg.file));
