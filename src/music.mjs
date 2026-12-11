@@ -32,18 +32,24 @@ export const library = () => JSON.parse(readFileSync(new URL("../music-library.j
 // What each mood folder is for, told to Claude when it picks.
 export const MOODS = Object.fromEntries(Object.entries(library().moods).map(([mood, m]) => [mood, m.for]));
 // A track's sound, from its file name ("2-receipt"), when the library describes it.
-const soundOf = (track) => library().moods[track.mood]?.tracks.find((t) => track.title.replace(/^\d+-/, "") === t.name)?.sound ?? null;
+const described = (track) => library().moods[track.mood]?.tracks.find((t) => track.title.replace(/^\d+-/, "") === t.name);
+const soundOf = (track) => described(track)?.sound ?? null;
+// Tracks with a beat (drums, shaker, claps, ticking percussion) are never played:
+// the owner found drums under the narration distracting (2026-12-11 listening test).
+// music-library.json marks them `drums: true`; a track it doesn't describe is kept.
+export const playable = (tracks) => tracks.filter((t) => !described(t)?.drums);
 const AUDIO = /\.(mp3|wav|m4a|aac|flac|ogg)$/i;
 // Shorter tracks are stings or loops, not beds.
 const MIN_TRACK_SECONDS = 45;
 const RATE = 44100;
 
 // Levels. Each track is first set to TRACK_LUFS, then moved by these. The
-// narration plays at about -14 LUFS, so under it the music sits about 20 dB lower
-// (17 dB was a little loud on the Amazon video).
+// narration plays at about -14 LUFS, so under it the music sits about 23 dB lower
+// (17 dB was a little loud on the Amazon video, and 20 dB a little loud on the
+// Buc-ee's one, in the owner's listening test of 2026-12-11).
 const TRACK_LUFS = -23;
-const UNDER_SPEECH_DB = -11;
-const IN_PAUSES_DB = -5;
+const UNDER_SPEECH_DB = -14;
+const IN_PAUSES_DB = -8;
 const END_SCREEN_DB = -1;
 // Only pauses at least this long let the music rise, so it doesn't pump between
 // sentences.
@@ -333,7 +339,7 @@ export function previewMix(dir, timing, outPath) {
 // Builds music.wav for a video `length` seconds long (the end screen included).
 // Returns { clips, moods, credits }, or null when the library is empty.
 export async function prepareMusic(video, dir, { plan, timing, length, root = LIBRARY }) {
-  const tracks = scanLibrary(root);
+  const tracks = playable(scanLibrary(root));
   if (!tracks.length) {
     console.log(`No music yet: put tracks in media/music/<mood>/ (${Object.keys(MOODS).join(", ")}). Rendering without it.`);
     return null;

@@ -120,6 +120,17 @@ test("numbers are found as said: digits at any scale, words, and nothing", () =>
   assert.equal(numberAt(said, 326), null);
 });
 
+test("numbers said in several words are read whole, and a year isn't summed", () => {
+  const words = ["a", "chain", "of", "forty-two", "stores,", "four", "hundred", "thousand", "dollars,", "eight", "hundred", "fifty", "thousand,", "in", "twenty", "twenty-six"].map((text, i) => ({ text, start: i, end: i + 0.5 }));
+  const said = spokenIn(words, 0, 99);
+  near(numberAt(said, 42), 3);
+  near(numberAt(said, 400), 5);
+  near(numberAt(said, 400_000), 5);
+  near(numberAt(said, 850_000), 9);
+  near(numberAt(said, 20), 14);
+  assert.equal(numberAt(said, 46), null);
+});
+
 test("sentences split at full stops but not after abbreviations", () => {
   const sentences = splitSentences([{ part: "Hook", text: "The U.S. Census counted 954 people in St. Louis. Then it closed." }]);
   assert.deepEqual(

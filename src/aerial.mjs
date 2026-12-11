@@ -377,11 +377,11 @@ export async function prepareAerials(video, dir, scenes, prior = []) {
       // a box out of the photo, so it gets the plain wipe instead.
       const build = scene.change.build ?? null;
       let rings = outlines ?? [];
-      if (build === "sink" && !rings.some((r) => ringHas(r, [site.lon, site.lat]))) {
+      if (build === "sink" && !rings.some((r) => ringHas([site.lon, site.lat], r))) {
         const then = await footprintAt(site.lat, site.lon, 150, `${scene.change.before}-06-01T00:00:00Z`).catch(() => null);
         rings = then?.rings ?? [];
       }
-      const around = rings.filter((r) => ringHas(r, [site.lon, site.lat]));
+      const around = rings.filter((r) => ringHas([site.lon, site.lat], r));
       const ring = build ? ([...(around.length ? around : rings)].sort((a, b) => ringArea(b) - ringArea(a))[0] ?? null) : null;
       if (build === "sink" && !ring) console.log(`  Scene ${scene.id}: no outline of what stood at ${label} in ${scene.change.before}, so it wipes instead of sinking.`);
       const shots = await beforeAfter(dir, scene.id, site, scene.change, ring).catch((err) => ({ error: err.message }));

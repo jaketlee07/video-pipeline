@@ -66,7 +66,9 @@ export async function checkClaims({ dir, brief, paragraphs, system }) {
       system,
       user: prompt("claims", { brief, paragraphs: todo.map((p) => `[${p.n}] ${p.text}`).join("\n\n") }),
       format: betaZodOutputFormat(Claims),
-      maxTokens: 32000,
+      // A whole script checked again (a changed brief) took over 32K with its
+      // thinking (Buc-ee's, 53 paragraphs, 2026-12-10), so the full default.
+      maxTokens: 64000,
     });
     fresh = Claims.parse(JSON.parse(reply)).claims;
   }

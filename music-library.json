@@ -1,7 +1,7 @@
 {
   "about": "The channel's music library: instrumental beds composed once by ElevenLabs Music (npm run music:library) and reused by every video, in media/music/<mood>/<n>-<name>.mp3. Not tied to a look: the music picker (src/music.mjs) gives each part of a script a mood and can ask for the track whose sound fits best, and steers away from the tracks the last two videos used. Add a track by adding it here and running npm run music:library -- --go; only missing ones are composed.",
   "seconds": 150,
-  "underVoice": "No lead melody, no vocals, no big drops or drum fills; made to sit quietly under a narrator's voice. Instrumental.",
+  "underVoice": "No lead melody, no vocals, no drums or percussion of any kind, no big drops; made to sit quietly under a narrator's voice. Instrumental.",
   "moods": {
     "curious": {
       "for": "light and steady, for setting things up and explaining how something works",
@@ -12,7 +12,8 @@
         },
         {
           "name": "receipt",
-          "sound": "Minimal electronic explainer bed. Soft plucked synth arpeggio, warm pad, light brushed percussion, 95 BPM, inquisitive and steady, sparse."
+          "sound": "Minimal electronic explainer bed. Soft plucked synth arpeggio, warm pad, light brushed percussion, 95 BPM, inquisitive and steady, sparse.",
+          "drums": true
         },
         {
           "name": "main-street",
@@ -20,7 +21,8 @@
         },
         {
           "name": "field-notes",
-          "sound": "Curious, lightly quirky documentary underscore. Muted electric guitar plucks, soft Rhodes chords, brushed snare and shaker, 96 BPM, inquisitive and understated."
+          "sound": "Curious, lightly quirky documentary underscore. Muted electric guitar plucks, soft Rhodes chords, brushed snare and shaker, 96 BPM, inquisitive and understated.",
+          "drums": true
         }
       ]
     },
@@ -29,11 +31,13 @@
       "tracks": [
         {
           "name": "undertow",
-          "sound": "Dark, tense documentary underscore. Low sustained cello drones, pulsing synth bass at 80 BPM, soft ticking percussion, slowly building suspense."
+          "sound": "Dark, tense documentary underscore. Low sustained cello drones, pulsing synth bass at 80 BPM, soft ticking percussion, slowly building suspense.",
+          "drums": true
         },
         {
           "name": "ledger",
-          "sound": "Ominous investigative score. Deep piano notes, muted string ostinato, subtle heartbeat kick, cold atmosphere, steady tension without big hits."
+          "sound": "Ominous investigative score. Deep piano notes, muted string ostinato, subtle heartbeat kick, cold atmosphere, steady tension without big hits.",
+          "drums": true
         },
         {
           "name": "fault-line",
@@ -41,7 +45,8 @@
         },
         {
           "name": "paper-cut",
-          "sound": "Tense investigative underscore. Staccato low strings, ticking clock-like percussion, a dark sustained synth, 88 BPM, steady pressure, no hits."
+          "sound": "Tense investigative underscore. Staccato low strings, ticking clock-like percussion, a dark sustained synth, 88 BPM, steady pressure, no hits.",
+          "drums": true
         }
       ]
     },
@@ -75,7 +80,8 @@
         },
         {
           "name": "reopening",
-          "sound": "Optimistic ambient bed. Bright plucked guitar, warm pads, light shaker, 100 BPM, steady and positive, sparse."
+          "sound": "Optimistic ambient bed. Bright plucked guitar, warm pads, light shaker, 100 BPM, steady and positive, sparse.",
+          "drums": true
         },
         {
           "name": "way-forward",
@@ -92,15 +98,18 @@
       "tracks": [
         {
           "name": "conveyor",
-          "sound": "Driving minimal electronic underscore. Pulsing muted synth bass in eighth notes, tight kick and closed hi-hat, a soft arpeggio, 112 BPM, forward momentum, restrained."
+          "sound": "Driving minimal electronic underscore. Pulsing muted synth bass in eighth notes, tight kick and closed hi-hat, a soft arpeggio, 112 BPM, forward momentum, restrained.",
+          "drums": true
         },
         {
           "name": "supply-line",
-          "sound": "Propulsive documentary underscore. Muted electric guitar ostinato, staccato strings, light toms, 108 BPM, purposeful and steady, no big build."
+          "sound": "Propulsive documentary underscore. Muted electric guitar ostinato, staccato strings, light toms, 108 BPM, purposeful and steady, no big build.",
+          "drums": true
         },
         {
           "name": "night-shift",
-          "sound": "Driving industrial bed. Mechanical percussion loops, low analog bass pulse, metallic textures, 104 BPM, relentless but quiet."
+          "sound": "Driving industrial bed. Mechanical percussion loops, low analog bass pulse, metallic textures, 104 BPM, relentless but quiet.",
+          "drums": true
         }
       ]
     },
@@ -126,11 +135,13 @@
       "tracks": [
         {
           "name": "food-court",
-          "sound": "Nostalgic, slightly faded underscore. Warm Rhodes electric piano, soft tape-saturated drums, gentle bass, 84 BPM, the feel of an old mall in the 1980s, wistful."
+          "sound": "Nostalgic, slightly faded underscore. Warm Rhodes electric piano, soft tape-saturated drums, gentle bass, 84 BPM, the feel of an old mall in the 1980s, wistful.",
+          "drums": true
         },
         {
           "name": "old-reel",
-          "sound": "Nostalgic underscore with a vintage feel. Soft upright piano with a little tape wobble, light vinyl crackle, brushed drums, 76 BPM, warm memory."
+          "sound": "Nostalgic underscore with a vintage feel. Soft upright piano with a little tape wobble, light vinyl crackle, brushed drums, 76 BPM, warm memory.",
+          "drums": true
         },
         {
           "name": "grand-opening",
@@ -143,17 +154,21 @@
       "tracks": [
         {
           "name": "fine-print",
-          "sound": "Playful, wry underscore. Pizzicato strings, bassoon and clarinet staccato, light woodblock, 104 BPM, mischievous but restrained."
+          "sound": "Playful, wry underscore. Pizzicato strings, bassoon and clarinet staccato, light woodblock, 104 BPM, mischievous but restrained.",
+          "drums": true
         },
         {
           "name": "price-check",
-          "sound": "Light, quirky explainer bed. Plucked ukulele, glockenspiel, soft hand claps, upright bass, 110 BPM, cheeky and bright, sparse."
+          "sound": "Light, quirky explainer bed. Plucked ukulele, glockenspiel, soft hand claps, upright bass, 110 BPM, cheeky and bright, sparse.",
+          "drums": true
         },
         {
           "name": "loophole",
-          "sound": "Sly, playful jazz underscore. Walking upright bass, soft brushed drums and vibraphone, 100 BPM, knowing and light."
+          "sound": "Sly, playful jazz underscore. Walking upright bass, soft brushed drums and vibraphone, 100 BPM, knowing and light.",
+          "drums": true
         }
       ]
     }
-  }
+  },
+  "drums": "Tracks marked drums: true have a beat (drums, shaker, claps, ticking percussion) and are never played: the owner found drums under the narration distracting (2026-12-11). Kept so their names stay taken; replace them with drum-free tracks."
 }

@@ -182,7 +182,7 @@ About $14 a video of API calls, measured on the last two videos with their re-ru
 | Voice (claims update and narration check) | $0.70 |
 | Package | $0.27 |
 
-- **ElevenLabs:** about one credit a character of narration. The 15-minute Walmart script took about 5,800; the mall video about 5,300.
+- **ElevenLabs:** about 0.45 credits a character of narration. The 15-minute Walmart script took about 5,800, the mall video about 5,300, and the 15-minute Buc-ee's video 5,984.
 - **Gemini:** cents for each check, and under $1 for a render review. Logged from 2026-12-09.
 - **Reviews in Claude Code** cost nothing extra: the script review, the plan review, the review-fix specialists and the scout run on your Claude subscription, not the API.
 - **Which model:** every API call runs on Opus 5.5. `claude-models.json` sets the model for each kind of call. A side-by-side test on the mall video (`npm run model-test`) kept the two biggest jobs on Opus. On footage picks, Opus matched the finished video's picks 60% of the time and Sonnet and Haiku 40%. On scene planning, Sonnet's plan was weaker and Haiku couldn't finish. The results are under `tested` in that file.

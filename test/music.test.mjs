@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { library, placeTracks } from "../src/music.mjs";
+import { library, placeTracks, playable } from "../src/music.mjs";
 
 const tracks = ["1-paper-trail", "2-receipt", "3-main-street", "4-field-notes"].map((title) => ({ file: `curious/${title}.mp3`, mood: "curious", title, duration: 150 }));
 const parts = [{ name: "Hook", start: 0, end: 100 }];
@@ -24,4 +24,9 @@ test("the music library describes every track, each name once", () => {
     assert.equal(new Set(list.map((t) => t.name)).size, list.length, `${mood}: names repeat`);
     for (const t of list) assert.ok(/^[a-z-]+$/.test(t.name) && t.sound.length > 40, `${mood}/${t.name}`);
   }
+});
+
+test("tracks with drums are never played; a track the library doesn't describe is kept", () => {
+  const kept = playable([...tracks, { file: "curious/9-hand-added.mp3", mood: "curious", title: "9-hand-added", duration: 150 }]).map((t) => t.title);
+  assert.deepEqual(kept, ["1-paper-trail", "3-main-street", "9-hand-added"]);
 });
