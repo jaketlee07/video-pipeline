@@ -123,3 +123,24 @@ test("the trend draws the chosen chart, its point tagged", () => {
   assert.equal(props.chart.highlight, 2);
   assert.equal(props.chart.last, "2025");
 });
+
+const cut = { kind: "cutout", file: "cutouts/mayor-50-30.png", width: 800, height: 1100, cutout: true, light: false };
+
+test("a cut-out stands on the frame's bottom beside the subject, and may pass under the length badge", () => {
+  const t = idea({ cutout: { image: 3, x: 0.5, y: 0.3, file: "photos/mayor.jpg", cut: cut.file }, stamp: { word: "VETOED", on: "logo", backing: "x" } });
+  settle(t, [...images, cut], charts);
+  const props = layout(t, [...images, cut], charts);
+  const c = props.cards[0];
+  assert.equal(c.look, "sticker");
+  assert.ok(c.bottom && c.at[1] + c.h / 2 >= 720, "it stands on the bottom");
+  assert.ok(props.stamp.at[1] < 720 - 60, "its stamp stays on screen");
+  assert.ok(!boxes(props).some((b) => b.what === "card"), "a standing cut-out isn't held to the badge");
+});
+
+test("a cut-out that couldn't be lifted comes off, and a lifted picture makes a face-off", () => {
+  const t = idea({ cutout: { image: 3, x: 0.5, y: 0.5, file: "photos/street.jpg" } });
+  assert.match(settle(t, images, charts).join(), /cutout dropped/);
+  const u = idea({ pictures: [{ image: 1, file: photo.file, subject: { x: 0.5, y: 0.4 }, label: null }, { image: 3, file: "photos/mayor.jpg", cut: cut.file, subject: { x: 0.5, y: 0.3 }, label: null, lift: true }] });
+  settle(u, [...images, cut], charts);
+  assert.equal(u.versus, true);
+});

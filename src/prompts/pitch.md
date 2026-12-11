@@ -54,7 +54,7 @@ Write:
    - a headline: a few words that hook and name the subject (at most 22 characters), with the one word to color;
    - the picture: what it shows, and which item in the material it comes from. It must be real (a place, a product, a person or a document) and recognizable at phone size;
    - one callout: a number or word tag and what it is, exactly as strong as the material and no stronger;
-   - any bold device it uses, at most two: a face-off of the two sides, a company's own logo or mascot, a red stamp (SUED, BANNED, CLOSED), a ban circle or X, a huge red or green number, a chart that crashes or soars, a person's quoted words. Each is as true to the material as the callout: a stamp or strike goes only on what the material says it happened to.
+   - any bold device it uses, at most two: a face-off of the two sides, a company's own logo or mascot, a person or product cut out of a photo, a red stamp (SUED, BANNED, CLOSED), a ban circle or X, a huge red or green number, a chart that crashes or soars, a person's quoted words. Each is as true to the material as the callout: a stamp or strike goes only on what the material says it happened to.
 8. **The first 15 seconds** for the best title and thumbnail: 35 to 45 words of narration, ready to read, that prove what the title and thumbnail promised within two sentences.
    - Open on the stake: the most surprising number or outcome the material holds, in a sentence short enough to say in one breath.
    - Then give a turn that raises it.

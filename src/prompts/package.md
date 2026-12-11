@@ -25,6 +25,7 @@ A thumbnail that only names its subject is easy to scroll past. Thumbnails in th
 
 - **Face-off:** two pictures against each other, the first filling the frame and the second on a tilted card, with VS between. Use it for the two sides of a fight, a company and its rival, a plaintiff and the one it sued, or then and now.
 - **Logo:** a company's or group's own logo or mascot (the images marked LOGO), cut out and set big beside the subject, so a famous brand reads before any word does. A LOGO image is never a background. Use only the logo of a company or group the video is about, and never so the thumbnail looks like it's theirs.
+- **Cut-out:** a person or a thing lifted out of one of the photos (never an aerial view or a logo), with a white edge, standing on the frame's bottom: beside the subject (give the cut-out and where its subject is), or as one side of a face-off (set lift on that picture). The executive beside the store, the official beside the site, the product beside its chart. A building or a street can't be lifted.
 - **Stamp:** one word stamped in red across a picture or logo, saying what happened to it: SUED, BANNED, CLOSED, DENIED, FINED, VETOED, LOST, BANKRUPT. The verdict reads at once.
 - **Strike:** a red ban circle or a big X over a picture or logo, for what was barred, closed, cancelled, lost or taken away.
 - **Big number:** one number as the whole callout, huge, red for a loss or a fall and green for a gain or a rise, with an arrow for its direction. Use it instead of a tag when one number is the story.
@@ -34,11 +35,12 @@ A thumbnail that only names its subject is easy to scroll past. Thumbnails in th
 - **Heat:** a red-orange glow rising from the bottom, for a story of collapse, loss or danger. It only sets a mood, so add it to another device, never on its own.
 - **Block headline:** instead of across the top, the hook in two or three short lines at the bottom left, its key word on a solid block. The subject then sits on the right. A stamp, a big number or a quote can also carry the words alone, with no headline (style none).
 
-The logo, the big number, the trend, a receipt and a tag each take the callout's place, so a thumbnail has one of them; a face-off has none, its stamp or strike is its callout. Two devices at most, besides the headline and the callout. More doesn't read at matchbox size. Prefer a device that says the story's turn, such as the verdict, the fight or the fall, over decoration. Each device makes a claim of its own:
+The logo, the cut-out, the big number, the trend, a receipt and a tag each take the callout's place, so a thumbnail has one of them; a face-off has none, its stamp or strike is its callout. Two devices at most, besides the headline and the callout. More doesn't read at matchbox size. Prefer a device that says the story's turn, such as the verdict, the fight or the fall, over decoration. Each device makes a claim of its own:
 - A stamp or a strike says something happened to the thing it's on. Put it only on what the narration says it happened to, in its words or plainly meaning them. A stamp is never put on the side the story is about when it happened to the other side.
 - A stamp, a strike and a big number each come with their backing: the narration's own words that say it, copied exactly. A device whose backing isn't in the narration is taken off the thumbnail.
 - A trend shows the chart's own figures and nothing added.
 - A face-off sets two sides against each other only when the story does.
+- A cut-out stays a collage: its white edge shows it was placed there. Put a person beside a place, company or number only when the narration connects them, and never so it looks as if they were photographed there.
 
 A number or claim must be exactly as strong as the narration makes it:
 - Where the narration gives a range or an estimate, use the range or its low end.
