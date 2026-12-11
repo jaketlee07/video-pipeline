@@ -78,15 +78,42 @@ const SPELLED = {
 const ZERO_WORDS = new Set(["zero", "nothing", "none", "no", "not", "never", "single"]);
 const ONE_WORDS = new Set(["one", "a", "an", "single", "once", "only"]);
 
+// A number said in several words: "forty-two", "four hundred thousand",
+// "eight hundred fifty thousand". Each word may follow only the kinds that can
+// come before it, so "twenty twenty-six" (a year) reads as 20, not 46. Only runs
+// of two words or more; single words are SPELLED's. The Buc-ee's video's 42 STORES,
+// 47 DAYS and $400K tags were dropped as unsaid without this (fixes.md, 2026-12-10).
+const UNITS = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9 };
+const TEENS = { ten: 10, eleven: 11, twelve: 12, thirteen: 13, fourteen: 14, fifteen: 15, sixteen: 16, seventeen: 17, eighteen: 18, nineteen: 19 };
+const TENS = { twenty: 20, thirty: 30, forty: 40, fifty: 50, sixty: 60, seventy: 70, eighty: 80, ninety: 90 };
+const SCALES = { thousand: 1e3, million: 1e6, billion: 1e9 };
+const NEXT = { start: ["unit", "teen", "tens"], unit: ["hundred", "scale"], teen: ["hundred", "scale"], tens: ["unit", "scale"], hundred: ["unit", "teen", "tens", "scale"], scale: ["unit", "teen", "tens"] };
+const kindOf = (t) => (t in UNITS ? "unit" : t in TEENS ? "teen" : t in TENS ? "tens" : t === "hundred" ? "hundred" : t in SCALES ? "scale" : null);
+function spokenRun(said, i) {
+  const parts = said.slice(i, i + 12).flatMap((w) => w.text.split(/[-\u2010-\u2014]/).map(plainWord).filter(Boolean));
+  let [total, current, last, count] = [0, 0, "start", 0];
+  for (const t of parts) {
+    const kind = kindOf(t);
+    if (!kind || !NEXT[last].includes(kind)) break;
+    if (kind === "hundred") current *= 100;
+    else if (kind === "scale") [total, current] = [total + current * SCALES[t], 0];
+    else current += UNITS[t] ?? TEENS[t] ?? TENS[t];
+    [last, count] = [kind, count + 1];
+  }
+  return count >= 2 ? total + current : null;
+}
+const sameAtScale = (value, n) => Number.isFinite(n) && n !== 0 && [1, 1e3, 1e6, 1e9].some((k) => Math.abs(Math.abs(value) / k - n) <= 0.005 * n);
+
 // When the narrator says that number, at any scale ("12.7" in "12.7 million"),
 // or in words; null if it isn't said.
 export function numberAt(said, value) {
   if (value === 0) return said.find((w) => ZERO_WORDS.has(w.word))?.at ?? null;
   if (value === 1) return said.find((w) => ONE_WORDS.has(w.word))?.at ?? null;
-  for (const w of said) {
+  for (const [i, w] of said.entries()) {
     const n = /\d/.test(w.text) ? Number(w.text.replace(/^[^\d]+|[^\d]+$/g, "").replace(/,/g, "")) : (SPELLED[w.word] ?? SPELLED[w.word.replace(/fold$/, "")]);
-    if (!Number.isFinite(n) || n === 0) continue;
-    if ([1, 1e3, 1e6, 1e9].some((k) => Math.abs(Math.abs(value) / k - n) <= 0.005 * n)) return w.at;
+    // A run is said whole ("four hundred thousand"), while a tag may be short ("$400K").
+    const run = spokenRun(said, i);
+    if (sameAtScale(value, n) || (run && (sameAtScale(value, run) || sameAtScale(run, value)))) return w.at;
   }
   return null;
 }
