@@ -9,6 +9,9 @@
 //   npm run render -- walmart --beats       plan the beats over the shots again
 //                                           (src/beats.mjs), even if nothing changed
 //   npm run render -- walmart --studio      open it in Remotion Studio to scrub through
+//   npm run storyboard -- walmart           the key frames as stills on one page,
+//                                           before the full render (src/storyboard.mjs);
+//                                           same as --storyboard
 //   npm run render -- walmart --look=archive  wear another look than the direction's
 //                                           (looks/; the standing one is "desk")
 //   npm run music -- walmart                just the music (src/music.mjs), with
@@ -33,10 +36,15 @@ import { filesIn } from "./public-dir.mjs";
 import { keepEarlier, videoDir } from "./paths.mjs";
 import { SFX_DIR, kitReady, sfxEvents } from "./sfx.mjs";
 import { SPLIT_SECONDS } from "./splits.mjs";
+import { makeStoryboard } from "./storyboard.mjs";
 
 const args = process.argv.slice(2);
 const force = args.includes("--force");
 const studio = args.includes("--studio");
+// Stills of the key frames instead of the video: no music, sound effects, 3D photo
+// motion or narration mix (a still has none), and nothing the last render wrote is
+// touched (its timing, captions, props and public folder).
+const storyboard = args.includes("--storyboard");
 const musicOnly = args.includes("--music");
 const previewAt = args.includes("--preview") ? Number(args[args.indexOf("--preview") + 1] ?? 0) : null;
 const previewSeconds = Number(args.find((a) => a.startsWith("--seconds="))?.split("=")[1]) || 30;
@@ -378,12 +386,12 @@ async function main() {
   mkdirSync(renderDir, { recursive: true });
   if (cuts.length) {
     timing.audio = "render/narration-with-clips.wav";
-    mixNarration(dir, voiced, cuts, join(dir, timing.audio));
+    if (!storyboard) mixNarration(dir, voiced, cuts, join(dir, timing.audio));
     const cutOut = cuts.filter((c) => !c.clip).reduce((sum, c) => sum + c.resume - c.at, 0);
     console.log(`  ${overlays.length} clips with their own sound, ${Math.round(overlays.reduce((sum, o) => sum + o.duration, 0))} s in all${cutOut ? `; ${cutOut.toFixed(1)} s of narration cut` : ""}`);
   }
   // The timing as rendered, for npm run review, package and shorts.
-  writeFileSync(join(renderDir, "timing.json"), JSON.stringify(timing));
+  if (!storyboard) writeFileSync(join(renderDir, "timing.json"), JSON.stringify(timing));
   const footage = read("footage.json", "npm run footage");
   // A scene with no pick of its own may have a stand-in (src/splits.mjs), and a long
   // single shot a second picture to cut to halfway (`then`).
@@ -596,7 +604,7 @@ async function main() {
     { m: s.backdrop, frames: s.frames },
   ];
   const jobs = scenes.flatMap((s) => parts(s).filter((p) => isPhoto(p.m)).map((p) => ({ photoFile: p.m.src, frames: p.frames + 3 * FPS, seed: s.id })));
-  if (jobs.length && !musicOnly) {
+  if (jobs.length && !musicOnly && !storyboard) {
     const clips = await parallaxClips(dir, jobs);
     const toClip = (m, frames, seed) => {
       const file = isPhoto(m) ? clips.get(`${m.src}|${frames + 3 * FPS}|${seed}`) : null;
@@ -633,7 +641,7 @@ async function main() {
   }));
   const props = { fps: FPS, duration: ends + END_SCREEN_SECONDS, scenes, clips, look: lookProp(look) };
   // The music ducks under the clips' voices as it does under the narrator's.
-  const music = await prepareMusic(video, dir, { plan, timing: { ...timing, words: speech }, length: props.duration });
+  const music = storyboard ? null : await prepareMusic(video, dir, { plan, timing: { ...timing, words: speech }, length: props.duration });
   props.music = Boolean(music);
   if (musicOnly) {
     if (!music) return;
@@ -673,19 +681,20 @@ Done: the music for "${video.title}" is in media/${video.slug}/music.wav (${musi
   const silent = new Set(plan.scenes.filter((s) => silentParts.has(s.part)).map((s) => s.id));
   // The channel's name on a tab at the top of the opening, the brand's (brand.json).
   props.nameTab = nameTab(FPS);
-  props.sfx = kitReady() ? sfxEvents(scenes, FPS, clips, { silent, tab: props.nameTab, look: { tag: look.tag, label: look.label, layouts: look.layouts } }) : [];
-  if (!props.sfx.length) console.log("  No sound effects: the kit isn't made yet (npm run sfx).");
+  props.sfx = kitReady() && !storyboard ? sfxEvents(scenes, FPS, clips, { silent, tab: props.nameTab, look: { tag: look.tag, label: look.label, layouts: look.layouts } }) : [];
+  if (!props.sfx.length && !storyboard) console.log("  No sound effects: the kit isn't made yet (npm run sfx).");
 
   // Upload this with the video (YouTube Studio → Subtitles), rather than burning
   // captions in: it's exact, including the place names auto-captions get wrong.
-  writeFileSync(join(renderDir, `${video.slug}.srt`), srt(timing.words));
+  if (!storyboard) writeFileSync(join(renderDir, `${video.slug}.srt`), srt(timing.words));
   // Remotion copies its public folder into each bundle, so it gets one holding only
   // the narration, the music and the footage used. Hard links, since Remotion won't serve
   // files through symlinks.
-  const publicDir = join(renderDir, "public");
+  const publicDir = join(renderDir, storyboard ? "storyboard-public" : "public");
   rmSync(publicDir, { recursive: true, force: true });
   mkdirSync(join(publicDir, "footage"), { recursive: true });
-  linkSync(join(dir, timing.audio), join(publicDir, "narration.wav"));
+  // A still plays no sound: the voiced narration stands in when the mix with the clips isn't made.
+  linkSync(join(dir, existsSync(join(dir, timing.audio)) ? timing.audio : voiced.audio), join(publicDir, "narration.wav"));
   if (music) linkSync(join(dir, "music.wav"), join(publicDir, "music.wav"));
   mkdirSync(join(publicDir, "screenshots"), { recursive: true });
   // Every file a scene or clip names (its footage, a map's layers or old sheets, a
@@ -710,7 +719,8 @@ Done: the music for "${video.title}" is in media/${video.slug}/music.wav (${musi
   if (!studio && scenes.some(isSlow)) {
     const shown = (s) => previewAt === null || (s.from < frameAt(previewAt + previewSeconds) && s.from + s.frames > frameAt(previewAt));
     const { ready, missing } = prerendered(scenes, props, dir, shown);
-    if (missing.length) {
+    // A storyboard draws a missing one live, for its one frame.
+    if (missing.length && !storyboard) {
       const once = await bundle({ entryPoint: ENTRY, publicDir });
       try {
         await renderSlowScenes(missing, props, dir, once);
@@ -723,6 +733,22 @@ Done: the music for "${video.title}" is in media/${video.slug}/music.wav (${musi
       link(ready.get(scene.id));
       scene.map = { ...scene.map, prerendered: ready.get(scene.id) };
     }
+  }
+  if (storyboard) {
+    console.log(`Storyboard for "${video.title}": bundling...`);
+    const serveUrl = await bundle({ entryPoint: ENTRY, publicDir });
+    try {
+      const page = await makeStoryboard({ title: video.title, dir, plan, timing, props, serveUrl, fps: FPS });
+      console.log(`
+Done: media/${video.slug}/render/storyboard/index.html
+  Claude cost: about $${totalSpent().toFixed(2)}
+  Open: open media/${video.slug}/render/storyboard/index.html`);
+      if (!args.includes("--no-open")) spawn("open", [page], { stdio: "ignore", detached: true }).unref();
+    } finally {
+      rmSync(serveUrl, { recursive: true, force: true });
+      rmSync(publicDir, { recursive: true, force: true });
+    }
+    return;
   }
   const propsPath = join(renderDir, "props.json");
   writeFileSync(propsPath, JSON.stringify(props));
