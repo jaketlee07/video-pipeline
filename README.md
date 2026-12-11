@@ -29,7 +29,8 @@ flowchart TD
   scenes --> voice["npm run voice<br/>credits, with your OK"]
   voice --> footage["npm run footage"]
   footage --> planreview["/plan-review<br/>picks and numbers, before the render, free"]
-  planreview --> render["npm run render"]
+  planreview --> storyboard["npm run storyboard<br/>key frames on one page, free"]
+  storyboard --> render["npm run render"]
   render --> review["review-fix workflow<br/>five specialists, up to three rounds"]
   review --> watch{{"You: watch it<br/>checkpoint 2"}}
   watch --> package["npm run package, npm run feed"]
@@ -50,7 +51,7 @@ flowchart TD
 4. **Scenes:** `npm run scenes`. The creative director writes `direction.md` first; read it and edit anything. A new visual device it proposes gets built before the render, with your OK.
 5. **Voice:** `npm run voice`, which spends ElevenLabs credits (Claude Code asks you before running it). Then play the moments the narration check lists (`npm run hear` plays them). To fix a misread, respell the word in the script and run `scenes` and `voice` again; only that paragraph is paid for.
 6. **Real people and voices,** when the story has them: approved photos with `npm run library`, and meeting clips with `npm run clips`.
-7. **Footage and render:** `npm run footage` (about $0.90). Then `/plan-review` checks every pick and on-screen number on contact sheets (`npm run plan-sheet`) before `npm run render` (20 to 30 minutes), so a wrong shot costs a re-pick rather than a render.
+7. **Footage and render:** `npm run footage` (about $0.90). Then `/plan-review` checks every pick and on-screen number on contact sheets (`npm run plan-sheet`) before `npm run render` (20 to 30 minutes), so a wrong shot costs a re-pick rather than a render. `npm run storyboard` shows you about 20 key frames on one page first, as the video will draw them, each with its time and the line said over it (free, under a minute): say which to change by number.
 8. **Review:** `npm run review` and the youtube-reviewer agent, or the **review-fix** workflow for up to three rounds of review, fix and check. Fixes that need credits, your ears or your judgment come back to you as a list.
 9. **Checkpoint 2:** watch the render with the review beside you. `npm run watch` opens it in QuickTime (`--at=2:13` to jump), and `npm run hear -- "<title words>" --at=2:13` plays a moment's sound.
 10. **Package:** `npm run package`, then `npm run feed` to see the thumbnails among real ones. Upload by hand, following `package/upload.txt` top to bottom.
@@ -117,6 +118,7 @@ One line each here. Each command links to [everything it does](docs/Commands.md)
 | --- | --- | --- |
 | [`npm run render`](docs/Commands.md#npm-run-render) | Remotion assembles the video: pictures, tags, clips, music, sound effects, captions and the end screen. | Claude, about $0.20 (tags); 20 to 30 minutes |
 | [`npm run look`](docs/Commands.md#npm-run-look) | A rendered video's key moments redrawn in each look, side by side, to pick one by eye. | Free |
+| [`npm run storyboard`](docs/Commands.md#npm-run-storyboard) | Before the render: about 20 key frames as stills on one page, each with its time, why it was picked and what's said over it. | Free; under a minute |
 | [`npm run plan-sheet`](docs/Commands.md#npm-run-plan-sheet) | Before the render: every pick on numbered contact sheets, and an index of what each scene shows and says, for `/plan-review`. | Free |
 | [`npm run review`](docs/Commands.md#npm-run-review) | Stills, contact sheets and measurements for the youtube-reviewer agent. | Free |
 | [`npm run watch`](docs/Commands.md#npm-run-watch) | Opens the render in QuickTime Player, at a time if you give one. | Free |

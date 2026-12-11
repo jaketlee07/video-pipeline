@@ -27,6 +27,6 @@ A wrong shot caught here costs a re-pick. Caught after the render, it costs anot
 5. **Fix, then render.**
    - Apply the fixes that need **nothing** with the `fix-video` skill: re-picks with `npm run footage -- "<words>" --redo=<scenes>` (cents), or edits to `scenes.json`. Log each one in `fixes.md`.
    - Bring the owner the ones that need a download or a decision.
-   - Then `npm run plan-sheet` again to see the re-picks, and render.
+   - Then `npm run plan-sheet` again to see the re-picks, and `npm run storyboard` for the owner to see the key frames as the video will draw them (free), and render.
 
 Tell the owner the verdict, the number of fixes made and anything waiting on them. Mention that this review costs no API money.

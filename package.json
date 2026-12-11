@@ -20,6 +20,7 @@
     "footage": "node src/footage.mjs",
     "earth": "node src/earth.mjs",
     "render": "node src/render.mjs",
+    "storyboard": "node src/render.mjs --storyboard",
     "look": "node src/look-check.mjs",
     "n8n:up": "docker compose up -d",
     "n8n:down": "docker compose down",
