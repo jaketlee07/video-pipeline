@@ -66,7 +66,8 @@ Use a dedicated Gmail for the channel, run the channel as a Brand Account, and l
 - [ ] Create the YouTube channel as a Brand Account under that Gmail
 - [ ] Add your personal Gmail as an owner so you can switch in without logging out
 - [ ] Sign up for a Pexels API key, ElevenLabs, Canva and socials with the channel Gmail
-- [ ] Claim @EverydayCaseStudy on YouTube, and grab everydaycasestudy on TikTok and Instagram for Shorts reposts
+- [x] Claim @EverydayCaseStudy on YouTube (confirmed December 11, 2026: youtube.com/@everydaycasestudy is the channel)
+- [ ] Grab everydaycasestudy on TikTok and Instagram for Shorts reposts
 - [ ] Link to your existing AdSense account once eligible (AdSense is per person, not per channel; only one allowed)
 - [ ] Use personal devices and accounts only
 - [ ] Later: custom domain email via Google Workspace once sponsors reach out
