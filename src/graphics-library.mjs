@@ -142,7 +142,9 @@ async function main() {
     rmSync(serveUrl, { recursive: true, force: true });
     rmSync(pub, { recursive: true, force: true });
   }
-  writeFileSync(join(OUT, "index.html"), page(lookId, rows, photo && photo.replace(MEDIA, "media/")));
+  // The page lists every graphic rendered so far, not just this run's (--only).
+  const all = SAMPLES.filter((s) => existsSync(join(OUT, `${s.id}.mp4`))).map((s) => rows.find((r) => r.id === s.id) ?? { ...s, stills: ["over", ...PLACES].filter((p) => existsSync(join(OUT, `${s.id}-${p}.jpg`))).map((place) => ({ place, file: `${s.id}-${place}.jpg` })) });
+  writeFileSync(join(OUT, "index.html"), page(lookId, all, photo && photo.replace(MEDIA, "media/")));
   console.log(`\nDone: media/channel/graphics/index.html\n  Open: open media/channel/graphics/index.html`);
   if (!args.includes("--no-open")) spawn("open", [join(OUT, "index.html")], { stdio: "ignore", detached: true }).unref();
 }
