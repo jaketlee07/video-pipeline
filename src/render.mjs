@@ -616,7 +616,10 @@ async function main() {
   const spoken = Math.max(timing.duration, (last.from + last.frames) / FPS);
   const ends = spoken + LAST_HOLD_SECONDS;
   last.frames = frameAt(ends) - last.from;
-  scenes.push({ id: last.id + 1, from: frameAt(ends), frames: frameAt(END_SCREEN_SECONDS), kind: "end" });
+  // Past every scene's id, not just the last one's: a scene split later takes the next
+  // free id while sitting mid-video, and the end screen once shared it, wearing that
+  // scene's label and logo (Buc-ee's, 2026-12-10).
+  scenes.push({ id: Math.max(...scenes.map((x) => x.id)) + 1, from: frameAt(ends), frames: frameAt(END_SCREEN_SECONDS), kind: "end" });
   const clips = overlays.map((o) => ({
     id: o.id,
     src: o.file,
