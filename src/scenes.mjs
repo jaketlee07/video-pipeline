@@ -114,7 +114,7 @@ const Scene = z.object({
       url: z.string().nullable().describe("The source's link from the brief, or null"),
       trail: z
         .boolean()
-        .describe("True when the narration ties this record to ones shown before it, as a paper trail (the deal, then the bond, then the filing): it swings forward out of the earlier records floating behind it. Otherwise false"),
+        .describe("True when this record follows from ones shown before it, as a paper trail: it swings forward out of the earlier records, which float behind it. Use it whenever three or more records in a row follow from one another in one case, deal or decision (an application, then the agreement, then the suit, then the ruling; the deal, then the bond, then the filing), marking each one after the first, so the viewer sees the chain grow. Also when the narration ties one record to earlier ones. Otherwise false"),
     })
     .nullable()
     .describe("For document scenes only, otherwise null"),

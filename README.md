@@ -91,7 +91,7 @@ One line each here. Each command links to [everything it does](docs/Commands.md)
 
 | Command | What it does | Cost |
 | --- | --- | --- |
-| [`npm run direction`](docs/Commands.md#npm-run-direction) | The creative director: this video's structure, opening, signature visual, mix, tags, music, tests and look. | Claude, about $0.30 |
+| [`npm run direction`](docs/Commands.md#npm-run-direction) | The creative director: this video's structure, opening, signature visual, mix, 3D shot, tags, music, tests and look. | Claude, about $0.30 |
 | [`npm run scenes`](docs/Commands.md#npm-run-scenes) | Tidies your script edits, then plans every scene: what's on screen and when. | Claude |
 | [`npm run photos`](docs/Commands.md#npm-run-photos) | Adds photo sets to a plan: a person with name and role, two side by side, prints, a sequence. | Claude |
 | [`npm run voice`](docs/Commands.md#npm-run-voice) | The narrator reads the script, with the timing of every word. Checks the claims log first. | ElevenLabs, about 1 credit a character |

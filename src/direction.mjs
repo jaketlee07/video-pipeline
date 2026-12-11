@@ -17,7 +17,7 @@
 //
 // Writes media/<slug>/direction.md, which the stages read (edit it freely before
 // npm run scenes), and direction.json. Which stage reads what:
-//   - the scene planner: Structure, Opening, Signature visual, Ending, Mix, Look and Avoid;
+//   - the scene planner: Structure, Opening, Signature visual, Ending, Mix, 3D, Look and Avoid;
 //   - the beats: Signature visual, Tags, Look and Avoid;
 //   - the music: Music and Avoid;
 //   - the render: the look in direction.json.
@@ -38,7 +38,7 @@ import { parseScript } from "./script.mjs";
 const MEDIA = fileURLToPath(new URL("../media/", import.meta.url));
 const TESTS_PATH = join(MEDIA, "channel", "tests.md");
 const READS = {
-  scenes: ["Structure", "Opening", "Signature visual", "Ending", "Mix", "Look", "Avoid"],
+  scenes: ["Structure", "Opening", "Signature visual", "Ending", "Mix", "3D", "Look", "Avoid"],
   beats: ["Signature visual", "Tags", "Look", "Avoid"],
   music: ["Music", "Avoid"],
 };
@@ -49,6 +49,13 @@ const Direction = z.object({
   signature: z.object({ name: z.string(), what: z.string(), where: z.string().describe("Where it appears, comes back and pays off") }),
   ending: z.string().describe("What the last shot shows, and why"),
   mix: z.object({ more: z.array(z.string()), less: z.array(z.string()), why: z.string() }),
+  threeD: z
+    .object({
+      shot: z.enum(["building rising", "building sinking", "never-built frame", "relief map", "bar map", "paper trail", "none"]),
+      where: z.string().describe("The part and the moment, or empty for none"),
+      why: z.string().describe("Why it suits this story and its material is there, or why none does"),
+    })
+    .describe("The 3D shot from the catalog that suits this story, if any"),
   tags: z.string(),
   music: z.string(),
   avoid: z.array(z.string()),
@@ -137,6 +144,8 @@ function markdownOf(d, title) {
     d.ending,
     "## Mix",
     `More: ${d.mix.more.join(", ") || "as usual"}. Less: ${d.mix.less.join(", ") || "as usual"}. ${d.mix.why}`,
+    "## 3D",
+    d.threeD.shot === "none" ? `None. ${d.threeD.why}` : `**A ${d.threeD.shot}**, ${d.threeD.where}. ${d.threeD.why}`,
     "## Tags",
     d.tags,
     "## Music",
@@ -200,6 +209,7 @@ export async function makeDirection({ video, dir, markdown, dry = false }) {
   const declared = declareTests(video.slug, d.tests);
   console.log(`  Structure: ${d.structure}
   Signature visual: ${d.signature.name}
+  3D: ${d.threeD.shot === "none" ? "none" : `a ${d.threeD.shot}, ${d.threeD.where}`}
   Avoiding: ${d.avoid.join("; ")}
   Tests: ${d.tests.map((t) => t.name).join("; ")}${declared ? ` (added to media/channel/tests.md)` : ""}
   New devices to build: ${d.newDevices.map((n) => `${n.name} (${n.size})`).join("; ") || "none"}
