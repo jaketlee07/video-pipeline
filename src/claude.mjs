@@ -92,8 +92,37 @@ function logUsage(label, model, usage) {
  * all the text Claude wrote. Server-side fallback is on where the model has it
  * (not Haiku 5.5), so a safety decline is retried on Anthropic's recommended
  * fallback model.
+ *
+ * A `format` whose schema compiles to more than structured output allows
+ * ("compiled grammar is too large") is asked for again as plain JSON: the schema
+ * goes in the prompt, and the answer is checked against it (one more try if it
+ * doesn't fit). Splitting a schema keeps the guarantee, so prefer that where the
+ * call allows it (the scene details are split by kind).
  */
-export async function ask({ label, system, user, tools, format, effort = "high", maxTokens = 64000, model = modelFor(label) }) {
+export async function ask(options) {
+  try {
+    return await askOnce(options);
+  } catch (err) {
+    if (!options.format || !/compiled grammar is too large/i.test(err.message)) throw err;
+    console.log(`   ${options.label}: its schema is too big for structured output, so asking for plain JSON checked against it.`);
+    const { format, user } = options;
+    const asJson = `${user}\n\n<output_format>\nAnswer with one JSON object and nothing else (no code fence, no words before or after it). It must match this JSON Schema exactly: every property present, and null wherever the schema allows null and nothing applies.\n${JSON.stringify(format.schema)}\n</output_format>`;
+    let problem = "";
+    for (let tries = 1; ; tries++) {
+      const text = await askOnce({ ...options, format: undefined, user: problem ? `${asJson}\n\nYour last answer didn't fit the schema: ${problem}. Answer again, fixing that.` : asJson });
+      const json = text.slice(text.indexOf("{"), text.lastIndexOf("}") + 1);
+      try {
+        format.parse(json);
+        return json;
+      } catch (bad) {
+        if (tries >= 2) throw new Error(`${options.label}: the plain JSON answer didn't fit the schema twice. ${bad.message.slice(0, 500)}`);
+        problem = bad.message.slice(0, 1500);
+      }
+    }
+  }
+}
+
+async function askOnce({ label, system, user, tools, format, effort = "high", maxTokens = 64000, model = modelFor(label) }) {
   const messages = [{ role: "user", content: user }];
   const fallback = !model.startsWith("claude-haiku");
   let text = "";

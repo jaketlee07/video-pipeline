@@ -243,8 +243,16 @@ const Scene = z.object({
 const Plan = z.object({ scenes: z.array(Scene.omit({ flow: true, chart: true, document: true, map: true })) });
 const withScene = (field) => z.object({ scene: z.number().int().describe("The scene's number") }).extend(Scene.shape[field].unwrap().shape);
 // Tally and lines maps get a call of their own, for the same reason.
-const MapDetails = z.object({ maps: z.array(withScene("map")) });
-const Details = z.object({ flows: z.array(withScene("flow")), charts: z.array(withScene("chart")), documents: z.array(withScene("document")) });
+export const MapDetails = z.object({ maps: z.array(withScene("map")) });
+// The diagrams, charts and documents get a call per kind: since the chart and
+// document fields grew (2026-12-09), the three together compile to more than the
+// API allows ("compiled grammar is too large", 2026-12-10).
+export const DETAIL_KINDS = [
+  ["flow", "flows"],
+  ["chart", "charts"],
+  ["document", "documents"],
+];
+export const detailSchema = (key, plural) => z.object({ [plural]: z.array(withScene(key)) });
 
 const MAX_PLAN_CALLS = 4;
 
@@ -385,16 +393,18 @@ async function main() {
   const detailed = scenes.map((s, i) => ({ s, n: i + 1 })).filter(({ s }) => ["flow", "chart", "document"].includes(s.type));
   for (const s of scenes) Object.assign(s, { flow: null, chart: null, document: null });
   if (detailed.length) {
-    const list = detailed.map(({ s, n }) => `[${n}] ${s.type}: ${s.visual}\n${sentences.slice(s.first - 1, s.last).map((x) => x.text).join(" ")}`).join("\n\n");
-    const reply = await ask({
-      label: "scene details",
-      system: prompt("channel"),
-      user: prompt("scene-details", { title: video.title, brief, scenes: list }),
-      format: betaZodOutputFormat(Details),
-    });
-    const details = Details.parse(JSON.parse(reply));
-    for (const [list, key] of [[details.flows, "flow"], [details.charts, "chart"], [details.documents, "document"]]) {
-      for (const { scene, ...rest } of list) if (scenes[scene - 1]?.type === key) scenes[scene - 1][key] = rest;
+    for (const [key, plural] of DETAIL_KINDS) {
+      const these = detailed.filter(({ s }) => s.type === key);
+      if (!these.length) continue;
+      const list = these.map(({ s, n }) => `[${n}] ${s.type}: ${s.visual}\n${sentences.slice(s.first - 1, s.last).map((x) => x.text).join(" ")}`).join("\n\n");
+      const schema = detailSchema(key, plural);
+      const reply = await ask({
+        label: "scene details",
+        system: prompt("channel"),
+        user: prompt("scene-details", { title: video.title, brief, scenes: list }),
+        format: betaZodOutputFormat(schema),
+      });
+      for (const { scene, ...rest } of schema.parse(JSON.parse(reply))[plural]) if (scenes[scene - 1]?.type === key) scenes[scene - 1][key] = rest;
     }
     // Charts of a series an agency publishes take its official figures (src/officialdata.mjs).
     for (const { s, n } of detailed.filter(({ s }) => s.type === "chart" && s.chart?.data)) {
