@@ -14,7 +14,7 @@ The pipeline is a chain of npm commands (README, "How a video moves"). Your job 
 - **Checkpoint 1.** After the draft, the owner checks the claims log, fact-checks the brief, reads the script and sets the row to Approved (in Notion, or `! npm run approve -- "<words>"`).
 - **Never run `npm run go` or `npm run approve` yourself.** When the owner says "go" or "approve it" in chat, give them the line to type, with the `!`.
 - **Checkpoint 2.** The owner watches the render with the review beside them. `npm run watch -- "<words>"` opens it in QuickTime (`--at=2:13` jumps there).
-- **Spending.** Before anything that spends ElevenLabs credits (`voice`, `sfx`, `music:library`), say what it will cost and wait for a yes. About 1 credit per character of narration; a re-voice only pays for changed paragraphs. Claude API steps are fine as part of a stage the owner asked for; say what they cost afterwards (status adds it up).
+- **Spending.** Before anything that spends ElevenLabs credits (`voice`, `sfx`, `music:library`), say what it will cost and wait for a yes. About 0.45 credits per character of narration (the Buc-ee's video: 5,984 for 13,598 characters, 2026-12-10); a re-voice only pays for changed paragraphs. Claude API steps are fine as part of a stage the owner asked for; say what they cost afterwards (status adds it up).
 - **Downloads** of recordings or photos: name the file, the source and the size, and ask, unless the owner has already delegated the choice for this video.
 - **Uploading** to YouTube. The pipeline can't upload; the owner does it from `package/upload.txt`.
 
@@ -32,6 +32,7 @@ The pipeline is a chain of npm commands (README, "How a video moves"). Your job 
 8. **Plan review,** before the render: the `plan-review` skill (free). Contact sheets of every pick (`npm run plan-sheet`), then plan-reviewer agents in parallel on the pictures in stretches and on the numbers against the brief. Fix the wrong shots and numbers it finds now, while they cost a re-pick rather than a render.
 9. **Render:** `npm run render -- "<words>"`, 20 to 30 minutes, so run it in the background. `--preview 120` renders 30 s from 2:00 to check one spot.
 10. **Review:** `npm run review -- "<words>"`, then the **youtube-reviewer** agent (video review). Fix what it lists with the `fix-video` skill, render again, and have the reviewer re-check what failed. Then checkpoint 2.
+   - **Gemini watches and listens to every render before the owner does** (the owner's rule, 2026-12-11): after each full render, run `npm run gemini-review -- "<words>"` (the whole video with its sound, about $0.30) and `npm run music-check -- "<words>"` (about $0.08), and fold their spots into the reviewer's re-check. Never hand the owner a render Gemini hasn't seen, and say what both found when you do.
    - When the owner asks for the loop, run the saved **review-fix** workflow instead, with args `{ video: "<words>", round: N }`. It does one round: five specialist reviewers at once (picture, sound, facts on screen, story and pacing, packaging) merged into one review, then fix what needs nothing, then check each fix. Render in full between rounds (in the background), and stop after three rounds or when nothing doable is left. Bring the owner its waiting list (credits, ears, downloads, decisions) and its cost.
 11. **Publish:** the `publish` skill.
 
