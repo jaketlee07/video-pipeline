@@ -2,10 +2,11 @@
 // planned, one Claude call (about $0.30) decides how this video looks and sounds:
 //   - its on-screen structure, its opening and one signature visual that comes back;
 //   - which kinds of scene to lean on and which to use less;
-//   - how its tags work, and its music arc;
+//   - how its tags work, which graphics from the library suit it, and its music arc;
 //   - what the last two videos did that it won't repeat;
 //   - one or two tests to learn from;
-//   - any new visual device worth building for it;
+//   - any new visual device worth building for it, and any new graphic (these go
+//     to media/channel/graphics-proposals.md, src/graphics-proposals.mjs);
 //   - which look it wears (looks/, src/looks.mjs): palette, type, photo grade,
 //     labels, tags and cuts, with a runner-up to compare (npm run look).
 // The narrator, the thumbnail style and the captions stay fixed as the channel's
@@ -18,16 +19,18 @@
 // Writes media/<slug>/direction.md, which the stages read (edit it freely before
 // npm run scenes), and direction.json. Which stage reads what:
 //   - the scene planner: Structure, Opening, Signature visual, Ending, Mix, 3D, Look and Avoid;
-//   - the beats: Signature visual, Tags, Look and Avoid;
+//   - the beats: Signature visual, Tags, Graphics, Look and Avoid;
 //   - the music: Music and Avoid;
 //   - the render: the look in direction.json.
-// Its tests are added to media/channel/tests.md. A new device isn't drawn until
-// it's built (by Claude Code, with the owner's OK); until then the planner uses
-// the nearest scene type.
+// Its tests are added to media/channel/tests.md. A new device or graphic isn't
+// drawn until it's built (by Claude Code, with the owner's OK); until then the
+// planner uses the nearest scene type or graphic.
 import { appendFileSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { betaZodOutputFormat } from "@anthropic-ai/sdk/helpers/beta/zod";
+import { catalogText } from "./graphics-catalog.mjs";
+import { proposeGraphics } from "./graphics-proposals.mjs";
 import { z } from "zod";
 import { ask, prompt, totalSpent } from "./claude.mjs";
 import { DEFAULT_LOOK, brandKeeps, loadLook, lookIds, lookMenu } from "./looks.mjs";
@@ -39,7 +42,7 @@ const MEDIA = fileURLToPath(new URL("../media/", import.meta.url));
 const TESTS_PATH = join(MEDIA, "channel", "tests.md");
 const READS = {
   scenes: ["Structure", "Opening", "Signature visual", "Ending", "Mix", "3D", "Look", "Avoid"],
-  beats: ["Signature visual", "Tags", "Look", "Avoid"],
+  beats: ["Signature visual", "Tags", "Graphics", "Look", "Avoid"],
   music: ["Music", "Avoid"],
 };
 
@@ -60,7 +63,11 @@ const Direction = z.object({
   music: z.string(),
   avoid: z.array(z.string()),
   tests: z.array(z.object({ name: z.string(), change: z.string(), expect: z.string(), gradeAt: z.string().describe("48h, 7d or 28d, or several") })).describe("One or two"),
+  graphics: z.string().describe("Which graphics from the library suit this story, for which moments, and how often; or why none"),
   newDevices: z.array(z.object({ name: z.string(), what: z.string(), why: z.string(), size: z.enum(["small", "medium"]) })).describe("At most two; often none"),
+  newGraphics: z
+    .array(z.object({ name: z.string(), what: z.string().describe("What it draws and how it moves"), moment: z.string().describe("The script's words it's for"), why: z.string().describe("Why no graphic in the library fits"), size: z.enum(["small", "medium"]) }))
+    .describe("At most two; often none"),
   look: z.object({ id: z.enum(lookIds()), why: z.string(), runnerUp: z.enum(lookIds()) }),
 });
 
@@ -106,6 +113,7 @@ export function summary(slug, title) {
     ["pages wiping between dates", count((s) => s.website?.dates?.length)],
     ["key lines", count((s) => s.text && s.type !== "title" && s.type !== "number")],
     ["meeting clips", read("clips/clips.json")?.length ?? 0],
+    ["graphics", (read("beats.json")?.beats ?? []).filter((b) => b.kind === "graphic").length],
   ].filter(([, n]) => n);
   const music = (read("music.json")?.moods ?? []).map((m) => m.mood).filter((m, i, a) => m !== a[i - 1]);
   const lines = [
@@ -148,6 +156,8 @@ function markdownOf(d, title) {
     d.threeD.shot === "none" ? `None. ${d.threeD.why}` : `**A ${d.threeD.shot}**, ${d.threeD.where}. ${d.threeD.why}`,
     "## Tags",
     d.tags,
+    "## Graphics",
+    d.graphics,
     "## Music",
     d.music,
     "## Look",
@@ -160,6 +170,10 @@ function markdownOf(d, title) {
     d.newDevices.length
       ? `${d.newDevices.map((n) => `- **${n.name}** (${n.size}): ${n.what} Why: ${n.why}`).join("\n")}\n\nNot drawn yet. Claude Code builds one with the owner's OK before the render; until then the planner uses the nearest scene type.`
       : "None: the catalog covers it.",
+    "## New graphics",
+    d.newGraphics.length
+      ? `${d.newGraphics.map((n) => `- **${n.name}** (${n.size}): ${n.what} For: ${n.moment}. Why: ${n.why}`).join("\n")}\n\nProposed in media/channel/graphics-proposals.md. Not drawn until the owner says yes and Claude Code builds it; until then the beats use the nearest graphic in the library.`
+      : "None: the library covers it.",
   ].join("\n\n");
 }
 
@@ -194,7 +208,7 @@ export async function makeDirection({ video, dir, markdown, dry = false }) {
   const reply = await ask({
     label: "direction",
     system: prompt("channel"),
-    user: prompt("direction", { title: video.title, pitch, script, recent: recent.join("\n\n") || "No earlier videos yet.", catalog: prompt("devices"), looks: lookMenu(), brand: brandKeeps() }),
+    user: prompt("direction", { title: video.title, pitch, script, recent: recent.join("\n\n") || "No earlier videos yet.", catalog: `${prompt("devices")}\n\nGraphics library (placed with the beats, over a shot or full screen)\n${catalogText()}`, looks: lookMenu(), brand: brandKeeps() }),
     format: betaZodOutputFormat(Direction),
     maxTokens: 16000,
   });
@@ -207,12 +221,14 @@ export async function makeDirection({ video, dir, markdown, dry = false }) {
   writeFileSync(join(dir, "direction.json"), `${JSON.stringify({ at: new Date().toISOString(), ...d }, null, 2)}\n`);
   writeFileSync(join(dir, "direction.md"), `${markdownOf(d, video.title)}\n`);
   const declared = declareTests(video.slug, d.tests);
+  const proposed = proposeGraphics(d.newGraphics, { from: "the creative director", video: video.title });
   console.log(`  Structure: ${d.structure}
   Signature visual: ${d.signature.name}
   3D: ${d.threeD.shot === "none" ? "none" : `a ${d.threeD.shot}, ${d.threeD.where}`}
   Avoiding: ${d.avoid.join("; ")}
   Tests: ${d.tests.map((t) => t.name).join("; ")}${declared ? ` (added to media/channel/tests.md)` : ""}
   New devices to build: ${d.newDevices.map((n) => `${n.name} (${n.size})`).join("; ") || "none"}
+  New graphics proposed: ${d.newGraphics.map((n) => `${n.name} (${n.size})`).join("; ") || "none"}${proposed.length ? " (added to media/channel/graphics-proposals.md)" : ""}
   Look: ${d.look.id} (runner-up ${d.look.runnerUp}). See both: npm run look -- "${video.title}" --looks=${d.look.id},${d.look.runnerUp}
   media/${video.slug}/direction.md`);
   return d;

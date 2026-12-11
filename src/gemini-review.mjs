@@ -14,12 +14,17 @@
 // resolution, then the first 60 seconds at high resolution, where most viewers
 // decide. Writes media/<slug>/review/gemini.md and gemini.json, each spot tied to its
 // scene; the reviewer agent reads them as a second opinion and checks each against
-// a still before acting on it. The upload is deleted once Gemini has watched it.
+// a still before acting on it. It also names the moments a drawn graphic would land
+// better than what's on screen, from the library or a new one; new ones go to
+// media/channel/graphics-proposals.md for the owner. The upload is deleted once
+// Gemini has watched it.
 import { existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { forget, LISTEN_MODEL, listen, upload, videoForGemini } from "./gemini.mjs";
+import { GRAPHICS } from "./graphics-catalog.mjs";
+import { proposeGraphics } from "./graphics-proposals.mjs";
 import { keepEarlier, videoDir } from "./paths.mjs";
 
 const FIRST = 60;
@@ -44,6 +49,10 @@ What's deliberate, so not a problem:
 - the video asks viewers one question in the comments just before its final line, on purpose;
 - years, data and aerial photos up to today's date (given below) are real, even when they're newer than what you know.
 
+Then the graphics: name the few moments (at most five) where a drawn graphic would land the point better than what's on screen, because a number, a change, a comparison, a split of money, a run of dates, a chain of owners or a quote is the point and the picture doesn't show it. The video can draw these, over a shot or full screen:
+${Object.entries(GRAPHICS).map(([name, k]) => `- ${name}: ${k.what}`).join("\n")}
+Use one of those names when it fits; when none does, describe the graphic you'd want as "new", with a short name. A graphic can only show what the narration says. None is a fine answer.
+
 Give times as MM:SS from the start of the video, as exact as you can, and say what's seen and heard there. For each, say what to change, concretely. Don't invent problems: an empty list is a fine answer, and a small thing marked small is better than a guess marked bad. Say also what works, so it's kept.`;
 
 const spot = {
@@ -59,14 +68,27 @@ const spot = {
   },
   required: ["at", "until", "kind", "severity", "seen", "heard", "fix"],
 };
+const graphicIdea = {
+  type: "object",
+  properties: {
+    at: { type: "string", description: "MM:SS" },
+    heard: { type: "string", description: "what's said there" },
+    graphic: { type: "string", description: "the library graphic's name, or 'new'" },
+    name: { type: "string", description: "for a new one: a short name; otherwise the same as graphic" },
+    what: { type: "string", description: "what it would show there, with the narration's own numbers or words" },
+    why: { type: "string", description: "why it beats what's on screen (for a new one, also why no library graphic fits)" },
+  },
+  required: ["at", "heard", "graphic", "name", "what", "why"],
+};
 const WHOLE = {
   type: "object",
   properties: {
     overall: { type: "string", description: "three or four sentences: would this hold a viewer who clicked, and where does it lose them" },
     works: { type: "string", description: "what to keep" },
     spots: { type: "array", items: spot },
+    graphics: { type: "array", items: graphicIdea, description: "moments a drawn graphic would land better; at most five, often fewer" },
   },
-  required: ["overall", "works", "spots"],
+  required: ["overall", "works", "spots", "graphics"],
 };
 const OPENING = {
   type: "object",
@@ -99,6 +121,14 @@ function table(spots, props) {
     .sort((a, b) => seconds(a.at) - seconds(b.at))
     .map((s) => `| ${s.at}${s.until && s.until !== s.at ? `–${s.until}` : ""} | ${sceneAt(props, seconds(s.at))} | ${s.severity} | ${s.kind} | ${cell(s.seen)} | ${cell(s.heard)} | ${cell(s.fix)} |`);
   return ["| At | Scene | How bad | Kind | Seen | Heard | Fix |", "|---|---|---|---|---|---|---|", ...rows].join("\n") + "\n";
+}
+
+function graphicsTable(ideas, props) {
+  if (!ideas.length) return "None suggested.\n";
+  const rows = [...ideas]
+    .sort((a, b) => seconds(a.at) - seconds(b.at))
+    .map((g) => `| ${g.at} | ${sceneAt(props, seconds(g.at))} | ${GRAPHICS[String(g.graphic).toLowerCase()] ? g.graphic : `new: ${cell(g.name)}`} | ${cell(g.heard)} | ${cell(g.what)} | ${cell(g.why)} |`);
+  return ["| At | Scene | Graphic | Heard | What it would show | Why |", "|---|---|---|---|---|---|", ...rows].join("\n") + "\n";
 }
 
 /** Gemini's watch of one video's render. */
@@ -144,7 +174,16 @@ export async function geminiReview(video, { force = false, model = LISTEN_MODEL 
       `## The whole video`,
       `${whole.overall}\n\n**Keep:** ${whole.works}`,
       table(whole.spots ?? [], props),
+      `## Graphics it would add`,
+      graphicsTable(whole.graphics ?? [], props),
     ].join("\n\n");
+    // New graphics go to the owner's list of proposals.
+    const fresh = (whole.graphics ?? []).filter((g) => !GRAPHICS[String(g.graphic).toLowerCase()]);
+    const proposed = proposeGraphics(
+      fresh.map((g) => ({ name: g.name, what: g.what, moment: `${g.at} ("${g.heard}")`, why: g.why })),
+      { from: "Gemini's render review", video: video.title },
+    );
+    if (proposed.length) console.log(`New graphics proposed: ${proposed.join(", ")} (media/channel/graphics-proposals.md)`);
     mkdirSync(out, { recursive: true });
     for (const [name, text] of [["gemini.json", JSON.stringify(result, null, 2) + "\n"], ["gemini.md", md + "\n"]]) {
       keepEarlier(join(out, name));

@@ -4,13 +4,17 @@
 //   - tag: a number the narrator says, big over the picture as it's said, counting up
 //   - label: what a photo shows, named at the top left
 //   - logo: a company's logo or a city's seal sliding in as it's named
+//   - graphic: one from the graphics library (src/graphics-catalog.mjs) drawn over
+//     the shot or full screen: a counter, a money stack, a timeline, a quote card...
 // Claude picks them (src/prompts/beats.md, about $0.20). Every one is checked
 // against the narration: a tag's number must be said in its shot, a cue must be
 // words the narrator really says, and a label goes only on a photo whose source
 // title names it. A tag over a map never covers a name drawn on it (a pin, an
 // area, a nearby city): it moves to the top of the frame, or is left out. No time
 // phrases ("5 DAYS LATER"), no number a page already shows, and the same tag at
-// most twice a video. Kept in media/<slug>/beats.json and planned again only when
+// most twice a video. A graphic shows only numbers said in its shot (years said
+// anywhere), names the narration has named and quotes in its own words, its sums
+// add up, and while it's up no other beat comes in. Kept in media/<slug>/beats.json and planned again only when
 // the shots or the narration change (or with npm run render -- <video> --beats);
 // beats added or taken out of its `raw` by hand stay that way in the new plan.
 import { createHash } from "node:crypto";
@@ -20,6 +24,7 @@ import { betaZodOutputFormat } from "@anthropic-ai/sdk/helpers/beta/zod";
 import { z } from "zod";
 import { ask, prompt } from "./claude.mjs";
 import { directionFor } from "./direction.mjs";
+import { catalogText, GRAPHICS, PLACES, specProblem, truthProblem } from "./graphics-catalog.mjs";
 import { prepareLogos } from "./logos.mjs";
 import { clock } from "./parts.mjs";
 import { groundNames, overlaps, siteMark, tagBox, W } from "../remotion/screen.js";
@@ -28,11 +33,14 @@ const Plan = z.object({
   beats: z.array(
     z.object({
       shot: z.number().int(),
-      kind: z.enum(["tag", "label", "logo"]),
+      kind: z.enum(["tag", "label", "logo", "graphic"]),
       text: z.string().nullable().describe("tag: the number as shown; label: the name; logo: null"),
       note: z.string().nullable().describe("tag: what it counts; label: the town and state, or null; logo: null"),
       brand: z.string().nullable().describe("logo: the English Wikipedia article title; otherwise null"),
-      cue: z.string().nullable().describe("tag and logo: two to four words copied exactly from the shot's narration; label: null"),
+      cue: z.string().nullable().describe("tag, logo and graphic: two to four words copied exactly from the shot's narration; label: null"),
+      graphic: z.enum(Object.keys(GRAPHICS)).nullable().describe("graphic: its name in the library; otherwise null"),
+      place: z.enum(PLACES).nullable().describe("graphic: where it goes; otherwise null"),
+      spec: z.string().nullable().describe("graphic: its fields as one JSON object, as the library lists them; otherwise null"),
     }),
   ),
 });
@@ -45,6 +53,10 @@ const TAG_SECONDS = 4.5;
 const MAX_PER_SHOT = 3;
 // A label comes in just after the cut.
 const LABEL_AT = 0.35;
+// A graphic stays up at most this long, and needs at least the second figure
+// to play its move and be read.
+const GRAPHIC_SECONDS = 5.5;
+const GRAPHIC_MIN = 2.6;
 
 const plainWord = (text) => text.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "");
 
@@ -70,7 +82,8 @@ const numberIn = (text) => {
 // for "quadrupled").
 const SPELLED = {
   one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, eleven: 11, twelve: 12,
-  fifteen: 15, twenty: 20, thirty: 30, forty: 40, fifty: 50, hundred: 100, thousand: 1000,
+  thirteen: 13, fourteen: 14, fifteen: 15, sixteen: 16, seventeen: 17, eighteen: 18, nineteen: 19,
+  twenty: 20, thirty: 30, forty: 40, fifty: 50, sixty: 60, seventy: 70, eighty: 80, ninety: 90, hundred: 100, thousand: 1000,
   double: 2, doubled: 2, twice: 2, triple: 3, tripled: 3, quadruple: 4, quadrupled: 4, half: 0.5,
 };
 
@@ -118,6 +131,35 @@ export function numberAt(said, value) {
   return null;
 }
 
+/**
+ * The years said in `said` (spokenIn's words), as digits or in words: "twenty
+ * eighteen", "nineteen ninety-five", "two thousand nine", "twenty twenty-six".
+ * A graphic's dates are checked against these: the narration says its years in
+ * words, and 2009 isn't 2011, though it's within a tag's half a percent.
+ */
+export function yearsSaid(said) {
+  const years = new Set();
+  for (const w of said) for (const m of w.text.match(/\b(1[89]\d\d|20\d\d)\b/g) ?? []) years.add(Number(m));
+  const parts = said.flatMap((w) => w.text.split(/[-\u2010-\u2014]/).map(plainWord).filter(Boolean));
+  // A two-digit number said from parts[i] ("eighteen", "ninety-five", "oh-nine").
+  const two = (i) => {
+    const [a, b] = [parts[i], parts[i + 1]];
+    if (a in TEENS) return TEENS[a];
+    if (a in TENS) return TENS[a] + (UNITS[b] ?? 0);
+    if ((a === "oh" || a === "o") && b in UNITS) return UNITS[b];
+    return null;
+  };
+  for (let i = 0; i < parts.length; i++) {
+    const century = { eighteen: 1800, nineteen: 1900, twenty: 2000 }[parts[i]];
+    if (century && two(i + 1) != null) years.add(century + two(i + 1));
+    if (parts[i] === "two" && parts[i + 1] === "thousand") {
+      const j = parts[i + 2] === "and" ? i + 3 : i + 2;
+      years.add(2000 + (two(j) ?? UNITS[parts[j]] ?? 0));
+    }
+  }
+  return years;
+}
+
 // A year on its own ("AROUND 2021") isn't worth a tag.
 const isYear = (text, value) => Number.isInteger(value) && value >= 1900 && value <= 2100 && !/[$%,]/.test(text) && (text.match(/\d+/g) ?? []).length === 1;
 
@@ -150,7 +192,7 @@ export function tagProblem(text, page = "") {
 }
 
 // One beat, as the plan names it: the shot, its kind and its words.
-const beatKey = (b) => `${b.shot}|${b.kind}|${String(b.text ?? b.brand ?? "").trim().toUpperCase()}`;
+const beatKey = (b) => `${b.shot}|${b.kind}|${String(b.text ?? b.brand ?? b.graphic ?? "").trim().toUpperCase()}`;
 
 /**
  * Hand edits survive a new plan. Beats.json keeps the plan Claude made
@@ -288,7 +330,8 @@ export async function planBeats({ video, dir, plan, timing, scenes, pickOf, cut 
     .join("\n\n");
   // Planned again when the shots, the narration, the direction or the instructions change.
   const direction = directionFor(video.slug, "beats");
-  const input = createHash("sha1").update(`${video.title}\n${listing}\n${prompt("beats", { title: "", shots: "", direction }, { lessons: false })}`).digest("hex");
+  const graphics = catalogText();
+  const input = createHash("sha1").update(`${video.title}\n${listing}\n${prompt("beats", { title: "", shots: "", direction, graphics }, { lessons: false })}`).digest("hex");
   const path = join(dir, "beats.json");
   const before = existsSync(path) ? JSON.parse(readFileSync(path, "utf8")) : null;
 
@@ -303,9 +346,10 @@ export async function planBeats({ video, dir, plan, timing, scenes, pickOf, cut 
     const reply = await ask({
       label: "beats",
       effort: "medium",
-      maxTokens: 16000,
+      // With graphics to weigh it thinks longer, and 16,000 ran out (2026-12-11).
+      maxTokens: 32000,
       system: prompt("channel"),
-      user: prompt("beats", { title: video.title, shots: listing, direction }),
+      user: prompt("beats", { title: video.title, shots: listing, direction, graphics }),
       format: betaZodOutputFormat(Plan),
     });
     ownPlan = Plan.parse(JSON.parse(reply)).beats;
@@ -315,21 +359,30 @@ export async function planBeats({ video, dir, plan, timing, scenes, pickOf, cut 
 
   // Check each against the narration and time it.
   const byShot = new Map(shots.map((s) => [s.id, s]));
+  const wholeSaid = spokenIn(timing.words, 0, Infinity);
+  const years = yearsSaid(wholeSaid);
   const kept = [];
   const dropped = [];
   for (const b of raw) {
     const shot = byShot.get(b.shot);
-    const drop = (why) => dropped.push(`${b.kind} "${b.text ?? b.brand}" in scene ${b.shot}: ${why}`);
+    const drop = (why) => dropped.push(`${b.kind} "${b.text ?? b.brand ?? b.graphic}" in scene ${b.shot}: ${why}`);
     if (!shot) {
       drop("not one of the shots");
       continue;
     }
     const said = spokenIn(timing.words, shot.start, shot.end);
-    if (b.kind !== "tag" && shot.tagsOnly) {
+    if ((b.kind === "label" || b.kind === "logo") && shot.tagsOnly) {
       drop("a page or document takes numbers only");
       continue;
     }
-    if (b.kind === "tag") {
+    if (b.kind === "graphic") {
+      const checked = checkGraphic(b, shot, { said, wholeSaid, words: timing.words, years });
+      if (checked.problem) {
+        drop(checked.problem);
+        continue;
+      }
+      kept.push({ shot: shot.id, kind: "graphic", graphic: b.graphic, g: checked.g, at: Math.max(0.2, checked.at - 0.1) });
+    } else if (b.kind === "tag") {
       const problem = tagProblem(b.text, shot.page);
       if (problem) {
         drop(problem);
@@ -385,6 +438,9 @@ export async function planBeats({ video, dir, plan, timing, scenes, pickOf, cut 
   // Per shot: in order, tags apart, before any key line, and not too many.
   const result = new Map();
   const shown = new Map();
+  // Graphics vary: never the same kind twice in a row, nor the same one twice in a video.
+  let lastGraphic = null;
+  const graphicsShown = new Set();
   for (const shot of [...shots].sort((a, b) => a.start - b.start)) {
     const length = shot.end - shot.start;
     let list = kept
@@ -398,6 +454,26 @@ export async function planBeats({ video, dir, plan, timing, scenes, pickOf, cut 
       })
       .sort((a, b) => a.at - b.at);
     const lineAt = shot.line ? shot.line.at / FPS : Infinity;
+    // One graphic a shot, with time to play before the shot's end or key line;
+    // while it's up no other beat comes in.
+    const sameAs = (b) => `${b.graphic}|${String(b.g.value ?? b.g.label ?? "").toUpperCase()}`;
+    const fits = (b) => length - b.at >= GRAPHIC_MIN && lineAt - b.at >= GRAPHIC_MIN;
+    const fresh = (b) => b.graphic !== lastGraphic && !graphicsShown.has(sameAs(b));
+    const graphic = list.find((b) => b.kind === "graphic" && fits(b) && fresh(b)) ?? null;
+    for (const b of list.filter((x) => x.kind === "graphic" && x !== graphic)) dropped.push(`graphic "${b.graphic}" in scene ${shot.id}: ${!fits(b) ? "too close to the end of its shot or its key line" : !fresh(b) ? (b.graphic === lastGraphic ? "the same graphic as the one before" : "the same graphic as earlier in the video") : "one graphic a shot"}`);
+    if (graphic) {
+      lastGraphic = graphic.graphic;
+      graphicsShown.add(sameAs(graphic));
+    }
+    if (graphic) graphic.until = Math.min(graphic.at + GRAPHIC_SECONDS, length, lineAt - 0.1);
+    list = list.filter((b) => {
+      if (b.kind === "graphic") return false;
+      if (graphic && b.at >= graphic.at - 0.3 && b.at <= graphic.until) {
+        dropped.push(`${b.kind} "${b.text ?? b.brand}" in scene ${shot.id}: a graphic is up then`);
+        return false;
+      }
+      return true;
+    });
     const out = [];
     for (const b of list) {
       const lastTag = out.findLast((x) => x.kind === "tag");
@@ -405,7 +481,7 @@ export async function planBeats({ video, dir, plan, timing, scenes, pickOf, cut 
         dropped.push(`tag "${b.text}" in scene ${shot.id}: too close to another beat or the end`);
         continue;
       }
-      if (out.length >= MAX_PER_SHOT) {
+      if (out.length >= MAX_PER_SHOT - (graphic ? 1 : 0)) {
         dropped.push(`${b.kind} "${b.text ?? b.brand}" in scene ${shot.id}: the shot has ${MAX_PER_SHOT} already`);
         continue;
       }
@@ -425,6 +501,8 @@ export async function planBeats({ video, dir, plan, timing, scenes, pickOf, cut 
         const l = logoOf.get(b.brand);
         b.logo = { src: l.file, width: l.width, height: l.height, light: Boolean(l.light) };
       }
+      // Anything up when the graphic comes in leaves for it.
+      if (graphic && b.at < graphic.at) b.until = Math.min(b.until, graphic.at - 0.15);
     }
     // Never over a name on the map: at the top instead, or left out.
     const corners = { topLeft: out.some((x) => x.kind === "label") || shot.placeLabel, topRight: out.some((x) => x.kind === "logo") };
@@ -436,6 +514,8 @@ export async function planBeats({ video, dir, plan, timing, scenes, pickOf, cut 
       out.splice(out.indexOf(b), 1);
       shown.set(b.text, shown.get(b.text) - 1);
     }
+    if (graphic) out.push(graphic);
+    out.sort((a, b) => a.at - b.at);
     if (out.length) result.set(shot.id, out);
   }
 
@@ -444,8 +524,40 @@ export async function planBeats({ video, dir, plan, timing, scenes, pickOf, cut 
   writeFileSync(path, `${JSON.stringify({ title: video.title, input, plannedAt: reused ? before.plannedAt : new Date().toISOString(), raw, beats: [...result.values()].flat(), dropped, logos, planned: ownPlan, removed }, null, 2)}\n`);
   const all = [...result.values()].flat();
   const count = (k) => all.filter((b) => b.kind === k).length;
-  console.log(`  Beats: ${count("tag")} numbers, ${count("label")} labels, ${count("logo")} logos over ${result.size} of ${shots.length} shots${dropped.length ? ` (${dropped.length} left out, listed in beats.json)` : ""}`);
+  console.log(`  Beats: ${count("tag")} numbers, ${count("label")} labels, ${count("logo")} logos, ${count("graphic")} graphics over ${result.size} of ${shots.length} shots${dropped.length ? ` (${dropped.length} left out, listed in beats.json)` : ""}`);
   return result;
+}
+
+/**
+ * A planned graphic checked against its shot: { g, at } (its fields with its kind
+ * and place, and when its cue is said, in seconds from the shot's start), or
+ * { problem }. On a page, document, map or photo set it can only go full screen,
+ * so it never covers the words or names the shot shows. `said` is the shot's
+ * words, `wholeSaid` the whole video's, `words` the timing words.
+ */
+export function checkGraphic(b, shot, { said, wholeSaid, words, years = yearsSaid(wholeSaid) }) {
+  let g;
+  try {
+    g = typeof b.spec === "string" ? JSON.parse(b.spec) : b.spec;
+  } catch {
+    return { problem: "its fields aren't JSON" };
+  }
+  if (shot.tagsOnly && b.place !== "full") return { problem: "on a page, document, map or photo set a graphic goes full screen" };
+  const problem =
+    specProblem(b.graphic, b.place, g) ??
+    truthProblem(b.graphic, g, {
+      // At any scale either way: "$400K" for a "$400,000" said.
+      numberSaid: (n) => [1, 1e3, 1e6, 1e9].some((k) => numberAt(said, n * k) != null),
+      yearSaid: (n) => years.has(n),
+      named: (name) => namedBy(words, name, shot.end),
+      text: `${shot.narration ?? ""} ${shot.page ?? ""}`,
+    });
+  if (problem) return { problem };
+  const at = cueAt(said, b.cue);
+  if (at == null) return { problem: "its cue isn't in the narration" };
+  // The planner's own fields, with nothing the renderer would take from elsewhere (a photo file).
+  const { photo, ...own } = g;
+  return { g: { ...own, kind: b.graphic, place: b.place }, at };
 }
 
 // The logos the beats show, for the description's credits (src/credits.mjs).

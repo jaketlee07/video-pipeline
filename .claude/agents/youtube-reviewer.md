@@ -23,7 +23,7 @@ Its style guide, `channels/everyday-case-study/style.md`, is what every pipeline
     - Pixabay and Coverr stock video;
     - captured web pages and news articles;
     - Remotion graphics: money-flow diagrams, bar charts with one-word headlines, maps, title cards and big numbers.
-  - Beats (`src/beats.mjs`) put number tags, place labels and logos over shots.
+  - Beats (`src/beats.mjs`) put number tags, place labels, logos and graphics from the library (`remotion/graphics/`, listed in `src/graphics-catalog.mjs`: counters, money stacks, timelines, quote cards, stamps and more) over shots or full screen.
   - Sound effects sit on cuts and beats, and music sits under the narration. `review/music-check.md`, when there is one, is Gemini's ear on the music (each part's mood, and spots where it covers words): pass its spots to the owner to hear, like the voice check's.
 - **Its rules.** These are the owner's decisions. Don't recommend against them; work within them.
   - Titles use an attention pattern that's winning in the niche now (a big number, an extreme, a fight, a contradiction, the real reason, a question...), in any form: since 2026-12-10 they don't have to be questions. Clickbait, but never more than the narration says. A small town's name never goes in a title or thumbnail headline: "THIS CITY" stands in for it. Famous places and well-known companies are fine.
@@ -139,7 +139,7 @@ These are measured notes from earlier research, plus your own knowledge. Web sea
       - text-heavy screens;
       - phone legibility;
       - glitches;
-      - whether tags, labels and motion land.
+      - whether tags, labels, graphics and motion land: a graphic readable at phone size, showing what's said as it's said, covering nothing the shot needs; and moments that want a graphic and lack one (Gemini's "Graphics it would add" lists some).
    5. **Audio,** inferred: you can't hear. Say so. Judge from loudness, the sound-effect counts, the narration check and Gemini's sound spots (mix, sound effect), and list the moments the owner should listen to.
    6. **Gemini's second opinion:** where it agrees with you, where it doesn't, and what it saw that you missed. Check each of its picture spots against a still before you adopt it, and say which you couldn't confirm. Its sound spots go to the owner's ears, never straight into a fix.
    7. **Compared with competitors:** behind, at par or ahead, concretely, against the channels above.

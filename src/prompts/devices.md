@@ -31,6 +31,7 @@ People
 
 Over every shot
 - **Beats:** numbers tagged big as they're said, labels naming a real place in a photo, and logos or seals sliding in as a company or government is named.
+- **Graphics:** drawn graphics from the library (listed below), placed with the beats on the narration's words: full screen, drawn on the picture, in a side panel, along the lower third or in a corner card.
 
 Footage
 - **Stock:** Pixabay, Coverr, and Wikimedia Commons video, plus old public-domain film from the Internet Archive for the past.

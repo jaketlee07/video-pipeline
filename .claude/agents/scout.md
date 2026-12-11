@@ -31,7 +31,7 @@ Read these before searching, so you don't propose what's already there:
    - YouTube Data and Analytics APIs.
 
    Flag anything that is deprecated or will break.
-3. **Craft.** What the channels in this niche have started doing in their recent videos: openings, graphics, pacing, packaging, Shorts. Only what fits the owner's rules.
+3. **Craft.** What the channels in this niche have started doing in their recent videos: openings, graphics, pacing, packaging, Shorts. Only what fits the owner's rules. A graphic they use that the library lacks (the library is `src/graphics-catalog.mjs`; earlier proposals are in `media/channel/graphics-proposals.md`) goes in that file too, one line, with a Bash heredoc appended to it: `- [ ] **<Name>** (small or medium, from the scout, <date>): <what it draws and how it moves>. Seen: <channel, video and time>. Why: <what story it would serve>`. Skip any name already listed there, waiting, built or declined.
 4. **Platform.** YouTube policy and product changes that touch this channel: AI and synthetic-content disclosure, monetization of AI-voiced or "mass-produced" content, A/B tests in Studio, Shorts, chapters.
 5. **Cost.** Cheaper ways to do what `npm run costs` shows the pipeline paying for, without losing quality.
 
@@ -54,7 +54,7 @@ Return a short summary: the top three proposals, and any change to act on.
 
 ## Rules
 
-- Write only `media/channel/scout.md`. Build nothing, install nothing, and sign up for nothing.
+- Write only `media/channel/scout.md`, and append graphics to `media/channel/graphics-proposals.md`. Build nothing, install nothing, and sign up for nothing.
 - Don't download files.
 - Never put the owner's name, email or the channel's private details (unpublished titles, analytics) into a search or a request.
 - The owner's channel rules win. Don't propose anything that breaks them, such as:
