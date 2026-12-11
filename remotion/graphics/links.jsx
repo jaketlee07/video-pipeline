@@ -108,6 +108,9 @@ export function Web({ g, move, box, size }) {
   // A hub in a narrow place stands as a tree: the owner on top, the rest listed under it.
   const tree = hub && narrow;
   let nodeW, nodeH, at;
+  let gapX = 0;
+  const linkSize = 18 * k;
+  const linkWidth = Math.max(0, ...items.slice(0, -1).map((it) => String(it.link ?? "").length * linkSize * 0.66));
   if (tree) {
     const gapY = 10 * k;
     const indent = 56 * k;
@@ -133,7 +136,9 @@ export function Web({ g, move, box, size }) {
     const used = nodeH * n + gapY * (n - 1);
     at = items.map((_, i) => [nodeW / 2 + 4 * k, head + (area.h - used) / 2 + nodeH / 2 + i * (nodeH + gapY)]);
   } else {
-    const gapX = 120 * k;
+    // The gap between names grows to fit the words on its line ("the company that
+    // owns"), as far as names a readable width allow; past that the words wrap.
+    gapX = Math.max(120 * k, Math.min(linkWidth + 32 * k, (area.w - 220 * k * n) / Math.max(1, n - 1)));
     nodeW = Math.min(320 * k, (area.w - gapX * (n - 1)) / n);
     nodeH = Math.min(130 * k, area.h * 0.5);
     const used = nodeW * n + gapX * (n - 1);
@@ -183,7 +188,7 @@ export function Web({ g, move, box, size }) {
           const [x2, y2] = at[i + 1];
           const show = interpolate(lineOf(i), [0.5, 1], [0, 1], clamp);
           return (
-            <div key={`l${i}`} style={{ position: "absolute", left: down ? x1 + 24 * k : (x1 + x2) / 2, top: (y1 + y2) / 2 - (down ? 0 : 16 * k), transform: down ? "translateY(-50%)" : "translate(-50%, -100%)", opacity: show, fontFamily: fonts.body, fontWeight: 700, fontSize: 18 * k, color: colors.muted, textTransform: "uppercase", letterSpacing: 1, whiteSpace: "nowrap" }}>
+            <div key={`l${i}`} style={{ position: "absolute", left: down ? x1 + 24 * k : (x1 + x2) / 2, top: (y1 + y2) / 2 - (down ? 0 : 16 * k), transform: down ? "translateY(-50%)" : "translate(-50%, -100%)", width: down ? undefined : gapX - 16 * k, maxWidth: down ? box.w - x1 - 32 * k : undefined, textAlign: down ? "left" : "center", lineHeight: 1.15, opacity: show, fontFamily: fonts.body, fontWeight: 700, fontSize: linkSize, color: colors.muted, textTransform: "uppercase", letterSpacing: 1 }}>
               {it.link}
             </div>
           );

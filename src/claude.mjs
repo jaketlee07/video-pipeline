@@ -144,7 +144,16 @@ async function askOnce({ label, system, user, tools, format, effort = "high", ma
     stream.on("contentBlock", (block) => {
       if (block.type === "server_tool_use" && block.name === "web_search") console.log(`     search: ${block.input?.query}`);
     });
-    const message = await stream.finalMessage();
+    let message;
+    try {
+      message = await stream.finalMessage();
+    } catch (err) {
+      // A structured reply that didn't parse: say how it stopped and how it began.
+      const m = stream.currentMessage;
+      if (!/structured output/i.test(err.message) || !m) throw err;
+      const said = m.content.filter((b) => b.type === "text").map((b) => b.text).join("");
+      throw new Error(`${label}: its reply wasn't whole JSON (stopped: ${m.stop_reason ?? "unknown"}${m.stop_details ? ` ${JSON.stringify(m.stop_details)}` : ""}; ${said.length} characters, blocks: ${m.content.map((b) => b.type).join(", ")}). It began: ${said.slice(0, 400)}`);
+    }
     logUsage(label, model, message.usage);
     text += message.content.filter((b) => b.type === "text").map((b) => b.text).join("");
 

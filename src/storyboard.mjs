@@ -54,6 +54,11 @@ export function keyFrames({ scenes, plan, clips = [], fps = 30, most = MOST, gap
   }
   for (const s of shown) {
     for (const b of s.beats ?? []) {
+      // A graphic once its move has played.
+      if (b.kind === "graphic") {
+        want(Math.min(s.from + b.until - 1, s.from + b.at + Math.round(fps * 2.4)), `Graphic: ${b.graphic}${b.g?.value ? ` ${b.g.value}` : ""}`, 8, s);
+        continue;
+      }
       if (!/\d/.test(b.text ?? "")) continue;
       // Once it's on screen and settled.
       want(Math.min(s.from + s.frames - 1, s.from + b.at + Math.round(fps * 0.7)), `Tag: ${[b.text, b.note].filter(Boolean).join(" ")}`, 6, s);

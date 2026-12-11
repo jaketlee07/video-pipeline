@@ -15,6 +15,7 @@ import { fileURLToPath } from "node:url";
 import { readRuns } from "./ledger.mjs";
 import { allVideos } from "./notion.mjs";
 import { channelReviewStatus, snapshots } from "./performance.mjs";
+import { PROPOSALS_PATH, waitingGraphics } from "./graphics-proposals.mjs";
 
 const MEDIA = fileURLToPath(new URL("../media/", import.meta.url));
 
@@ -320,6 +321,8 @@ async function overview(videos) {
     if (next) console.log(`    next (${next.who}): ${next.what}`);
   }
   console.log(`\nIdeas waiting in Notion: ${ideas}`);
+  const waiting = waitingGraphics();
+  if (waiting.length) console.log(`New graphics waiting for your yes: ${waiting.length} (${waiting.map((p) => p.name).join(", ")}): ${PROPOSALS_PATH}`);
   console.log(`\nOne video in detail: npm run status -- "<title words>"`);
 }
 

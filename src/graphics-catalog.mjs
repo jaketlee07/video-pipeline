@@ -1,0 +1,276 @@
+// The graphics library as the planners see it: every kind of graphic that
+// remotion/graphics/ can draw, what it shows, where it can go, the fields it takes,
+// and the checks that keep it true. The beats step places graphics over shots from
+// this list (src/beats.mjs), the creative director plans which suit a story and
+// proposes new ones (src/direction.mjs), and Gemini's render review names the
+// moments that want one (src/gemini-review.mjs). A new kind is a component in
+// remotion/graphics/, its name in kinds.jsx, an entry here and a sample below
+// (npm test checks the four agree), built only with the owner's yes
+// (media/channel/graphics-proposals.md).
+
+export const PLACES = ["lower", "corner", "side", "full", "over"];
+const ALL = PLACES;
+const CARD = ["lower", "corner", "side", "full"];
+
+// For each kind: what it draws (for the planners), its places (the first is
+// where it usually goes), its fields, the ones it can't go without, and what
+// it shows that the narration must say: numbers said in its shot (`said`), years
+// said anywhere in the video (`years`), names the narration has named (`names`).
+export const GRAPHICS = {
+  counter: {
+    what: "an odometer rolling up to one number, its caption under it",
+    places: ["lower", "full", "side", "corner", "over"],
+    fields: 'value (the number as shown, "$3.2 BILLION"), label, note; then: the same old sum in today\'s dollars ("≈ $98,000 TODAY"), only when the narration says it',
+    needs: ["value"],
+    said: (g) => [g.value, g.then],
+  },
+  trend: {
+    what: "a line climbing or crashing from one number to another, the end number landing at its tip",
+    places: ["side", "corner", "full", "lower"],
+    fields: 'from, value (the two numbers said: where it started and where it ended), direction ("up" or "down"), label, note. Only the two numbers said: a real series over the years goes in a chart scene',
+    needs: ["from", "value"],
+    said: (g) => [g.from, g.value],
+  },
+  money: {
+    what: "bills landing into a stack (or, going down, lifting off and flying away), the amount counting beside it",
+    places: ["corner", "side", "lower", "full"],
+    fields: 'value ("$400K"), direction ("up" or "down"), label, note',
+    needs: ["value"],
+    said: (g) => [g.value],
+  },
+  streams: {
+    what: "one sum on the left splitting into streams as thick as their shares, running into where the money went",
+    places: ["full", "side"],
+    fields: 'value (the whole sum), label, note, items: [{ name, value, key }] (two to six places it went; key marks the one that matters)',
+    needs: ["value", "items"],
+    said: (g) => [g.value, ...(g.items ?? []).map((i) => i.value)],
+  },
+  share: {
+    what: "a ring filling to a share of a whole",
+    places: ["corner", "side", "lower", "full"],
+    fields: 'value ("18%"), label, note',
+    needs: ["value"],
+    said: (g) => [g.value],
+  },
+  gauge: {
+    what: "a dial whose needle swings up to a level, with a red mark at a limit when there is one",
+    places: ["corner", "side", "full", "lower"],
+    fields: 'value ("68 MW"), of (the number at the top of the dial), limit and limitLabel (a cap or threshold the story turns on, "PERMIT CAP"), label, note',
+    needs: ["value", "of"],
+    said: (g) => [g.value, g.limit != null ? String(g.limit) : null],
+  },
+  calendar: {
+    what: "a wall calendar with its days crossed off to a count, or its pages flipping through months or years",
+    places: ["corner", "side", "lower", "full"],
+    fields: 'value ("47 DAYS"), label, note; or pages: ["2006", "2009", "2017"] (what each page says, months or years) with value ("12 YEARS")',
+    needs: ["value"],
+    said: (g) => [g.value],
+    years: (g) => g.pages ?? [],
+  },
+  clock: {
+    what: "a clock whose hands sweep through the time said",
+    places: ["corner", "side", "lower", "full"],
+    fields: 'value ("4 DAYS", "18 MONTHS"), turns (full turns of the hour hand, about 2 to 6), label, note',
+    needs: ["value"],
+    said: (g) => [g.value],
+  },
+  timeline: {
+    what: "a ribbon of dates landing one by one, the key one in amber",
+    places: ["full", "side", "corner"],
+    fields: 'label, items: [{ when ("2009"), what (a few words), key }] (two to six, in order)',
+    needs: ["items"],
+    said: (g) => (g.items ?? []).map((i) => i.what),
+    years: (g) => (g.items ?? []).map((i) => i.when),
+  },
+  versus: {
+    what: "two or three bars growing side by side to their numbers, the bigger (or key) one in amber",
+    places: ["side", "full", "corner"],
+    fields: 'label, note, items: [{ name, value, key }] (two or three)',
+    needs: ["items"],
+    said: (g) => (g.items ?? []).map((i) => i.value),
+  },
+  icons: {
+    what: "a grid of icons filling in to a count (a 10 by 10 square for a percent)",
+    places: ["side", "full", "corner"],
+    fields: 'value ("42 STORES", or "18%" with of: 100), icon (person, store, house, car, dollar or square), of (the whole, when the story gives one), unit (what one icon stands for, when more than 1), label, note',
+    needs: ["value", "icon"],
+    said: (g) => [g.value, g.of != null && g.of !== 100 ? String(g.of) : null, g.unit > 1 ? String(g.unit) : null],
+  },
+  stamp: {
+    what: "a rubber stamp slammed onto the picture: one or two words of verdict",
+    places: ["over", "full"],
+    fields: 'value (one or two words, at most 14 letters: "SUED", "DENIED", "NEVER BUILT"), note (a date or a few words), tone ("red" or "amber"), spot ([x, y], where on the frame, as shares of its width and height, default the middle: put it where it covers nothing that matters)',
+    needs: ["value"],
+    said: (g) => [g.value, g.note],
+  },
+  checklist: {
+    what: "promises or conditions ticked as kept or crossed as broken, one by one",
+    places: ["side", "full", "corner"],
+    fields: 'label, items: [{ text (a few words), kept (true or false) }] (two to five)',
+    needs: ["items"],
+    said: (g) => (g.items ?? []).map((i) => i.text),
+  },
+  quote: {
+    what: "a quote on a paper card, its words coming in a line at a time and the key words highlighted",
+    places: ["full", "side", "corner"],
+    fields: 'quote (the words exactly as the narrator reads them, at most about 30 words), key (the words to highlight, copied from the quote), who, role, when',
+    needs: ["quote", "who"],
+    said: (g) => [g.role, g.when],
+  },
+  redact: {
+    what: "a passage from a document with words blacked out; the bar slides off and the hidden words show, highlighted",
+    places: ["full", "side", "corner"],
+    fields: 'text (the document\'s own words, as the shot shows or the narrator reads them, with the few words to reveal in [[double brackets]] and the rest of the sentence around them), source (the document), label',
+    needs: ["text"],
+    said: () => [],
+  },
+  web: {
+    what: "names on cards joined by lines that draw in turn: a chain (each owned by, paid by or behind the next) or one name with the rest around it",
+    places: ["full", "side", "corner"],
+    fields: 'label, shape ("chain" or "hub"), items: [{ name, role (a few words), link (the line to the next in a chain, words copied from the narration: "owned by"), key }] (two to seven; in a hub the first is the middle)',
+    needs: ["items"],
+    said: (g) => (g.items ?? []).map((i) => i.role),
+    names: (g) => (g.items ?? []).map((i) => i.name),
+  },
+  sum: {
+    what: "a sum worked out a line at a time, a rule drawing under it and the result landing",
+    places: ["side", "full", "corner"],
+    fields: 'label, lines: [{ op ("+", "-", "×", "÷"; none on the first), value, what }] (two to five), result: { value, what }',
+    needs: ["lines", "result"],
+    said: (g) => [...(g.lines ?? []).map((l) => l.value), g.result?.value],
+  },
+  dollar: {
+    what: "a dollar bill sliced into where each part of it goes, the one that matters lifting out in amber",
+    places: ["full", "side"],
+    fields: 'label, note, parts: [{ name, share (cents of the dollar) }] (two to six, adding up to 100), key (the index of the part that matters)',
+    needs: ["parts"],
+    said: (g) => (g.parts ?? []).map((p) => `${p.share}`),
+  },
+  price: {
+    what: "a price tag swinging in on its string, its price ticking from the old to the new",
+    places: ["corner", "side", "full", "lower"],
+    fields: 'from ("$3.49"), value ("$5.69"), label, note',
+    needs: ["from", "value"],
+    said: (g) => [g.from, g.value],
+  },
+  arrow: {
+    what: "a big stock-chart arrow drawing itself up or down across the picture, the change landing at its head",
+    places: ["over", "side", "corner", "full"],
+    fields: 'value (the change, "-62%", "+$1.2B"), direction ("up" or "down"), label, note',
+    needs: ["value"],
+    said: (g) => [g.value],
+  },
+};
+
+// The graphics for a prompt: one line each, with places and fields.
+export function catalogText() {
+  return Object.entries(GRAPHICS)
+    .map(([name, k]) => `- **${name}**: ${k.what}. Places: ${k.places.join(", ")}. Fields: ${k.fields}.`)
+    .join("\n");
+}
+
+const NUMBER = /\d[\d,]*(\.\d+)?/g;
+const numbersOf = (text) => (String(text ?? "").match(NUMBER) ?? []).map((m) => Number(m.replace(/,/g, "")));
+// A year is four bare digits from 1800 to 2100, not money, a share or a count with a comma ("$2,000").
+const yearsIn = (text) => (String(text ?? "").match(/(?<![$\d,.])\b(1[89]\d\d|20\d\d|2100)\b(?![\d,.%])/g) ?? []).map(Number);
+const plain = (text) => String(text ?? "").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+
+/**
+ * What's wrong with a graphic's fields, before anything is checked against the
+ * narration, or null: an unknown kind, a place it can't go, a field it needs,
+ * a sum that doesn't add up, a dollar that isn't 100 cents.
+ */
+export function specProblem(kind, place, g) {
+  const k = GRAPHICS[kind];
+  if (!k) return `no graphic called "${kind}"`;
+  if (!k.places.includes(place)) return `a ${kind} can't go ${place} (only ${k.places.join(", ")})`;
+  if (!g || typeof g !== "object") return "no fields";
+  for (const field of k.needs) {
+    const v = g[field];
+    if (v == null || v === "" || (Array.isArray(v) && v.length < 2 && field !== "result")) return `no ${field}`;
+  }
+  if (kind === "stamp" && String(g.value).length > 14) return "a stamp's words are longer than 14 letters";
+  if (kind === "redact" && !/\[\[.+?\]\]/.test(g.text)) return "nothing in [[double brackets]] to reveal";
+  if (kind === "redact" && String(g.text).replace(/\[\[.+?\]\]/, "").trim().split(/\s+/).filter(Boolean).length < 4) return "a redaction needs the passage around its hidden words, not only them";
+  if (kind === "icons" && !["person", "store", "house", "car", "dollar", "square"].includes(g.icon)) return `no icon called "${g.icon}"`;
+  if (kind === "sum") {
+    const first = numbersOf(g.lines[0].value)[0];
+    let total = first;
+    for (const l of g.lines.slice(1)) {
+      const n = numbersOf(l.value)[0];
+      if (n == null || total == null) return "a line of the sum has no number";
+      total = { "+": total + n, "-": total - n, "−": total - n, "×": total * n, x: total * n, "÷": total / n, "/": total / n }[String(l.op ?? "+").trim()] ?? NaN;
+    }
+    const result = numbersOf(g.result.value)[0];
+    if (!(Math.abs(total - result) <= Math.max(0.5, Math.abs(result) * 0.01))) return `the sum doesn't add up (${total} shown as ${g.result.value})`;
+  }
+  if (kind === "dollar") {
+    const cents = g.parts.reduce((s, p) => s + Number(p.share), 0);
+    if (Math.abs(cents - 100) > 1) return `the dollar's parts add to ${cents} cents, not 100`;
+  }
+  return null;
+}
+
+/**
+ * What a graphic shows that the narration hasn't said, or null. `numberSaid(n)`
+ * tells whether a number is said in its shot, `yearSaid(n)` whether a year is
+ * said anywhere in the video, `named(name)` whether the narration has named a
+ * name by the time it shows, and `text` is the words the viewer hears and sees
+ * in the shot (its narration and any page it shows), which a quote or a
+ * document's passage must come from.
+ */
+export function truthProblem(kind, g, { numberSaid, yearSaid, named, text }) {
+  const k = GRAPHICS[kind];
+  // Its own numbers, and any in its caption and note.
+  for (const shown of [...(k.said?.(g) ?? []), g.label, g.note].filter((x) => x != null)) {
+    const years = yearsIn(shown);
+    for (const n of years) if (!yearSaid(n)) return `${n} isn't said in the video`;
+    for (const n of numbersOf(shown).filter((x) => !years.includes(x))) if (!numberSaid(n)) return `"${shown}" isn't said in the shot`;
+  }
+  for (const year of k.years?.(g) ?? []) {
+    for (const n of yearsIn(year)) if (!yearSaid(n)) return `${year} isn't said in the video`;
+  }
+  for (const name of k.names?.(g) ?? []) if (!named(name)) return `"${name}" isn't named in the narration`;
+  const heard = plain(text);
+  // What joins two names in a web ("owned by") is the narration's own words, not a guess.
+  if (kind === "web") for (const it of g.items ?? []) if (it.link && !heard.includes(plain(it.link))) return `"${it.link}" isn't the narration's own words`;
+  if (kind === "quote" && !heard.includes(plain(g.quote))) return "the quote isn't the narration's own words";
+  if (kind === "redact") {
+    if (!heard.includes(plain(String(g.text).replace(/\[\[|\]\]/g, "")))) return "the passage isn't the document's or the narration's own words";
+    const hidden = String(g.text).match(/\[\[(.+?)\]\]/)[1];
+    for (const n of numbersOf(hidden)) if (!numberSaid(n)) return `"${hidden}" isn't said in the shot`;
+  }
+  return null;
+}
+
+// One sample of each graphic (two for the ones with a second way of moving), for
+// the preview sheet (src/graphics-library.mjs) and the tests. `place` is where it
+// usually goes. Figures marked "sample" are made up; the rest are from a published video.
+export const SAMPLES = [
+  { id: "counter", what: "Counter: an odometer rolling up to the number", g: { kind: "counter", place: "lower", value: "42 STORES", label: "Mickey's, across Ohio", note: "In business for more than four decades" } },
+  { id: "trend", what: "Trend line: a real series climbing, the end number landing at its tip (planned ones draw only the two numbers said; a series takes points by hand)", g: { kind: "trend", place: "side", from: "0.6%", value: "17.9%", tone: "amber", label: "Online share of US retail", note: "Census Bureau, 1999 to 2026", points: [["1999", 0.6], ["2002", 1.6], ["2008", 3.6], ["2020", 16.1], ["2026", 17.9]] } },
+  { id: "trend-crash", what: "Trend line, falling", g: { kind: "trend", place: "corner", direction: "down", from: "100", value: "38", label: "Shoppers, indexed", note: "Sample figures" } },
+  { id: "money", what: "Money stack: bills landing to the amount", g: { kind: "money", place: "corner", value: "$400K", label: "Judgment against Buc-ee's", note: "Nebraska, 2018" } },
+  { id: "money-drain", what: "Money draining: the stack lifts off and flies away", g: { kind: "money", place: "side", direction: "down", value: "$850K", label: "Consent judgment", note: "Each side paid its own legal fees" } },
+  { id: "share", what: "Share: a ring filling to a part of the whole", g: { kind: "share", place: "corner", value: "18%", label: "Of US retail is online", note: "Census Bureau, 2026" } },
+  { id: "calendar", what: "Calendar: days crossed off to the count", g: { kind: "calendar", place: "corner", value: "47 DAYS", label: "From lawsuit to first store" } },
+  { id: "calendar-years", what: "Calendar, years: pages flipping through the years", g: { kind: "calendar", place: "side", pages: ["2006", "2009", "2017", "2018"], value: "12 YEARS", label: "From application to ruling" } },
+  { id: "clock", what: "Clock: the hands sweeping through the time said", g: { kind: "clock", place: "corner", value: "4 DAYS", turns: 4, label: "Of trial testimony" } },
+  { id: "timeline", what: "Timeline: dates landing on a ribbon, the key one in amber", g: { kind: "timeline", place: "full", seconds: 2.4, label: "The Bucky's case", items: [{ when: "2006", what: "Bucky's applies for its trademark" }, { when: "2009", what: "The two sign a co-existence deal" }, { when: "2017", what: "Buc-ee's sues anyway" }, { when: "2018", what: "The court rules against Buc-ee's", key: true }] } },
+  { id: "versus", what: "Versus: two sides as bars, head to head", g: { kind: "versus", place: "side", label: "Stores in Ohio when the suit was filed", items: [{ name: "Mickey's", value: "42" }, { name: "Buc-ee's", value: "0" }] } },
+  { id: "icons", what: "Icon grid: one icon a unit, filling in", g: { kind: "icons", place: "side", icon: "store", value: "42 STORES", label: "Mickey's in Ohio" } },
+  { id: "stamp", what: "Stamp: a verdict slammed onto the shot", g: { kind: "stamp", place: "over", value: "SUED", spot: [0.5, 0.45], note: "February 2026" } },
+  { id: "icons-percent", what: "Icon grid as a share: a hundred squares, the share filled", g: { kind: "icons", place: "full", icon: "square", value: "18%", of: 100, label: "Of US retail is online", note: "Census Bureau, 2026: each square is 1%" } },
+  { id: "quote", what: "Quote card: the words in a line at a time, the key ones highlighted; full screen, a photo beside it", g: { kind: "quote", place: "full", seconds: 2.2, quote: "No likelihood of confusion will result.", key: "No likelihood of confusion", who: "The 2009 co-existence agreement", role: "Signed by Buc-ee's and Bucky's", photo: "$PHOTO" } },
+  { id: "sum", what: "Calculation: a sum worked out a line at a time, the result landing", g: { kind: "sum", place: "side", seconds: 2.4, label: "One month, sample figures", lines: [{ value: "$2,000", what: "rent" }, { op: "+", value: "$400", what: "utilities" }, { op: "+", value: "$300", what: "insurance" }], result: { value: "$2,700", what: "a month" } } },
+  { id: "dollar", what: "Dollar split: a bill sliced into where it goes, one part lifting out", g: { kind: "dollar", place: "full", seconds: 2.4, label: "Where each dollar goes, sample figures", parts: [{ name: "Wages", share: 42 }, { name: "Goods", share: 31 }, { name: "Rent", share: 12 }, { name: "Other", share: 7 }, { name: "Profit", share: 8 }], note: "Profit: 8 cents of every dollar" } },
+  { id: "price", what: "Price tag: it swings in and the price ticks up (red) or down (green)", g: { kind: "price", place: "corner", from: "$3.49", value: "$5.69", label: "A gallon of gas", note: "Sample figures" } },
+  { id: "arrow", what: "Arrow: a big stock-chart arrow drawing itself up or down, the change landing at its head", g: { kind: "arrow", place: "over", direction: "down", value: "-62%", label: "Mall visits since 2019", note: "Sample figures" } },
+  { id: "counter-then", what: "Counter, then and now: an old sum, then the same in today's dollars", g: { kind: "counter", place: "side", value: "$4,000", then: "≈ $98,000 TODAY", label: "A sum from 1870", note: "Sample figures" } },
+  { id: "streams", what: "Money streams: one sum splitting into streams, each as thick as its share", g: { kind: "streams", place: "full", seconds: 2.2, value: "$10M", label: "Where a tax break went", note: "Sample figures", items: [{ name: "The company", value: "$6.1M", key: true }, { name: "Road work", value: "$2.2M" }, { name: "Schools", value: "$1.1M" }, { name: "Fees", value: "$0.6M" }] } },
+  { id: "redact", what: "Redaction reveal: the black bar slides off a document's hidden words", g: { kind: "redact", place: "full", seconds: 2.2, label: "What the filing kept quiet", source: "Sample filing, made up", text: "Under the agreement, the company expects the campus to draw [[about 300 megawatts]] from the grid once it is built out, a figure it asked the state to keep confidential." } },
+  { id: "web", what: "Ownership web: a chain of names, the line drawing to the real owner", g: { kind: "web", place: "full", seconds: 2.4, label: "Who bought the land, sample names", items: [{ name: "Project Falcon LLC", role: "Bought the land", link: "owned by" }, { name: "A Delaware holding company", role: "Registered 2023", link: "set up on behalf of" }, { name: "The real buyer", role: "Named in 2024", key: true }] } },
+  { id: "web-hub", what: "Ownership web, hub: one owner in the middle, the companies around it", g: { kind: "web", place: "side", shape: "hub", seconds: 2.2, label: "One owner, four shells", items: [{ name: "Parent company", role: "Sample names", key: true }, { name: "Shell company A" }, { name: "Shell company B" }, { name: "Shell company C" }, { name: "Shell company D" }] } },
+  { id: "gauge", what: "Gauge: a needle swinging to the level, a red mark at the limit", g: { kind: "gauge", place: "corner", value: "68 MW", of: 100, limit: 50, limitLabel: "Permit cap", label: "Power the campus draws", note: "Sample figures" } },
+  { id: "checklist", what: "Checklist: promises ticked as kept or crossed as broken", g: { kind: "checklist", place: "side", label: "The 2009 agreement", seconds: 2.4, items: [{ text: "No likelihood of confusion", kept: true }, { text: "Either may expand anywhere", kept: true }, { text: "2017: Buc-ee's sues anyway", kept: false }] } },
+];

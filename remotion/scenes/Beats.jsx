@@ -2,11 +2,13 @@ import { AbsoluteFill, Easing, Img, interpolate, spring, staticFile, useCurrentF
 import { TAG } from "../screen.js";
 import { colors, fonts, lookStyle } from "../theme.js";
 import { StyledLabel, StyledTag } from "./LookLabel.jsx";
+import { Graphic } from "../graphics/Graphic.jsx";
 
 // The beats over a shot (src/beats.mjs): numbers the narrator says, big at the
 // bottom as they're said (or at the top, `place` "top", when the bottom of a map
 // has names on it); what a photo shows, named at the top left; and a company's
-// logo sliding in at the top right as it's named. `at` and `until` are frames
+// logo sliding in at the top right as it's named; and a graphic from the library
+// (remotion/graphics/), in its place. `at` and `until` are frames
 // from the shot's start. `high` lifts the numbers clear of a flyover's
 // attribution at the bottom, which must stay readable.
 const clamp = { extrapolateLeft: "clamp", extrapolateRight: "clamp" };
@@ -18,6 +20,7 @@ export function Beats({ beats, high = false }) {
         if (b.kind === "tag") return <Tag key={i} {...b} high={high} />;
         if (b.kind === "label") return <Label key={i} {...b} />;
         if (b.kind === "logo" && b.logo) return <Logo key={i} {...b} />;
+        if (b.kind === "graphic" && b.g) return <Graphic key={i} g={{ ...b.g, at: b.at, until: b.until }} />;
         return null;
       })}
     </AbsoluteFill>

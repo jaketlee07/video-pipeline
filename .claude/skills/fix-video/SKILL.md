@@ -41,8 +41,9 @@ Each pipeline file is rebuilt from something upstream, so a hand edit in the wro
 **A chart bar the narration rounds** ("4.4 million" for 4.36):
 - Give the point `cue`, words copied from the narration, so it lights when they're said.
 
-**Tags, labels and logos over shots (`beats.json`):**
-- Edit `raw` (`shot`, `kind`, `text`, `note`, `brand`, `cue`), never `beats`. Every render rebuilds `beats` from `raw`.
+**Tags, labels, logos and graphics over shots (`beats.json`):**
+- Edit `raw` (`shot`, `kind`, `text`, `note`, `brand`, `cue`; for a graphic `graphic`, `place` and `spec`, its fields as a JSON string or object, from `src/graphics-catalog.mjs`), never `beats`. Every render rebuilds `beats` from `raw`.
+- A graphic must pass the same checks as a planned one: numbers said in its shot (years anywhere), names named, quotes in the narration's words, sums that add up; on a page, document, map or photo set it goes `full`. A dropped one says why in `beats.json`'s `dropped`.
 - A tag's number must be said in its shot, or it needs a `cue`. Photo sets take tags, not labels.
 - Claude plans `raw` again whenever `input` (a hash of the shots, narration and prompt) changes, or with `--beats`. Your edits survive it: beats.json keeps Claude's own plan in `planned`, a beat you take out of `raw` is remembered in `removed` and kept out of every later plan, and a beat you add is carried over. Files from before 2026-12-07 have no `planned` yet, so after their next plan, check that your removals held.
 - The code already drops time-phrase tags ("5 DAYS LATER"), a number the page already shows, and a third copy of the same tag.
