@@ -53,7 +53,7 @@ flowchart TD
 7. **Footage and render:** `npm run footage` (about $0.90). Then `/plan-review` checks every pick and on-screen number on contact sheets (`npm run plan-sheet`) before `npm run render` (20 to 30 minutes), so a wrong shot costs a re-pick rather than a render.
 8. **Review:** `npm run review` and the youtube-reviewer agent, or the **review-fix** workflow for up to three rounds of review, fix and check. Fixes that need credits, your ears or your judgment come back to you as a list.
 9. **Checkpoint 2:** watch the render with the review beside you. `npm run watch` opens it in QuickTime (`--at=2:13` to jump), and `npm run hear -- "<title words>" --at=2:13` plays a moment's sound.
-10. **Package:** `npm run package`, then `npm run feed` to see the thumbnails among real ones. Upload by hand, following `package/upload.txt` top to bottom.
+10. **Package:** `npm run package`, then `npm run feed` to see the thumbnails among real ones, with Gemini's read of them in `package/feed/gemini.md`. At least one of the three thumbnails is bold: a face-off, a company's logo, a person cut out of one of the video's photos, a red stamp, a big number, the video's own chart or a quote, each claim matched to the narration. Upload by hand, following `package/upload.txt` top to bottom.
 11. **After upload:** `/publish` records the link in Notion and adds the video's tests. `npm run tidy -- --go` frees the disk, and the checks run at 48 hours, 7 days and 28 days (`npm run weekly` or `/checkup`).
 
 ## Commands
@@ -125,7 +125,7 @@ One line each here. Each command links to [everything it does](docs/Commands.md)
 
 | Command | What it does | Cost |
 | --- | --- | --- |
-| [`npm run package`](docs/Commands.md#npm-run-package) | Titles, thumbnails (bold ones too: face-offs, logos, stamps, big numbers), the A/B test, description, chapters, tags, and `upload.txt` to follow in YouTube Studio. | Claude, about $0.20 |
+| [`npm run package`](docs/Commands.md#npm-run-package) | Titles, thumbnails (bold ones too: face-offs, logos, people cut out of photos, stamps, big numbers), the A/B test, description, chapters, tags, and `upload.txt` to follow in YouTube Studio. | Claude, about $0.20 |
 | [`npm run feed`](docs/Commands.md#npm-run-feed) | Each title and thumbnail in a mock home feed among real competitors, on desktop and phone, judged by Gemini. | Gemini, about $0.06 |
 | [`npm run shorts`](docs/Commands.md#npm-run-shorts) | Three Shorts cut from the finished video. | Claude |
 | [`npm run checkup`](docs/Commands.md#npm-run-checkup) | The check at 48 hours, 7 days or 28 days: numbers beside the other videos at the same age, drops, comments, tests. | Free |
@@ -209,7 +209,7 @@ About $14 a video of API calls, measured on the last two videos with their re-ru
 | `.claude/` | Skills, the agents (the video, script and plan reviewers, the cold viewer and the scout) and the review-fix workflow. |
 | `claude-models.json` | Which Claude model each kind of call uses, and what the model tests found. |
 | `assets/sfx/` | The sound-effect kit. |
-| `scripts/` | Setup helpers and the commit check. |
+| `scripts/` | Setup helpers, the commit check, and the Mac helper that cuts a person or thing out of a photo for the thumbnails (`lift-subject.swift`). |
 | `docs/` | The guide book, the setup guide and the [commands in detail](docs/Commands.md). |
 | `.env` | Your keys, gitignored. The template is `.env.example`. |
 
@@ -220,6 +220,7 @@ About $14 a video of API calls, measured on the last two videos with their re-ru
    - `npm install`
    - `npx playwright install chromium`
    - `brew install poppler` (for PDF sources)
+   - `xcode-select --install`, if it isn't there yet (the thumbnails' photo cut-outs use the Mac's own subject lifting; without it, a cut-out is left out with a note)
    - `git config core.hooksPath .githooks` (the commit check)
 3. Then `npm run check` to test the keys, and `npm run youtube:auth` to sign in to YouTube Analytics.
 
