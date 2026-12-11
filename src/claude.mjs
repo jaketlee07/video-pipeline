@@ -106,10 +106,13 @@ export async function ask(options) {
     if (!options.format || !/compiled grammar is too large/i.test(err.message)) throw err;
     console.log(`   ${options.label}: its schema is too big for structured output, so asking for plain JSON checked against it.`);
     const { format, user } = options;
-    const asJson = `${user}\n\n<output_format>\nAnswer with one JSON object and nothing else (no code fence, no words before or after it). It must match this JSON Schema exactly: every property present, and null wherever the schema allows null and nothing applies.\n${JSON.stringify(format.schema)}\n</output_format>`;
+    const note = `<output_format>\nAnswer with one JSON object and nothing else (no code fence, no words before or after it). It must match this JSON Schema exactly: every property present, and null wherever the schema allows null and nothing applies.\n${JSON.stringify(format.schema)}\n</output_format>`;
+    // The request may be text, or a list of blocks (text and images): the format
+    // goes after it either way.
+    const withNote = (extra) => (Array.isArray(user) ? [...user, { type: "text", text: `${note}${extra}` }] : `${user}\n\n${note}${extra}`);
     let problem = "";
     for (let tries = 1; ; tries++) {
-      const text = await askOnce({ ...options, format: undefined, user: problem ? `${asJson}\n\nYour last answer didn't fit the schema: ${problem}. Answer again, fixing that.` : asJson });
+      const text = await askOnce({ ...options, format: undefined, user: withNote(problem ? `\n\nYour last answer didn't fit the schema: ${problem}. Answer again, fixing that.` : "") });
       const json = text.slice(text.indexOf("{"), text.lastIndexOf("}") + 1);
       try {
         format.parse(json);
