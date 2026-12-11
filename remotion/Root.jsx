@@ -45,7 +45,7 @@ export const Root = () => (
       defaultProps={{ src: "video.mp4", from: 0, duration: 1, headline: "", accent: "", chunks: [] }}
       calculateMetadata={({ props }) => ({ durationInFrames: Math.max(1, Math.round(props.duration * 30)) })}
     />
-    <Still id="Thumbnail" component={Thumbnail} width={1280} height={720} defaultProps={{ kicker: "", headline: "", accent: "", panels: [], receipt: null }} />
+    <Still id="Thumbnail" component={Thumbnail} width={1280} height={720} defaultProps={{ kicker: "", headline: "", accent: "", style: "top", panels: [], receipt: null }} />
     <Still id="ProfilePicture" component={ProfilePicture} width={800} height={800} defaultProps={{ variant: "receipt" }} />
     <Still id="Banner" component={Banner} width={2048} height={1152} defaultProps={{}} />
   </>
