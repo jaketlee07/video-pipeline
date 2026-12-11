@@ -118,7 +118,7 @@ One line each here. Each command links to [everything it does](docs/Commands.md)
 | --- | --- | --- |
 | [`npm run render`](docs/Commands.md#npm-run-render) | Remotion assembles the video: pictures, tags, clips, music, sound effects, captions and the end screen. | Claude, about $0.20 (tags); 20 to 30 minutes |
 | [`npm run look`](docs/Commands.md#npm-run-look) | A rendered video's key moments redrawn in each look, side by side, to pick one by eye. | Free |
-| [`npm run graphics`](docs/Commands.md#npm-run-graphics) | The graphics library (counters, trend lines, money stacks, clocks, stamps and more, drawn by code) on one page, each moving over a real photo and still in every place it can go. Not wired into videos yet. | Free; about 3 minutes |
+| [`npm run graphics`](docs/Commands.md#npm-run-graphics) | The graphics library (counters, trend lines, money stacks and flows, gauges, clocks, stamps, redactions, ownership webs and more, drawn by code) on one page, each moving over a real photo and still in every place it can go. Not wired into videos yet. | Free; about 3 minutes |
 | [`npm run storyboard`](docs/Commands.md#npm-run-storyboard) | Before the render: about 20 key frames as stills on one page, each with its time, why it was picked and what's said over it. | Free; under a minute |
 | [`npm run plan-sheet`](docs/Commands.md#npm-run-plan-sheet) | Before the render: every pick on numbered contact sheets, and an index of what each scene shows and says, for `/plan-review`. | Free |
 | [`npm run review`](docs/Commands.md#npm-run-review) | Stills, contact sheets and measurements for the youtube-reviewer agent. | Free |

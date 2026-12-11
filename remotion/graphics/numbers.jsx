@@ -1,13 +1,15 @@
 // Graphics for a number: a counter rolling up to it, a trend line climbing or
 // crashing to it, a stack of money growing or draining, and a share filling.
-import { Easing, interpolate } from "remotion";
+import { Easing, interpolate, spring } from "remotion";
 import { colors, fonts } from "../theme.js";
-import { Caption, Figure, Note, counted, fit, numberIn, progress, random, scaleOf, stacked, toneOf } from "./parts.jsx";
+import { Caption, Figure, Note, RED, counted, fit, numberIn, progress, random, scaleOf, stacked, toneOf } from "./parts.jsx";
 
 const clamp = { extrapolateLeft: "clamp", extrapolateRight: "clamp" };
 
 // An odometer: each digit rolls into place, the last ones longest, then the
-// caption. g: { value: "$3.2 BILLION", label, note, from (a starting number to roll from) }.
+// caption. With `then`, a second line lands under the number once it's rolled:
+// an old sum in today's dollars ("≈ $98,000 TODAY"), worked out from the CPI,
+// never estimated. g: { value: "$3.2 BILLION", then, label, note }.
 export function Counter({ g, move, size }) {
   const k = scaleOf(size);
   const p = progress(move, { ease: Easing.out(Easing.quad) });
@@ -15,6 +17,7 @@ export function Counter({ g, move, size }) {
   const digits = [...text];
   const h = 118 * k;
   const lift = progress(move, { delay: 0.2, seconds: 0.5 });
+  const thenIn = progress(move, { delay: move.seconds * 0.95, seconds: 0.4 });
   // Digits roll in from the left, each a full turn plus its own value, so the
   // number reads like a counter landing, not a font flicker.
   let place = 0;
@@ -41,6 +44,11 @@ export function Counter({ g, move, size }) {
           );
         })}
       </div>
+      {g.then && (
+        <Figure size={h * 0.4} color={colors.text} style={{ marginTop: 10 * k, opacity: thenIn, transform: `translateY(${(1 - thenIn) * -10}px)` }}>
+          {g.then}
+        </Figure>
+      )}
       <div style={{ marginTop: 18 * k, opacity: lift, transform: `translateY(${(1 - lift) * 14}px)`, textAlign: size === "corner" || size === "lower" ? "left" : "center" }}>
         <Caption size={34 * k}>{g.label}</Caption>
         <Note size={22 * k} style={{ marginTop: 6 }}>{g.note}</Note>
@@ -255,6 +263,69 @@ export function Arrow({ g, move, box, size }) {
         <Note size={21 * k} color={size === "over" ? colors.overlay : colors.muted} style={{ marginTop: 4 }}>
           {g.note}
         </Note>
+      </div>
+    </div>
+  );
+}
+
+// A dial whose needle swings up to the number, overshooting a little and
+// settling; the arc fills behind it. With `limit` a red mark shows the line it
+// shouldn't cross (`limitLabel`), and the fill turns red past it.
+// g: { value: "68 MW", of: 100 (the dial's top), min (default 0), limit, limitLabel, label, note }.
+export function Gauge({ g, move, box, size }) {
+  const k = scaleOf(size);
+  const tall = stacked(size);
+  const lo = g.min ?? 0;
+  const hi = g.of ?? 100;
+  const share = (x) => Math.max(0, Math.min(1, (x - lo) / (hi - lo || 1)));
+  const want = share(numberIn(g.value) ?? 0);
+  const swing = spring({ frame: move.frame, fps: move.fps, config: { damping: 9, mass: 0.9, stiffness: 55 } });
+  const now = Math.min(1.02, want * swing);
+  const r = tall ? Math.min(box.w * 0.46, box.h * 0.36, 210 * k) : Math.min(box.h * 0.7, box.w * 0.3, 175 * k);
+  const sw = r * 0.17;
+  const cx = r + 6 * k;
+  const cy = r + 30 * k;
+  const pt = (s, rad) => [cx - Math.cos(s * Math.PI) * rad, cy - Math.sin(s * Math.PI) * rad];
+  const arc = (s, rad) => {
+    const [x, y] = pt(s, rad);
+    return `M${cx - rad},${cy} A${rad},${rad} 0 0 1 ${x.toFixed(1)},${y.toFixed(1)}`;
+  };
+  const limit = g.limit != null ? share(g.limit) : null;
+  const over = limit != null && now > limit;
+  const color = over ? RED : toneOf(g.tone);
+  const [nx, ny] = pt(now, r * 0.8);
+  const textW = tall ? box.w : box.w - (cx + r + 6 * k) - 36 * k;
+  return (
+    <div style={{ height: "100%", display: "flex", flexDirection: tall ? "column" : "row", alignItems: tall ? "flex-start" : "center", gap: 36 * k, justifyContent: size === "corner" ? "flex-start" : "center" }}>
+      <svg width={cx * 2} height={cy + 20 * k} style={{ flex: "none", overflow: "visible", filter: "drop-shadow(0 10px 20px rgba(0,0,0,0.4))" }}>
+        <path d={arc(1, r - sw / 2)} fill="none" stroke={colors.line} strokeWidth={sw} />
+        {now > 0.002 && <path d={arc(now, r - sw / 2)} fill="none" stroke={color} strokeWidth={sw} />}
+        {Array.from({ length: 11 }, (_, i) => {
+          const [x1, y1] = pt(i / 10, r - sw - 8 * k);
+          const [x2, y2] = pt(i / 10, r - sw - (i % 5 ? 20 : 32) * k);
+          return <line key={i} x1={x1} y1={y1} x2={x2} y2={y2} stroke={colors.muted} strokeWidth={(i % 5 ? 2.5 : 4) * k} strokeLinecap="round" />;
+        })}
+        {limit != null && (
+          <g>
+            <line x1={pt(limit, r + 6 * k)[0]} y1={pt(limit, r + 6 * k)[1]} x2={pt(limit, r - sw - 6 * k)[0]} y2={pt(limit, r - sw - 6 * k)[1]} stroke={RED} strokeWidth={6 * k} strokeLinecap="round" />
+            {g.limitLabel && (
+              <text x={pt(limit, r + 16 * k)[0]} y={pt(limit, r + 16 * k)[1]} textAnchor={limit < 0.4 ? "end" : limit > 0.6 ? "start" : "middle"} fill={RED} style={{ fontFamily: fonts.display, fontWeight: 700, fontSize: 26 * k, textTransform: "uppercase" }}>
+                {g.limitLabel}
+              </text>
+            )}
+          </g>
+        )}
+        <line x1={cx} y1={cy} x2={nx} y2={ny} stroke={colors.text} strokeWidth={8 * k} strokeLinecap="round" />
+        <circle cx={cx} cy={cy} r={14 * k} fill={color} stroke={colors.text} strokeWidth={4 * k} />
+      </svg>
+      <div style={{ maxWidth: textW }}>
+        <Figure size={fit(g.value, textW, 96 * k)} color={color}>
+          {counted(g.value, Math.min(1, swing))}
+        </Figure>
+        <Caption size={30 * k} style={{ marginTop: 10 * k }}>
+          {g.label}
+        </Caption>
+        <Note size={21 * k} style={{ marginTop: 4 }}>{g.note}</Note>
       </div>
     </div>
   );

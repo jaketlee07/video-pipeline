@@ -2,8 +2,9 @@
 // draws it. A new kind is a component here and a sample in src/graphics-library.mjs.
 import { Calendar, Clock, Timeline } from "./time.jsx";
 import { Checklist, Icons, Stamp, Versus } from "./compare.jsx";
-import { Arrow, Counter, Money, Share, Trend } from "./numbers.jsx";
-import { Dollar, Price, Quote, Sum } from "./cards.jsx";
+import { Arrow, Counter, Gauge, Money, Share, Trend } from "./numbers.jsx";
+import { Flow, Web } from "./links.jsx";
+import { Dollar, Price, Quote, Redact, Sum } from "./cards.jsx";
 
 export const KINDS = {
   counter: Counter,
@@ -22,4 +23,8 @@ export const KINDS = {
   dollar: Dollar,
   price: Price,
   arrow: Arrow,
+  gauge: Gauge,
+  flow: Flow,
+  web: Web,
+  redact: Redact,
 };

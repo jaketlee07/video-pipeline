@@ -205,3 +205,59 @@ export function Price({ g, move, box, size }) {
     </div>
   );
 }
+
+// A passage from a document with words blacked out; the bar slides off and the
+// hidden words show, swept with the highlighter. The passage is the document's
+// own words, with the part to reveal in [[double brackets]].
+// g: { text: "... [[about 300 megawatts]] ...", source, label }.
+export function Redact({ g, move, box, size }) {
+  const k = scaleOf(size === "full" || size === "over" ? "side" : size);
+  const text = String(g.text ?? "");
+  const m = text.match(/^([\s\S]*?)\[\[([\s\S]+?)\]\]([\s\S]*)$/);
+  const [before, hidden, after] = m ? [m[1], m[2], m[3]] : [text, "", ""];
+  const plain = before + hidden + after;
+  const cardW = Math.min(box.w, size === "corner" ? box.w : 1150 * k);
+  const fontSize = Math.min(44 * k, Math.sqrt(((cardW - 90 * k) * (box.h * 0.62)) / Math.max(40, plain.length) / 0.62) * 0.8);
+  const cardIn = progress(move, { seconds: 0.5 });
+  const peel = progress(move, { delay: move.seconds * 0.4, seconds: move.seconds * 0.4, ease: Easing.inOut(Easing.cubic) });
+  const mark = progress(move, { delay: move.seconds * 0.85, seconds: 0.45 });
+  return (
+    <div style={{ height: "100%", display: "flex", flexDirection: "column", justifyContent: "center", alignItems: size === "corner" || size === "lower" ? "flex-start" : "center", gap: 18 * k }}>
+      <Caption size={30 * k} color={size === "over" ? colors.overlay : colors.text} style={{ width: cardW }}>
+        {g.label}
+      </Caption>
+      <div style={{ width: cardW, background: colors.paper, borderRadius: 10 * k, padding: `${30 * k}px ${44 * k}px ${34 * k}px`, boxShadow: "0 18px 44px rgba(0,0,0,0.45)", opacity: cardIn, transform: `translateY(${(1 - cardIn) * 24}px) rotate(${-0.8 * cardIn}deg)` }}>
+        {g.source && <div style={{ fontFamily: fonts.display, fontWeight: 700, fontSize: 20 * k, letterSpacing: 1.5, textTransform: "uppercase", color: colors.inkMuted, borderBottom: `${2 * k}px solid ${colors.inkMuted}55`, paddingBottom: 10 * k, marginBottom: 16 * k }}>{g.source}</div>}
+        <div style={{ fontFamily: fonts.serif, fontWeight: 500, fontSize, lineHeight: 1.45, color: colors.ink }}>
+          {before}
+          {hidden && (
+            <span style={{ position: "relative", whiteSpace: "nowrap", fontWeight: 700, backgroundImage: `linear-gradient(${colors.marker}, ${colors.marker})`, backgroundRepeat: "no-repeat", backgroundSize: `${mark * 100}% 62%`, backgroundPosition: "0 85%" }}>
+              {hidden}
+              <span
+                style={{
+                  position: "absolute",
+                  left: -4 * k,
+                  right: -4 * k,
+                  top: "8%",
+                  bottom: "4%",
+                  background: "#111318",
+                  borderRadius: 2 * k,
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "center",
+                  transformOrigin: "0% 50%",
+                  transform: `translateX(${peel * 115}%) rotate(${peel * 7}deg)`,
+                  opacity: 1 - interpolate(peel, [0.55, 1], [0, 1], clamp),
+                  boxShadow: peel > 0 ? "0 6px 14px rgba(0,0,0,0.35)" : "none",
+                }}
+              >
+                <span style={{ fontFamily: fonts.display, fontWeight: 700, fontSize: fontSize * 0.42, letterSpacing: 3, color: "#ffffffaa" }}>REDACTED</span>
+              </span>
+            </span>
+          )}
+          {after}
+        </div>
+      </div>
+    </div>
+  );
+}
