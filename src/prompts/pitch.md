@@ -27,6 +27,8 @@ Write:
    - a verdict (strong, possible or weak) and one sentence on why.
 
    Weigh how different each angle is from the channel's videos so far. A lane the channel has already covered several times needs a clearly stronger package to be worth it.
+
+   Weigh the subject's pull above all: whether many people already feel it or are watching it now (the winning titles above show what they're watching). A channel's hits and flops often share one formula and one look, and the subject is what differs. An angle on a subject few people are watching is weak however good its package, and a current story pulls from the angle viewers are watching (what's hidden, who's losing, what it costs them), not from its plumbing.
 2. **The pick:** {{choice}} Everything below is for the angle picked.
 3. **Ratings:** the picked angle's rating for each part, as the material gives it (recordings, documents, people, places and things).
 4. **What's winning.** Study the winning titles above for what grabs attention, and name four to six patterns they use, each with one or two of the titles that use it, word for word, and why it pulls. Patterns to look for include:
@@ -37,20 +39,23 @@ Write:
    - a contradiction or paradox;
    - the hidden or real reason;
    - the viewer's own stake;
-   - something ending, dying or failing;
+   - something ending, dying or failing, or failing sooner than anyone expected;
+   - a famous name getting what it deserves;
+   - an exception: the one place or company that does the opposite of every other;
    - a ranking or countdown;
    - an unfinished thought;
    - a question the viewer can't answer.
 5. **Three titles**, best first, each built from one of those patterns (say which in its why), written to make someone scrolling stop. Follow the style guide's title rules.
    - Any form works: a question, a statement or a fragment, whichever the pattern takes in the winning titles.
    - Name something people already know or a stake they feel. Keep names the viewer won't recognize inside the video.
-   - Aim for 60 characters, 70 at most. No all caps, no number the material doesn't back, and no empty hype words.
+   - Keep to the style guide's title length, never over 70 characters. No all caps, no number the material doesn't back, and no empty hype words.
+   - An extreme word (only, every, most, nobody) or a contradiction does more than trimming. Leave out subtitles: a colon, a pipe or a series tag tends to go with weaker titles.
    - Make the three genuinely different, ideally three different patterns, not one title reworded.
-6. **Clickbait titles.** Then write eight bolder titles for the picked angle that borrow the patterns harder, boldest first, at most 70 characters each.
+6. **Clickbait titles.** Then write eight bolder titles for the picked angle that borrow the patterns harder, boldest first, as short as the style guide asks and never over 70 characters.
    - The shock comes from the facts, never from hype words ("shocking", "insane", "you won't believe").
    - A number is the biggest real one the material holds, framed the most striking way the source supports: a total rather than a rate, a multiple rather than a percent, a person rather than a statistic.
    - Every word must be true to the material. For each title, say which pattern it borrows, the fact it rests on, and whether the material backs it now or it needs checking first. A quote or number that comes only from a news report, not the source document itself, needs checking first.
-7. **Three thumbnail ideas**, in the style guide's thumbnail style. Each has:
+7. **Three thumbnail ideas**, in the style guide's thumbnail style. The strongest show a famous face, product, logo or place in a visible state of trouble (empty, closed, worried, crashing) with a few words that give the verdict. Each has:
    - a headline: a few words that hook and name the subject (at most 22 characters), with the one word to color;
    - the picture: what it shows, and which item in the material it comes from. It must be real (a place, a product, a person or a document) and recognizable at phone size;
    - one callout: a number or word tag and what it is, exactly as strong as the material and no stronger;

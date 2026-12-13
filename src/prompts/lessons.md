@@ -258,6 +258,8 @@ After it, show the place's other faces. See (23) under Hook.
 
 ## To check at the next review
 
+- **The 2026-12-13 viral research** (`media/channel/research/2026-12-13-viral/findings.md`): hits against flops on 20 established channels, 25 small-channel breakouts, and what the feed is watching now. Fold what holds into Topic (22), Packaging (21) and the evidence, and mark it as the niche's evidence, not ours.
+
 - **Buc-ee's** (up 2026-12-11):
   - its launch-day click rate (the Pacific Dec 11 reach row) beside the mall's, Walmart's and the split launches'. From Dec 12 the title changed, so read the 7-day rate as the new title's (21, 24);
   - when a curve comes: 0:30 with the question at about 0:06 (2) and the narrator at natural pace (10), the stretch to 2:00 (26), and the lineup's middle (the director's test).
