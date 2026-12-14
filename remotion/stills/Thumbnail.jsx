@@ -53,6 +53,7 @@ export function Thumbnail({
   chart = null,
   quote = null,
   heat = false,
+  backdrop = null,
 }) {
   const accents = new Set(accent.split(/\s+/).map(bare).filter(Boolean));
   const size = fit(headline, W - 120, 132);
@@ -60,7 +61,9 @@ export function Thumbnail({
   return (
     <AbsoluteFill style={{ backgroundColor: colors.background, overflow: "hidden" }}>
       <InkFilter />
-      {ground && <AbsoluteFill style={{ background: `radial-gradient(ellipse at 50% 55%, ${colors.panel} 0%, ${colors.background} 62%, ${NIGHT} 100%)` }} />}
+      {/* ground "night": near black, for a big number over a lifted-out subject. */}
+      {ground && <AbsoluteFill style={{ background: ground === "night" ? `radial-gradient(ellipse at 50% 42%, #1A202C 0%, ${NIGHT} 62%, #04060A 100%)` : `radial-gradient(ellipse at 50% 55%, ${colors.panel} 0%, ${colors.background} 62%, ${NIGHT} 100%)` }} />}
+      {backdrop && <Backdrop {...backdrop} />}
       {panels.map((p, i) => (
         <Panel key={i} {...p} />
       ))}
@@ -69,7 +72,7 @@ export function Thumbnail({
           <line x1={W / 2 + LEAN / 2} y1={-10} x2={W / 2 - LEAN / 2} y2={H + 10} stroke={colors.text} strokeWidth={10} />
         </svg>
       )}
-      {heat && <Heat />}
+      {heat && <Heat corners={heat === "corners"} />}
       {/* Darker behind the words only; the rest of the picture stays bright. */}
       {headline && style === "top" && (
         <AbsoluteFill style={{ background: "linear-gradient(to bottom, rgba(8, 11, 18, 0.78) 0%, rgba(8, 11, 18, 0.45) 22%, rgba(8, 11, 18, 0) 40%)" }} />
@@ -297,7 +300,7 @@ function Arrow({ from, to, words = "", color = RED }) {
 
 // One number as the whole callout, huge: red for a loss or a fall, green for a
 // gain or a rise, with an arrow for its direction.
-function BigNumber({ text, small = "", tone = "amber", trend = "none", at, width }) {
+function BigNumber({ text, small = "", tone = "amber", trend = "none", at, width, smallSize = 44 }) {
   const color = TONE[tone] ?? TONE.amber;
   const shown = dashed(text);
   const arrowRoom = trend === "none" ? 0 : 0.5;
@@ -313,7 +316,7 @@ function BigNumber({ text, small = "", tone = "amber", trend = "none", at, width
         {trend !== "none" && <TrendMark up={trend === "up"} color={color} size={size * 0.6} />}
       </div>
       {small && (
-        <div style={{ marginTop: 10, background: NIGHT, color: colors.text, fontFamily: fonts.display, fontWeight: 800, fontSize: fit(small, width - 40, 44), lineHeight: 1, padding: "8px 16px 6px", letterSpacing: 1.5, whiteSpace: "nowrap" }}>
+        <div style={{ marginTop: 10, background: NIGHT, color: colors.text, fontFamily: fonts.display, fontWeight: 800, fontSize: fit(small, width - 40, smallSize), lineHeight: 1, padding: "8px 16px 6px", letterSpacing: 1.5, whiteSpace: "nowrap" }}>
           {small.toUpperCase()}
         </div>
       )}
@@ -458,10 +461,35 @@ function Quote({ words, who = "" }) {
 }
 
 // A red-orange glow rising from the bottom, for a collapse, a loss, a danger.
-function Heat() {
+// Behind a big number on the night ground: a faint grid and a chart line rising or
+// falling across the frame, the way a market chart looks.
+const JAG = [0, 40, -25, 30, -35, 20, -15, 35, -30, 25, -20, 30, -10, 15, 0];
+function Backdrop({ trend = "down", tone = "red" }) {
+  const color = TONE[tone] ?? RED;
+  const n = JAG.length - 1;
+  const points = JAG.map((j, i) => {
+    const level = trend === "up" ? 1 - i / n : i / n;
+    return `${Math.round((i / n) * W)},${Math.round(150 + level * (H - 300) + j)}`;
+  }).join(" ");
+  return (
+    <svg width={W} height={H} style={{ position: "absolute", left: 0, top: 0 }}>
+      {Array.from({ length: 7 }, (_, i) => (
+        <line key={`h${i}`} x1={0} x2={W} y1={((i + 1) * H) / 8} y2={((i + 1) * H) / 8} stroke="#FFFFFF" strokeOpacity={0.05} strokeWidth={2} />
+      ))}
+      {Array.from({ length: 11 }, (_, i) => (
+        <line key={`v${i}`} y1={0} y2={H} x1={((i + 1) * W) / 12} x2={((i + 1) * W) / 12} stroke="#FFFFFF" strokeOpacity={0.04} strokeWidth={2} />
+      ))}
+      <polyline points={points} fill="none" stroke={color} strokeOpacity={0.4} strokeWidth={10} strokeLinejoin="round" style={{ filter: `drop-shadow(0 0 14px ${color})` }} />
+    </svg>
+  );
+}
+
+// The glow and flames across the bottom, or (corners) only in its two corners.
+function Heat({ corners = false }) {
+  const corner = (x) => `radial-gradient(ellipse 34% 60% at ${x}% 100%, rgba(255, 52, 0, 0.85) 0%, rgba(255, 98, 0, 0.35) 45%, rgba(255, 120, 0, 0) 100%)`;
   return (
     <AbsoluteFill style={{ pointerEvents: "none" }}>
-      <AbsoluteFill style={{ background: "linear-gradient(to top, rgba(255, 52, 0, 0.82) 0%, rgba(255, 98, 0, 0.5) 16%, rgba(255, 120, 0, 0.18) 34%, rgba(255, 120, 0, 0) 50%)", mixBlendMode: "screen" }} />
+      <AbsoluteFill style={{ background: corners ? `${corner(0)}, ${corner(100)}` : "linear-gradient(to top, rgba(255, 52, 0, 0.82) 0%, rgba(255, 98, 0, 0.5) 16%, rgba(255, 120, 0, 0.18) 34%, rgba(255, 120, 0, 0) 50%)", mixBlendMode: "screen" }} />
       <svg width={W} height={H} style={{ position: "absolute", left: 0, top: 0, mixBlendMode: "screen" }}>
         <defs>
           <filter id="flames" x="0" y="0" width="100%" height="100%">
@@ -472,8 +500,14 @@ function Heat() {
             <stop offset="0" stopColor="#FFFFFF" />
             <stop offset="0.5" stopColor="#000000" />
           </linearGradient>
+          {[0, W].map((cx) => (
+            <radialGradient key={cx} id={`flameCorner${cx}`} gradientUnits="userSpaceOnUse" cx={cx} cy={H} r={470}>
+              <stop offset="0" stopColor="#FFFFFF" stopOpacity="1" />
+              <stop offset="1" stopColor="#FFFFFF" stopOpacity="0" />
+            </radialGradient>
+          ))}
           <mask id="flameMask">
-            <rect width={W} height={H} fill="url(#flameFade)" />
+            {corners ? [0, W].map((cx) => <rect key={cx} width={W} height={H} fill={`url(#flameCorner${cx})`} />) : <rect width={W} height={H} fill="url(#flameFade)" />}
           </mask>
         </defs>
         <rect width={W} height={H} filter="url(#flames)" mask="url(#flameMask)" />
