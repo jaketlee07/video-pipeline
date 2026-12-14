@@ -64,8 +64,11 @@ export function StyledLabel({ text, note, p, out = 1, at = null }) {
 }
 
 // A till receipt: what it's for, a dashed rule, then TOTAL and the number on an
-// amber highlight, with a torn bottom edge.
+// amber highlight (or the words alone), with a torn bottom edge.
 export function Receipt({ shown, note, size, pop, width = 460 }) {
+  // TOTAL only before an amount ("$4.9B", "~3 POINTS"), never before words: the Six
+  // Flags video read "TOTAL FILED", "TOTAL UNKNOWN" and "TOTAL DOWN 14%" (2026-12-14).
+  const amount = /^[~≈+$€£]*\d/.test(String(shown ?? "").trim());
   const teeth = 18;
   const edge = Array.from({ length: teeth * 2 + 1 }, (_, i) => `${(i * 100) / (teeth * 2)}% ${i % 2 ? "100%" : "calc(100% - 12px)"}`).join(", ");
   return (
@@ -83,8 +86,8 @@ export function Receipt({ shown, note, size, pop, width = 460 }) {
     >
       {note && <div style={{ fontFamily: fonts.mono, fontWeight: 500, fontSize: 26, lineHeight: 1.3, color: colors.inkMuted, textTransform: "uppercase", letterSpacing: 1 }}>{note}</div>}
       <div style={{ margin: "14px 0 12px", borderTop: `3px dashed ${colors.inkMuted}`, opacity: 0.6 }} />
-      <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", gap: 40 }}>
-        <div style={{ fontFamily: fonts.mono, fontWeight: 700, fontSize: 30, letterSpacing: 2 }}>TOTAL</div>
+      <div style={{ display: "flex", alignItems: "baseline", justifyContent: amount ? "space-between" : "flex-end", gap: 40 }}>
+        {amount && <div style={{ fontFamily: fonts.mono, fontWeight: 700, fontSize: 30, letterSpacing: 2 }}>TOTAL</div>}
         <div style={{ fontFamily: fonts.figure, fontWeight: 800, fontSize: size, lineHeight: 1, padding: "0 10px", background: `linear-gradient(transparent 18%, ${colors.marker} 18%, ${colors.marker} 88%, transparent 88%)`, textTransform: lookStyle.caps }}>{shown}</div>
       </div>
     </div>

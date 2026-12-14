@@ -11,7 +11,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { changeNames } from "../src/aerial.mjs";
-import { carryHandEdits, cueAt, namedBy, numberAt, spokenIn, tagPlace, tagProblem } from "../src/beats.mjs";
+import { carryHandEdits, cueAt, graphicSpan, mergePlan, namedBy, numberAt, shotsToPlan, spokenIn, tagPlace, tagProblem } from "../src/beats.mjs";
 import { labelFor } from "../src/checkup.mjs";
 import { fitClips } from "../src/inserts.mjs";
 import { launchDay, launchText, mapRetention, reachCoverage } from "../src/performance.mjs";
@@ -129,6 +129,27 @@ test("numbers said in several words are read whole, and a year isn't summed", ()
   near(numberAt(said, 850_000), 9);
   near(numberAt(said, 20), 14);
   assert.equal(numberAt(said, 46), null);
+});
+
+test("a full graphic never leaves its shot showing for a split second", () => {
+  // Six Flags 4:45: a 13 s card, the graphic in at 7 s, out at 12.5 s, the card back for half a second.
+  assert.deepEqual(graphicSpan({ at: 7.04, place: "full" }, 13.04), { at: 7.04, until: 13.29 });
+  // Six Flags 10:44: the page for 0.6 s, then the graphic: it starts with the shot.
+  assert.deepEqual(graphicSpan({ at: 0.6, place: "full" }, 12), { at: 0, until: 5.5 });
+  // Room on both sides: as cued, for 5.5 s.
+  assert.deepEqual(graphicSpan({ at: 3, place: "full" }, 14), { at: 3, until: 8.5 });
+  // A side graphic keeps its cue (the shot shows beside it), and holds to a key line close after it.
+  assert.deepEqual(graphicSpan({ at: 0.6, place: "side" }, 20, 7.5), { at: 0.6, until: 7.4 });
+});
+
+test("numbers said with a fraction: point and digits, and a half", () => {
+  const words = ["leverage", "of", "five", "point", "eight", "times,", "eight", "point", "six", "two", "five", "percent,", "sixty-eight", "and", "a", "half", "percent,", "six", "point", "one", "billion"].map((text, i) => ({ text, start: i, end: i + 0.5 }));
+  const said = spokenIn(words, 0, 99);
+  near(numberAt(said, 5.8), 2);
+  near(numberAt(said, 8.625), 6);
+  near(numberAt(said, 68.5), 12);
+  near(numberAt(said, 6.1e9), 17);
+  assert.equal(numberAt(said, 5.9), null);
 });
 
 test("sentences split at full stops but not after abbreviations", () => {
@@ -277,6 +298,53 @@ test("beats taken out or added by hand survive a new plan", () => {
   assert.deepEqual(again.raw.map((b) => `${b.shot} ${b.text}`), ["9 28%"]);
   // A file from before this change has no plan to compare with: the fresh plan stands.
   assert.deepEqual(carryHandEdits({ raw: [tag(4, "$882 MILLION")] }, fresh).raw, fresh);
+});
+
+test("a changed shot is planned again on its own; the rest keep their reviewed beats", () => {
+  const label = (shot, text) => ({ shot, kind: "label", text, note: null, brand: null, cue: null, graphic: null, place: null, spec: null });
+  const before = {
+    input: "whole-1",
+    base: "base-1",
+    shotInputs: { 1: "a", 2: "b", 3: "c" },
+    planned: [label(1, "SUPERMAN"), label(2, "BATMAN THE RIDE"), label(3, "TITAN"), label(9, "GONE SHOT")],
+    // By hand: 2's label renamed, 3's taken out.
+    raw: [label(1, "SUPERMAN"), label(2, "CATWOMAN WHIP")],
+    removed: [],
+  };
+  const now = { input: "whole-2", base: "base-1", shotInputs: { 1: "a2", 2: "b", 3: "c" } };
+  // Only the shot whose picture changed.
+  assert.deepEqual(shotsToPlan(before, now), [1]);
+  // The same shots (only their times moved): nothing to plan.
+  assert.deepEqual(shotsToPlan(before, { ...now, shotInputs: before.shotInputs }), []);
+  assert.deepEqual(shotsToPlan(before, { ...now, input: "whole-1" }), []);
+  // New instructions or direction, --beats, an older file, or none: everything.
+  assert.equal(shotsToPlan(before, { ...now, base: "base-2" }), "all");
+  assert.equal(shotsToPlan(before, { ...now, force: true }), "all");
+  assert.equal(shotsToPlan({ ...before, shotInputs: undefined }, now), "all");
+  assert.equal(shotsToPlan(null, now), "all");
+  // The new plan for 1 (even what it says about other shots is left out), the old for 2 and 3; 9 has left the video.
+  const fresh = [label(1, "SUPERMAN RIDE OF STEEL"), label(2, "SIX FLAGS OVER TEXAS")];
+  const merged = mergePlan(before.planned, fresh, new Set([1]), new Set([1, 2, 3]));
+  assert.deepEqual(merged.map((b) => `${b.shot} ${b.text}`), ["2 BATMAN THE RIDE", "3 TITAN", "1 SUPERMAN RIDE OF STEEL"]);
+  // The hand's rename on 2 and removal on 3 hold; 1 takes the new plan's label.
+  const { raw } = carryHandEdits(before, merged);
+  assert.deepEqual(raw.map((b) => `${b.shot} ${b.text}`).sort(), ["1 SUPERMAN RIDE OF STEEL", "2 CATWOMAN WHIP"]);
+});
+
+test("a planned beat changed by hand keeps the change through a new plan", () => {
+  const gauge = (spec, cue = "five point eight times") => ({ shot: 48, kind: "graphic", text: null, graphic: "gauge", cue, spec });
+  const logo = (cue) => ({ shot: 5, kind: "logo", text: null, brand: "Six Flags", cue });
+  const before = { planned: [gauge('{"value":"5.8X"}'), logo("that's Six Flags")], raw: [{ ...gauge('{"value":"5.8X","of":8}') }, { cue: "And now it's", shot: 5, kind: "logo", text: null, brand: "Six Flags" }] };
+  const fresh = [gauge('{"value":"5.8X"}'), logo("that's Six Flags")];
+  const { raw } = carryHandEdits(before, fresh);
+  assert.deepEqual(raw.map((b) => b.spec ?? b.cue), ['{"value":"5.8X","of":8}', "And now it's"]);
+  // An edited beat the new plan leaves out is kept all the same.
+  assert.deepEqual(carryHandEdits(before, [gauge('{"value":"5.8X"}')]).raw.map((b) => b.spec ?? b.cue), ['{"value":"5.8X","of":8}', "And now it's"]);
+  // A beat added by hand that the next plan also makes keeps the hand's fields.
+  const added = { planned: [], raw: [logo("In November 2025, Moody's")] };
+  assert.deepEqual(carryHandEdits(added, [logo("a warning from Moody's")]).raw.map((b) => b.cue), ["In November 2025, Moody's"]);
+  // An untouched beat takes the fresh plan's version.
+  assert.equal(carryHandEdits({ planned: fresh, raw: fresh }, [logo("that's Six Flags.")]).raw[0].cue, "that's Six Flags.");
 });
 
 test("the launch day is the video's first Pacific day, shown as a rate only on enough impressions", () => {

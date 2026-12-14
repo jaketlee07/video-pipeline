@@ -8,7 +8,7 @@ argument-hint: "[title words]"
 
 ## Where recordings may come from
 
-- Only **official** recordings: the city's or county's own video host, or the town's own YouTube channel when that's the only copy (yt-dlp).
+- Only **official** recordings: the city's or county's own video host, the town's own YouTube channel when that's the only copy (yt-dlp), or a company's own webcast on its investor page (an earnings call). A webcast that asks for a registration is the owner's to fill in; then the replay's file can be found in the page (Claude in Chrome).
 - If YouTube asks to confirm you're not a bot, **stop** and tell the owner. Never get around it.
 - Downloads need the owner's OK (file, source, size) unless they've delegated the choice for this video.
 - Files go in `media/<slug>/recordings/`.
@@ -26,6 +26,7 @@ argument-hint: "[title words]"
    - `skip: [[a, b]]`: stretches inside the clip to leave out (a dropout, an aside);
    - `snap: false`: keep `to` exactly, instead of moving it into the next quiet;
    - `crop: [x, y, w, h]`: the part of the frame to keep, as shares of it, when the recording has captions or a logo burned in (ours would sit over them). Keep it 16:9: `[0.06, 0, 0.88, 0.88]` drops the bottom 12%;
+   - `picture`: for a recording with sound only (an earnings call), the still shown while it plays, such as the call's own title slide set to the right on the dark ground, so the white name label at the top left stays readable;
    - `captions: [[start, end, "word"], …]`: hand-checked captions in recording seconds, for when Whisper misses words (roll calls).
 4. Cut: `npm run clips -- "<words>"`.
 

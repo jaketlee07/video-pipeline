@@ -286,7 +286,7 @@ Real voices come from official meeting recordings (`npm run clips`):
 - **Hand fixes in `scenes.json`:**
   - An aerial whose site isn't on OpenStreetMap yet (a campus still being built) takes `site: { label, lat, lon }`. The zoom then ends on those coordinates and circles them. Run `npm run footage -- <video> --redo=<id>`.
   - A chart bar whose number the narration rounds ("4.4 million" for 4.36) takes `cue`, words copied from the narration, so it lights when they're said.
-- **Hand fixes to tags (`beats.json`):** edit its `raw` list (`shot`, `kind`, `text`, `note`, `cue`), never `beats`. Every render rebuilds `beats` from `raw`, checking and timing each tag against the narration. Claude plans `raw` again whenever the shots or the narration change, so make tag fixes after the scene and narration fixes. Photo sets take tags too (numbers, or a word on its cue like "NDA"), not labels, since each print is already named.
+- **Hand fixes to tags (`beats.json`):** edit its `raw` list (`shot`, `kind`, `text`, `note`, `cue`), never `beats`. Every render rebuilds `beats` from `raw`, checking and timing each tag against the narration. Claude plans `raw` again for each shot whose picture or narration changes (the others keep theirs), so make tag fixes after the scene and narration fixes. Photo sets take tags too (numbers, or a word on its cue like "NDA"), not labels, since each print is already named.
 - **In the render:** a scene that ends with a clip cuts to the next one on the clip's last frame, so the picture behind the clip never flashes back. Side-by-side panels nobody names land together. A page's source tag sits in the bottom corner, and a push in on a page keeps the starts of the lines on screen.
 
 ### The learning loop

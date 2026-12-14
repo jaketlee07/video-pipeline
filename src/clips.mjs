@@ -35,6 +35,8 @@
 //     skip: [[3731.45, 3732.85]] (optional: stretches inside it to leave out, like a dropout),
 //     crop: [0.06, 0, 0.88, 0.88] (optional: x, y, width, height as shares of the
 //       frame, the part to keep, for a recording with captions or a logo burned in),
+//     picture: "recordings/x-slide.png" (for a recording with sound only, like an
+//       earnings call: the still shown while it plays, pushing in slowly),
 //     after: "words copied exactly from the narration, the clip plays after them",
 //     replace: "the narration's own reading of the same words, skipped" | null }
 import { execFileSync, spawnSync } from "node:child_process";
@@ -145,8 +147,14 @@ const crop = (c) => (c.crop ? `,crop=iw*${c.crop[2]}:ih*${c.crop[3]}:iw*${c.crop
 // after `to`, leaving out any `skip` stretches ([start, end] in the recording's
 // seconds, like a dropout in its sound), as a 1920×1080 video and a levelled
 // WAV. Returns { length } in seconds.
+// The cut video runs a few frames past its sound (its last frame held), so the
+// render, rounding to whole frames, never plays past its end.
+const SPARE = 0.1;
+
 function cutClip(dir, input, c, file, audio) {
   const from = Math.max(0, c.from - PAD);
+  const soundOnly = !hasPicture(input);
+  if (soundOnly && !c.picture) throw new Error(`${c.recording} has sound only: give clip ${c.id} a \`picture\` to show while it plays.`);
   const end = c.to + PAD;
   const keep = [];
   let at = from;
@@ -160,18 +168,32 @@ function cutClip(dir, input, c, file, audio) {
   const join2 = (kind) =>
     rel.map(([a, b], i) => (kind === "v" ? `[0:v]trim=start=${a}:end=${b},setpts=PTS-STARTPTS[v${i}]` : `[0:a]atrim=start=${a}:end=${b},asetpts=PTS-STARTPTS[a${i}]`)).join(";") +
     `;${rel.map((_, i) => `[${kind}${i}]`).join("")}concat=n=${rel.length}:v=${kind === "v" ? 1 : 0}:a=${kind === "a" ? 1 : 0}`;
-  execFileSync("ffmpeg", [
-    "-v", "error", "-y", "-ss", String(from), "-t", String(end - from), "-i", input,
-    "-filter_complex", `${join2("v")}${crop(c)},scale=1920:1080:force_original_aspect_ratio=decrease,pad=1920:1080:(ow-iw)/2:(oh-ih)/2:color=0x0E1420,fps=30,format=yuv420p[out]`,
-    "-map", "[out]", "-an", "-c:v", "libx264", "-crf", "18", "-preset", "medium", join(dir, file),
-  ]);
+  if (soundOnly) {
+    // The still, pushed in 4% over the clip (drawn at twice the size, so the move doesn't step).
+    const frames = Math.ceil((length + SPARE) * 30);
+    execFileSync("ffmpeg", [
+      "-v", "error", "-y", "-loop", "1", "-framerate", "30", "-t", String(length), "-i", join(dir, c.picture),
+      "-vf", `scale=3840:2160:force_original_aspect_ratio=decrease,pad=3840:2160:(ow-iw)/2:(oh-ih)/2:color=0x0E1420,zoompan=z='1+0.04*on/${frames}':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':d=1:s=1920x1080:fps=30,format=yuv420p`,
+      "-frames:v", String(frames), "-an", "-c:v", "libx264", "-crf", "18", "-preset", "medium", join(dir, file),
+    ]);
+  } else {
+    execFileSync("ffmpeg", [
+      "-v", "error", "-y", "-ss", String(from), "-t", String(end - from), "-i", input,
+      "-filter_complex", `${join2("v")}${crop(c)},scale=1920:1080:force_original_aspect_ratio=decrease,pad=1920:1080:(ow-iw)/2:(oh-ih)/2:color=0x0E1420,fps=30,tpad=stop_mode=clone:stop_duration=${SPARE},format=yuv420p[out]`,
+      "-map", "[out]", "-an", "-c:v", "libx264", "-crf", "18", "-preset", "medium", join(dir, file),
+    ]);
+  }
   execFileSync("ffmpeg", [
     "-v", "error", "-y", "-ss", String(from), "-t", String(end - from), "-i", input,
     "-filter_complex", `${join2("a")},highpass=f=80,loudnorm=I=${LOUDNESS}:TP=-1.5:LRA=11,afade=t=in:d=${FADE},afade=t=out:st=${Math.max(0, length - FADE_OUT)}:d=${FADE_OUT}[out]`,
     "-map", "[out]", "-ar", "44100", "-ac", "1", join(dir, audio),
   ]);
-  return { length };
+  return { length, soundOnly };
 }
+
+// Whether a recording has a picture (an earnings call is often sound only).
+const hasPicture = (input) =>
+  execFileSync("ffprobe", ["-v", "error", "-select_streams", "v", "-show_entries", "stream=index", "-of", "csv=p=0", input], { encoding: "utf8" }).trim() !== "";
 
 // The first quiet moment (20 ms at least 25 dB under the loudest nearby, and
 // under -38 dB) from a little before `t` to 0.7 s after it, in the recording's
@@ -218,7 +240,7 @@ async function cut(dir, video) {
     // Captions checked by hand (`captions`: [start, end, "word"] in the recording's
     // seconds) win over Whisper's, which misses short words like a roll call's "Aye."
     if (c.captions?.length) cut.words = c.captions.map(([a, b, text]) => ({ text, start: clipTime(c, a), end: clipTime(c, b) })).filter((w) => w.start >= 0 && w.start <= cut.length);
-    clips.push({ id: c.id, file, audio, duration: Math.round(cut.length * 1000) / 1000, words: cut.words, speaker: c.speaker ?? null, role: c.role ?? null, where: c.where ?? null, source: c.source ?? null, after: c.after, replace: c.replace ?? null });
+    clips.push({ id: c.id, file, audio, duration: Math.round(cut.length * 1000) / 1000, words: cut.words, speaker: c.speaker ?? null, role: c.role ?? null, where: c.where ?? null, source: c.source ?? null, soundOnly: cut.soundOnly, after: c.after, replace: c.replace ?? null });
     console.log(`  ${c.id}: ${Math.round(cut.length)} s, ${cut.words.length} words${c.skip?.length ? `, ${c.skip.length} gap${c.skip.length > 1 ? "s" : ""} taken out` : ""}`);
   }
   writeFileSync(join(dir, "clips", "clips.json"), `${JSON.stringify(clips, null, 2)}\n`);
@@ -272,7 +294,7 @@ async function check(dir) {
   const clips = JSON.parse(readFileSync(join(dir, "clips", "clips.json"), "utf8"));
   console.log(`Gemini is watching and listening to ${clips.length} ${clips.length === 1 ? "clip" : "clips"}...`);
   const parts = [
-    "You're checking short clips cut from official recordings of public meetings, for a documentary YouTube video. Each plays in place of the narration for a few seconds, so its edges and captions must be clean. For each clip: does it start and end cleanly, between words and breaths? How many seconds of quiet follow the last word? Do our caption words (given with their times) match what's said, word for word? Is anything burned into the picture? Any sound trouble? Who's on screen? Listen closely; report only what you hear and see.",
+    "You're checking short clips cut from official recordings (public meetings, a company's own calls), for a documentary YouTube video. Each plays in place of the narration for a few seconds, so its edges and captions must be clean. For each clip: does it start and end cleanly, between words and breaths? How many seconds of quiet follow the last word? Do our caption words (given with their times) match what's said, word for word? Is anything burned into the picture? Any sound trouble? Who's on screen? Listen closely; report only what you hear and see.",
   ];
   const tmp = join(dir, "clips", ".check");
   mkdirSync(tmp, { recursive: true });

@@ -58,6 +58,27 @@ const LABEL_AT = 0.35;
 // to play its move and be read.
 const GRAPHIC_SECONDS = 5.5;
 const GRAPHIC_MIN = 2.6;
+// A full graphic hides its shot. The shot never shows for less than this before
+// it or after it: a page that flashes for half a second reads as a glitch (Six
+// Flags, 4:45 and 10:44, 2026-12-14). The graphic starts with the shot or holds
+// to its end instead.
+const GRAPHIC_LEAD = 1.5;
+const GRAPHIC_TAIL = 2;
+
+/**
+ * When a graphic is up, in seconds from its shot's start: from its cue for
+ * GRAPHIC_SECONDS, before the shot's end and its key line (`lineAt`). A full one
+ * starts with the shot when its cue comes in the first moments, and a graphic
+ * that would leave just before the shot ends holds to the cut (a little past it,
+ * so its fade never shows the shot underneath).
+ */
+export function graphicSpan({ at, place }, length, lineAt = Infinity) {
+  const end = Math.min(length, lineAt - 0.1);
+  const from = place === "full" && at < GRAPHIC_LEAD ? 0 : at;
+  let until = Math.min(from + GRAPHIC_SECONDS, end);
+  if (end - until < GRAPHIC_TAIL) until = end === length ? length + 0.25 : end;
+  return { at: from, until };
+}
 
 const plainWord = (text) => text.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "");
 
@@ -116,6 +137,35 @@ function spokenRun(said, i) {
   }
   return count >= 2 ? total + current : null;
 }
+// A number said with its fraction: "five point eight", "eight point six two five",
+// "sixty-eight and a half". The Six Flags video's 5.8X dial, 8.625% counter and
+// 68.5% share were dropped as unsaid without this (fixes.md, 2026-12-14).
+const DIGIT_WORDS = { zero: 0, oh: 0, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9 };
+function spokenFraction(said, i) {
+  const parts = said.slice(i, i + 14).flatMap((w) => w.text.split(/[-\u2010-\u2014]/).map(plainWord).filter(Boolean));
+  let [whole, current, last, j] = [null, 0, "start", 0];
+  if (/^\d+$/.test(parts[0] ?? "")) [whole, j] = [Number(parts[0]), 1];
+  else {
+    let total = 0;
+    for (; j < parts.length; j++) {
+      const kind = kindOf(parts[j]);
+      if (!kind || !NEXT[last].includes(kind)) break;
+      if (kind === "hundred") current *= 100;
+      else if (kind === "scale") [total, current] = [total + current * SCALES[parts[j]], 0];
+      else current += UNITS[parts[j]] ?? TEENS[parts[j]] ?? TENS[parts[j]];
+      last = kind;
+    }
+    if (j) whole = total + current;
+  }
+  if (whole == null) return null;
+  if (parts[j] === "point") {
+    const digits = [];
+    for (let d = j + 1; d < parts.length && parts[d] in DIGIT_WORDS; d++) digits.push(DIGIT_WORDS[parts[d]]);
+    return digits.length ? Number(`${whole}.${digits.join("")}`) : null;
+  }
+  if (parts[j] === "and" && parts[j + 1] === "a" && parts[j + 2] === "half") return whole + 0.5;
+  return null;
+}
 const sameAtScale = (value, n) => Number.isFinite(n) && n !== 0 && [1, 1e3, 1e6, 1e9].some((k) => Math.abs(Math.abs(value) / k - n) <= 0.005 * n);
 
 // When the narrator says that number, at any scale ("12.7" in "12.7 million"),
@@ -128,6 +178,8 @@ export function numberAt(said, value) {
     // A run is said whole ("four hundred thousand"), while a tag may be short ("$400K").
     const run = spokenRun(said, i);
     if (sameAtScale(value, n) || (run && (sameAtScale(value, run) || sameAtScale(run, value)))) return w.at;
+    const fraction = spokenFraction(said, i);
+    if (fraction != null && (sameAtScale(value, fraction) || sameAtScale(fraction, value))) return w.at;
   }
   return null;
 }
@@ -201,21 +253,60 @@ const beatKey = (b) => `${b.shot}|${b.kind}|${String(b.text ?? b.brand ?? b.grap
  * is remembered in `removed` and kept out of every later plan, and a beat added by
  * hand is carried into it. Before this, each re-plan (a new clip, a heading
  * changed) put back the tags dropped in review, three times in one video.
+ * A planned beat changed by hand (its cue, note or spec) keeps the change too:
+ * the Six Flags video's gauge lost its added `of`, and a logo its moved cue, to
+ * the next plan (2026-12-14).
  * Returns { raw, removed } for a fresh plan, given the file as it was.
  */
 export function carryHandEdits(before, fresh) {
   let removed = before?.removed ?? [];
   let added = [];
+  const edited = new Map();
   if (before?.planned && before?.raw) {
-    const was = new Set(before.planned.map(beatKey));
+    const was = new Map(before.planned.map((b) => [beatKey(b), canonical(b)]));
     const now = new Set(before.raw.map(beatKey));
-    removed = [...new Set([...removed, ...[...was].filter((k) => !now.has(k))])];
+    removed = [...new Set([...removed, ...[...was.keys()].filter((k) => !now.has(k))])];
     added = before.raw.filter((b) => !was.has(beatKey(b)));
+    for (const b of before.raw) if (was.has(beatKey(b)) && was.get(beatKey(b)) !== canonical(b)) edited.set(beatKey(b), b);
   }
   const gone = new Set(removed);
   const planned = new Set(fresh.map(beatKey));
-  return { raw: [...fresh.filter((b) => !gone.has(beatKey(b))), ...added.filter((b) => !planned.has(beatKey(b)))], removed };
+  // A beat added by hand that the new plan also makes keeps the hand's version (Six
+  // Flags: the plan re-made a hand-cued logo with the cue that got it dropped).
+  for (const b of added) if (planned.has(beatKey(b))) edited.set(beatKey(b), b);
+  const kept = fresh.filter((b) => !gone.has(beatKey(b))).map((b) => edited.get(beatKey(b)) ?? b);
+  // An edited beat the new plan no longer has stays, as one added by hand (scene 36's
+  // label, its note corrected, vanished when the next plan left the shot bare).
+  const orphans = [...edited.values()].filter((b) => !planned.has(beatKey(b)));
+  return { raw: [...kept, ...added.filter((b) => !planned.has(beatKey(b))), ...orphans], removed };
 }
+/**
+ * Which shots to plan beats for again: [] when none (the plan is reused), "all", or
+ * the ids of the shots whose own listing changed. A changed picture or line on one
+ * shot used to plan all of them again, and the new plan swapped reviewed labels for
+ * others and lost graphics (Six Flags, 2026-12-14; the mall video, 2026-12-05).
+ * Everything is planned again with --beats, a new direction or new instructions
+ * (`base`), and for a file from before per-shot inputs were kept.
+ */
+export function shotsToPlan(before, { input, base, shotInputs, force = false }) {
+  if (!before || force) return "all";
+  if (before.input === input) return [];
+  if (!before.shotInputs || !before.planned || !before.raw || before.base !== base) return "all";
+  return Object.keys(shotInputs)
+    .filter((id) => before.shotInputs[id] !== shotInputs[id])
+    .map(Number);
+}
+
+/**
+ * Claude's own plan after planning only `changed` shots again: the earlier plan for
+ * every other shot still in the video, and the new plan for the changed ones.
+ */
+export function mergePlan(planned, fresh, changed, current) {
+  return [...planned.filter((b) => current.has(b.shot) && !changed.has(b.shot)), ...fresh.filter((b) => changed.has(b.shot))];
+}
+
+// A beat's fields in one order, so a hand edit is told from the same beat rewritten.
+const canonical = (b) => JSON.stringify(Object.keys(b).sort().map((k) => [k, b[k]]));
 
 // The map or aerial a shot draws names on (pins, areas, nearby cities), or null.
 const groundOf = (scene) => scene.map?.sat ?? (scene.kind === "footage" && scene.media?.kind === "aerial" && !scene.media.earth ? scene.media : null);
@@ -323,37 +414,55 @@ export async function planBeats({ video, dir, plan, timing, scenes, pickOf, cut 
     });
   if (!shots.length) return new Map();
 
-  const listing = shots
-    .map((s) => {
-      const line = s.line ? ` Its key line "${s.line.text}" comes in partway, so tags go before it.` : "";
-      return `[${s.id}] ${clock(s.start)}-${clock(s.end)} (${s.part === hook ? "Hook" : s.part}) ${s.what}.${line}\n${s.narration}`;
-    })
-    .join("\n\n");
-  // Planned again when the shots, the narration, the direction or the instructions change.
+  const entry = (s, times = true) => {
+    const line = s.line ? ` Its key line "${s.line.text}" comes in partway, so tags go before it.` : "";
+    return `[${s.id}] ${times ? `${clock(s.start)}-${clock(s.end)} ` : ""}(${s.part === hook ? "Hook" : s.part}) ${s.what}.${line}\n${s.narration}`;
+  };
+  const listing = shots.map((s) => entry(s)).join("\n\n");
+  // Planned again when the direction or the instructions change; otherwise only the
+  // shots whose picture or narration changed are (their times alone don't count).
   const direction = directionFor(video.slug, "beats");
   const graphics = catalogText();
-  const input = createHash("sha1").update(`${video.title}\n${listing}\n${prompt("beats", { title: "", shots: "", direction, graphics }, { lessons: false })}`).digest("hex");
+  const instructions = prompt("beats", { title: "", shots: "", direction, graphics }, { lessons: false });
+  const sha = (text) => createHash("sha1").update(text).digest("hex");
+  const input = sha(`${video.title}\n${listing}\n${instructions}`);
+  const base = sha(`${video.title}\n${instructions}`);
+  const shotInputs = Object.fromEntries(shots.map((s) => [s.id, sha(entry(s, false))]));
   const path = join(dir, "beats.json");
   const before = existsSync(path) ? JSON.parse(readFileSync(path, "utf8")) : null;
 
   let raw;
   let ownPlan = before?.planned ?? null;
   let removed = before?.removed ?? [];
-  const reused = before?.input === input && !force;
+  const toPlan = shotsToPlan(before, { input, base, shotInputs, force });
+  const reused = Array.isArray(toPlan) && !toPlan.length;
   if (reused) {
     raw = before.raw;
   } else {
-    console.log(`Planning the beats over ${shots.length} shots...`);
+    const some = Array.isArray(toPlan) ? new Set(toPlan) : null;
+    const planning = some ? shots.filter((s) => some.has(s.id)) : shots;
+    // The rest of the video's beats, so a partial plan doesn't repeat them.
+    const others = some
+      ? before.raw
+          .filter((b) => !some.has(b.shot) && shots.some((s) => s.id === b.shot))
+          .map((b) => `[${b.shot}] ${b.kind}: ${b.kind === "graphic" ? b.graphic : b.kind === "logo" ? b.brand : `"${b.text}"`}`)
+          .join("\n")
+      : "";
+    const note = some
+      ? `\n\n## Beats already on the video's other shots\n\nOnly the shots above are being planned; the rest of the video keeps the beats below. Count them toward the limits for the whole video: none of these graphics again, no number tagged a third time, and no logo right after the same one.\n\n${others || "None."}`
+      : "";
+    console.log(some ? `Planning the beats again over ${planning.length} changed shot(s) (${[...some].join(", ")}); the other ${shots.length - planning.length} keep theirs...` : `Planning the beats over ${shots.length} shots...`);
     const reply = await ask({
       label: "beats",
       effort: "medium",
       // With graphics to weigh it thinks longer, and 16,000 ran out (2026-12-11).
       maxTokens: 32000,
       system: prompt("channel"),
-      user: prompt("beats", { title: workingTitle(video), shots: listing, direction, graphics }),
+      user: prompt("beats", { title: workingTitle(video), shots: planning.map((s) => entry(s)).join("\n\n") + note, direction, graphics }),
       format: betaZodOutputFormat(Plan),
     });
-    ownPlan = Plan.parse(JSON.parse(reply)).beats;
+    const fresh = Plan.parse(JSON.parse(reply)).beats;
+    ownPlan = some ? mergePlan(before.planned, fresh, some, new Set(shots.map((s) => s.id))) : fresh;
     ({ raw, removed } = carryHandEdits(before, ownPlan));
     if (removed.length) console.log(`  Kept out ${removed.length} beat(s) taken out by hand before (beats.json "removed")`);
   }
@@ -466,7 +575,7 @@ export async function planBeats({ video, dir, plan, timing, scenes, pickOf, cut 
       lastGraphic = graphic.graphic;
       graphicsShown.add(sameAs(graphic));
     }
-    if (graphic) graphic.until = Math.min(graphic.at + GRAPHIC_SECONDS, length, lineAt - 0.1);
+    if (graphic) Object.assign(graphic, graphicSpan({ at: graphic.at, place: graphic.g?.place ?? graphic.place }, length, lineAt));
     list = list.filter((b) => {
       if (b.kind === "graphic") return false;
       if (graphic && b.at >= graphic.at - 0.3 && b.at <= graphic.until) {
@@ -477,6 +586,12 @@ export async function planBeats({ video, dir, plan, timing, scenes, pickOf, cut 
     });
     const out = [];
     for (const b of list) {
+      // One label a shot: two land on the same corner, one over the other (Six Flags,
+      // 15:08: "WILD ONE" over "SIX FLAGS AMERICA · CLOSED", 2026-12-14).
+      if (b.kind === "label" && out.some((x) => x.kind === "label")) {
+        dropped.push(`label "${b.text}" in scene ${shot.id}: the shot is labeled already`);
+        continue;
+      }
       const lastTag = out.findLast((x) => x.kind === "tag");
       if (b.kind === "tag" && (b.at > lineAt - 0.4 || (lastTag && b.at - lastTag.at < TAG_GAP) || b.at > length - 0.8)) {
         dropped.push(`tag "${b.text}" in scene ${shot.id}: too close to another beat or the end`);
@@ -522,7 +637,7 @@ export async function planBeats({ video, dir, plan, timing, scenes, pickOf, cut 
 
   // `planned` is Claude's own plan and `removed` the beats taken out by hand, so
   // hand edits to `raw` survive the next plan (carryHandEdits).
-  writeFileSync(path, `${JSON.stringify({ title: video.title, input, plannedAt: reused ? before.plannedAt : new Date().toISOString(), raw, beats: [...result.values()].flat(), dropped, logos, planned: ownPlan, removed }, null, 2)}\n`);
+  writeFileSync(path, `${JSON.stringify({ title: video.title, input, base, shotInputs, plannedAt: reused ? before.plannedAt : new Date().toISOString(), raw, beats: [...result.values()].flat(), dropped, logos, planned: ownPlan, removed }, null, 2)}\n`);
   const all = [...result.values()].flat();
   const count = (k) => all.filter((b) => b.kind === k).length;
   console.log(`  Beats: ${count("tag")} numbers, ${count("label")} labels, ${count("logo")} logos, ${count("graphic")} graphics over ${result.size} of ${shots.length} shots${dropped.length ? ` (${dropped.length} left out, listed in beats.json)` : ""}`);
