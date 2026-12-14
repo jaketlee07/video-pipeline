@@ -193,9 +193,11 @@ function TimelineDown({ g, box, k, items, p }) {
   const y = (i) => head + rowH * (i + 0.5);
   const keyAt = items.findIndex((it) => it.key);
   const key = keyAt >= 0 ? keyAt : items.length - 1;
-  const yearW = Math.min(120 * k, box.w * 0.3);
-  const textW = box.w - x - 30 * k - yearW;
   const fig = Math.min(46 * k, rowH * 0.5);
+  // Wide enough for the longest date ("JAN 2027", not just "2032").
+  const longest = Math.max(4, ...items.map((it) => String(it.when ?? "").length));
+  const yearW = Math.min(box.w * 0.45, Math.max(Math.min(120 * k, box.w * 0.3), 0.6 * fig * longest));
+  const textW = box.w - x - 30 * k - 16 * k - yearW;
   return (
     <div style={{ position: "relative", width: box.w, height: box.h }}>
       <Caption size={30 * k} style={{ position: "absolute", left: 0, top: 0 }}>

@@ -152,13 +152,38 @@ export async function downloadStretch(pick, outPath) {
   const p = await preview(pick).catch(() => null);
   const box = p && border(p.file);
   const crop = box ? `crop=${box.map((share, i) => `${i % 2 ? "ih" : "iw"}*${share.toFixed(4)}`).join(":")},` : "";
-  ffmpeg([
-    "-user_agent", agentFor(best.url),
+  const cut = (input, agent) => ffmpeg([
+    ...(agent ? ["-user_agent", agent] : []),
     "-ss", pick.start.toFixed(2),
-    "-i", best.url,
+    "-i", input,
     "-t", pick.duration.toFixed(2),
     "-vf", `${crop}scale='trunc(iw*sar/2)*2':'trunc(ih/2)*2',setsar=1`,
     ...H264,
     "-y", outPath,
   ]);
+  cut(best.url, agentFor(best.url));
+  if (hasFrames(outPath)) return;
+  // Seeking into a WebM over the network can end early ("File ended prematurely")
+  // and leave an MP4 with no frames, though ffmpeg exits fine (2026-12-14, a
+  // Commons 1080p VP9). The whole encoding, fetched once, cuts cleanly.
+  const res = await fetch(best.url, { headers: { "User-Agent": agentFor(best.url) } }).catch(() => null);
+  if (!res?.ok) throw new Error(`Couldn't download "${pick.title}": the stretch came out empty and the whole file answered ${res?.status ?? "nothing"}`);
+  const whole = join(tmpdir(), `stretch-${pick.pageid ?? Date.now()}-${best.width}.video`);
+  writeFileSync(whole, Buffer.from(await res.arrayBuffer()));
+  try {
+    cut(whole);
+  } finally {
+    rmSync(whole, { force: true });
+  }
+  if (!hasFrames(outPath)) {
+    rmSync(outPath, { force: true });
+    throw new Error(`Couldn't cut "${pick.title}" from ${pick.start.toFixed(1)} s: no frames came out`);
+  }
+}
+
+// Whether a cut file has any video in it (a failed cut leaves a few hundred bytes of header).
+function hasFrames(file) {
+  if (!existsSync(file)) return false;
+  const out = spawnSync("ffprobe", ["-v", "error", "-select_streams", "v:0", "-count_packets", "-show_entries", "stream=nb_read_packets", "-of", "csv=p=0", file], { encoding: "utf8" });
+  return Number(out.stdout.trim()) > 0;
 }

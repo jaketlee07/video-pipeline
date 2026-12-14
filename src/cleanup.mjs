@@ -8,6 +8,7 @@ import { z } from "zod";
 import { ask, prompt } from "./claude.mjs";
 import { getMarkdown, pageSection, setSection } from "./notion.mjs";
 import { parseScript } from "./script.mjs";
+import { workingTitle } from "./paths.mjs";
 
 const Cleaned = z.object({ lines: z.array(z.object({ id: z.number().int(), text: z.string() })) });
 
@@ -53,7 +54,7 @@ export async function cleanEdits(video, dir, paragraphs) {
     effort: "medium",
     maxTokens: 16000,
     system: prompt("channel"),
-    user: prompt("cleanup", { title: video.title, edits }),
+    user: prompt("cleanup", { title: workingTitle(video), edits }),
     format: betaZodOutputFormat(Cleaned),
   });
   const cleaned = new Map(Cleaned.parse(JSON.parse(reply)).lines.map((l) => [l.id, l.text.replace(/\s+/g, " ").trim()]));

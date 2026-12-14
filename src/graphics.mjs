@@ -24,6 +24,7 @@ import { thenMap } from "./oldmap.mjs";
 import { sanbornMap } from "./sanborn.mjs";
 import { reliefMap } from "./relief.mjs";
 import { areaAt, shortName } from "./tiger.mjs";
+import { workingTitle } from "./paths.mjs";
 
 const us = createRequire(import.meta.url)("us-atlas/counties-albers-10m.json");
 // The projection us-atlas's albers files were made with: the US on a 975×610 plane.
@@ -237,7 +238,7 @@ export async function tallyMap(spec) {
   // A tally map that comes back (it has a cue for the others, none for the
   // count) starts with every dot already there.
   const replay = Boolean(spec.replay ?? (spec.restCue && !spec.countCue));
-  return { style: "tally", dots, counts, total: spec.places.length, title: spec.title ?? null, replay, countAs: spec.countAs ?? null };
+  return { style: "tally", dots, counts, total: spec.places.length, title: spec.title ?? null, replay, countAs: spec.countAs ?? null, legend: spec.legend ?? null };
 }
 
 // Credit rating groups, best first: "AA+" and "AA-" are both AA. Moody's style
@@ -425,7 +426,7 @@ export async function prepareGraphics(video, dir, numberScenes, titleScenes, all
       effort: "medium",
       maxTokens: 16000,
       system: prompt("channel"),
-      user: prompt("graphics", { title: video.title, scenes: listing }),
+      user: prompt("graphics", { title: workingTitle(video), scenes: listing }),
       format: betaZodOutputFormat(Graphics),
     });
     plan = { key, ...Graphics.parse(JSON.parse(reply)) };

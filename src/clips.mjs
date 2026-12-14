@@ -48,7 +48,7 @@ import { BREATH } from "./inserts.mjs";
 import { listen } from "./gemini.mjs";
 import { transcribe, whisperInstalled } from "./listen.mjs";
 import { findVideo } from "./notion.mjs";
-import { videoDir } from "./paths.mjs";
+import { videoDir, workingTitle } from "./paths.mjs";
 
 const args = process.argv.slice(2);
 const query = args.filter((a) => !a.startsWith("--")).join(" ") || undefined;
@@ -122,7 +122,7 @@ async function suggest(dir, video, narration) {
   const reply = await ask({
     label: "clip suggestions",
     system: prompt("channel"),
-    user: prompt("clips", { title: video.title, narration, transcripts: transcripts.join("\n\n") }),
+    user: prompt("clips", { title: workingTitle(video), narration, transcripts: transcripts.join("\n\n") }),
     format: betaZodOutputFormat(Suggestions),
     maxTokens: 16000,
   });

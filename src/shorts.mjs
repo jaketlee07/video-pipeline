@@ -24,7 +24,7 @@ import { ask, prompt, totalSpent } from "./claude.mjs";
 import { creditsFor } from "./credits.mjs";
 import { findVideo, publishedVideos } from "./notion.mjs";
 import { clock, partsOf } from "./parts.mjs";
-import { keepEarlier, videoDir } from "./paths.mjs";
+import { keepEarlier, videoDir, workingTitle } from "./paths.mjs";
 import { channel } from "./channel.mjs";
 
 const args = process.argv.slice(2);
@@ -145,7 +145,7 @@ async function main() {
       effort: "medium",
       maxTokens: 8000,
       system: SYSTEM,
-      user: prompt("shorts", { title: video.title, count: String(COUNT), sentences: listing }),
+      user: prompt("shorts", { title: workingTitle(video), count: String(COUNT), sentences: listing }),
       format: betaZodOutputFormat(Pick),
     });
     picks = Pick.parse(JSON.parse(reply)).shorts;

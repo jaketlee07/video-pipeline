@@ -23,21 +23,69 @@ export function numberEnding(word, previous = "") {
   return isNumber ? ending : null;
 }
 
+// The comma inside a date ("January 14th, 2026") isn't a pause: a day of the month
+// right before a year.
+const DAY = /^\d{1,2}(st|nd|rd|th)?,$/i;
+const YEAR = /^\d{4}\b/;
+
 /**
  * Silence to add inside one paragraph. `words` are { text, start, end } in seconds,
- * in order. Returns [{ at, add }]: `at` is a time in the gap after the number (where
- * the audio is quiet), `add` the seconds of silence to put there.
+ * in order. Returns [{ at, add, from, to }]: `at` is a time in the gap after the
+ * number, `add` the seconds of silence to put there, and `from`–`to` the stretch
+ * to look in for the quietest moment (quietSpot), since the word timings are only
+ * close.
  */
 export function numberPauses(words, room = NUMBER_ROOM) {
   const pauses = [];
   for (let i = 0; i < words.length - 1; i++) {
     const ending = numberEnding(words[i].text, words[i - 1]?.text);
     if (!ending) continue;
+    if (DAY.test(words[i].text) && YEAR.test(words[i + 1].text)) continue;
     const gap = Math.max(0, words[i + 1].start - words[i].end);
     const add = room[ending] - gap;
-    if (add > 0.02) pauses.push({ at: words[i].end + gap / 2, add: Math.round(add * 1000) / 1000 });
+    if (add > 0.02) {
+      pauses.push({
+        at: words[i].end + gap / 2,
+        add: Math.round(add * 1000) / 1000,
+        from: Math.max(0, words[i].end - SEARCH_PAST),
+        to: words[i + 1].start + SEARCH_PAST,
+      });
+    }
   }
   return pauses;
+}
+
+// How far past the word timings to look for quiet, in seconds.
+const SEARCH_PAST = 0.03;
+// The loudest a 10 ms stretch of 16-bit audio can be and still count as quiet
+// enough to put silence in (about -40 dBFS). Where the narrator runs straight on
+// from a number, nothing in the gap is this quiet, and silence put there chops
+// a word: 13 spots in the Six Flags narration (2026-12-14) before this check.
+export const QUIET_LEVEL = 330;
+const WINDOW = 0.01;
+const STEP = 0.002;
+
+/**
+ * The quietest 10 ms in `from`–`to` (seconds) of 16-bit mono PCM (a Buffer, little
+ * endian). Returns { at, level }: the middle of that stretch and its RMS level.
+ */
+export function quietSpot(pcm, sampleRate, from, to) {
+  const total = pcm.length >> 1;
+  const width = Math.round(WINDOW * sampleRate);
+  const first = Math.max(0, Math.round(from * sampleRate));
+  const last = Math.min(total - width, Math.round(to * sampleRate) - width);
+  const step = Math.max(1, Math.round(STEP * sampleRate));
+  let best = { at: (from + to) / 2, level: Infinity };
+  for (let start = first; start <= Math.max(first, last); start += step) {
+    let sum = 0;
+    for (let k = start; k < start + width && k < total; k++) {
+      const v = pcm.readInt16LE(k * 2);
+      sum += v * v;
+    }
+    const level = Math.sqrt(sum / width);
+    if (level < best.level) best = { at: (start + width / 2) / sampleRate, level };
+  }
+  return best;
 }
 
 /** Seconds added at or before `time` by `pauses`: how far a later moment moves. */

@@ -28,7 +28,7 @@ import { blockingClaims, briefFor, checkClaims, CLAIMS_AFTER, claimsSection, des
 import { prompt, totalSpent } from "./claude.mjs";
 import { APPROVED, findVideo, getMarkdown, pageSection, setSection } from "./notion.mjs";
 import { videoDir } from "./paths.mjs";
-import { NUMBER_ROOM, numberEnding, numberPauses, shiftAt } from "./pauses.mjs";
+import { NUMBER_ROOM, QUIET_LEVEL, numberEnding, numberPauses, quietSpot, shiftAt } from "./pauses.mjs";
 import { parseScript, splitSentences } from "./script.mjs";
 
 const args = process.argv.slice(2);
@@ -62,6 +62,21 @@ const decode = (file) =>
     maxBuffer: 1 << 30,
   });
 const silence = (seconds) => Buffer.alloc(Math.round(seconds * SAMPLE_RATE) * 2);
+
+// Fades the 5 ms either side of byte offset `cut` in 16-bit PCM, in place, so the
+// silence put there starts and ends without a click.
+const FADE = Math.round(0.005 * SAMPLE_RATE);
+function fadeAround(pcm, cut) {
+  const at = cut >> 1;
+  const total = pcm.length >> 1;
+  for (let k = 0; k < FADE; k++) {
+    const gain = k / FADE;
+    const before = at - 1 - k;
+    const after = at + k;
+    if (before >= 0) pcm.writeInt16LE(Math.round(pcm.readInt16LE(before * 2) * gain), before * 2);
+    if (after < total) pcm.writeInt16LE(Math.round(pcm.readInt16LE(after * 2) * gain), after * 2);
+  }
+}
 
 // YouTube plays videos at about -14 LUFS: it turns louder ones down but never turns
 // quieter ones up. Measures the narration, then applies one fixed gain to reach it,
@@ -188,7 +203,7 @@ async function main() {
   const audio = [];
   const timedSentences = [];
   const words = [];
-  const room = { spots: 0, seconds: 0 };
+  const room = { spots: 0, seconds: 0, skipped: 0 };
   let time = 0;
   let previous = null; // how the paragraph before ended
   const toSamples = (seconds) => Math.round(seconds * SAMPLE_RATE) / SAMPLE_RATE;
@@ -200,7 +215,14 @@ async function main() {
     const { character_start_times_seconds: starts, character_end_times_seconds: ends } = meta(chunk).alignment;
     const local = (seconds) => Math.min(seconds / SPEED, length);
     const spoken = [...chunk.text.matchAll(/\S+/g)].map((w) => ({ text: w[0], start: local(starts[w.index]), end: local(ends[w.index + w[0].length - 1]) }));
-    const pauses = numberPauses(spoken).map((p) => ({ ...p, add: toSamples(p.add) }));
+    // Each silence goes at the quietest moment near its gap, or nowhere if the
+    // narrator ran straight on and there's no quiet to put it in.
+    const pauses = [];
+    for (const p of numberPauses(spoken)) {
+      const spot = quietSpot(pcm, SAMPLE_RATE, p.from, p.to);
+      if (spot.level > QUIET_LEVEL) room.skipped++;
+      else pauses.push({ at: spot.at, add: toSamples(p.add) });
+    }
 
     if (i > 0) {
       let pause = Math.max(chunk.part === todo[i - 1].part ? PARAGRAPH_PAUSE : PART_PAUSE, BEAT_PAUSE[chunk.beat] ?? 0);
@@ -233,6 +255,7 @@ async function main() {
     let cursor = 0;
     for (const p of pauses) {
       const cut = Math.round(p.at * SAMPLE_RATE) * 2;
+      fadeAround(pcm, cut);
       audio.push(pcm.subarray(cursor, cut), silence(p.add));
       cursor = cut;
     }
@@ -245,6 +268,7 @@ async function main() {
     previous = { tail: length - (last?.end ?? length), endsOnNumber: Boolean(last && numberEnding(last.text, spoken.at(-2)?.text)) };
   }
   if (room.spots) console.log(`  Room after numbers: ${room.spots} spot${room.spots === 1 ? "" : "s"} lengthened, ${room.seconds.toFixed(1)} s added`);
+  if (room.skipped) console.log(`  Left as voiced: ${room.skipped} spot${room.skipped === 1 ? "" : "s"} after a number with no quiet moment to add room in`);
   const duration = round(time);
   const outName = sample ? "sample.wav" : "narration.wav";
   const raw = join(tmpdir(), `video-pipeline-${process.pid}.wav`);

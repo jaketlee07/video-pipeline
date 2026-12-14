@@ -35,7 +35,7 @@ import { z } from "zod";
 import { ask, prompt, totalSpent } from "./claude.mjs";
 import { APPROVED, findVideo, getMarkdown, pageSection, pitchForSteps, publishedVideos, unescapeMarkdown } from "./notion.mjs";
 import { clock, partsOf } from "./parts.mjs";
-import { keepEarlier, videoDir } from "./paths.mjs";
+import { keepEarlier, videoDir, workingTitle } from "./paths.mjs";
 import { creditsFor } from "./credits.mjs";
 import { channel } from "./channel.mjs";
 import { Idea, backgrounds, chartList, chartsOf, checkClaims, layout, settle, thumbnailWords } from "./thumbnail.mjs";
@@ -166,7 +166,7 @@ async function main() {
     } catch (err) {
       console.log(`  (Couldn't read the pitch from Notion: ${err.message})`);
     }
-    const content = [{ type: "text", text: prompt("package", { title: video.title, parts: listing, facts, pitch, charts: chartList(charts) }) }];
+    const content = [{ type: "text", text: prompt("package", { title: workingTitle(video), parts: listing, facts, pitch, charts: chartList(charts) }) }];
     for (const [i, bg] of images.entries()) {
       content.push({ type: "text", text: `Image ${i + 1}: ${bg.about}` });
       content.push({ type: "image", source: { type: "base64", media_type: "image/jpeg", data: await small(join(dir, bg.file), bg.kind === "logo") } });

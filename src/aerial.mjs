@@ -34,6 +34,7 @@ import { USER_AGENT } from "./commons.mjs";
 import { geocode } from "./geocode.mjs";
 import { beforeAfter } from "./naip.mjs";
 import { buildingsNamed, footprintAt, siteOutline, townOutline } from "./osm.mjs";
+import { workingTitle } from "./paths.mjs";
 
 const EXPORT = "https://basemap.nationalmap.gov/arcgis/rest/services/USGSImageryOnly/MapServer/export";
 const FRAME_W = 1920;
@@ -321,7 +322,7 @@ export async function prepareAerials(video, dir, scenes, prior = []) {
     effort: "medium",
     maxTokens: 8000,
     system: "You plan aerial shots for a faceless YouTube channel of case studies on how the world really works.",
-    user: prompt("aerial", { title: video.title, scenes: listing }),
+    user: prompt("aerial", { title: workingTitle(video), scenes: listing }),
     format: betaZodOutputFormat(Plan),
   });
   const plans = new Map(Plan.parse(JSON.parse(reply)).aerials.map((a) => [a.scene, a]));
@@ -338,9 +339,12 @@ export async function prepareAerials(video, dir, scenes, prior = []) {
     }
     // A site the map doesn't have yet (a campus still being built) can be pinned
     // in scenes.json by its coordinates: `site: { label, lat, lon }`. It gets a
-    // circle about two blocks across.
+    // circle about two blocks across. One the map has but its name doesn't find
+    // (a park closed since, a name a hotel shares) takes `site: { label, query }`,
+    // its street address, and keeps its outline.
     const pinned = scene.site?.lat != null ? scene.site : null;
     if (pinned) plan.site = { label: pinned.label, query: `${pinned.lat}, ${pinned.lon}` };
+    else if (scene.site?.query) plan.site = { label: scene.site.label, query: scene.site.query };
     const d = 0.003;
     const spot = pinned ? { lat: pinned.lat, lon: pinned.lon, box: [pinned.lat - d, pinned.lat + d, pinned.lon - d / Math.cos((pinned.lat * Math.PI) / 180), pinned.lon + d / Math.cos((pinned.lat * Math.PI) / 180)], kind: "pinned", name: pinned.label } : plan.site && (await geocode(plan.site.query));
     let site = spot && !/^boundary\//.test(spot.kind) && kmBetween(spot, town) <= NEAR_KM ? spot : null;
