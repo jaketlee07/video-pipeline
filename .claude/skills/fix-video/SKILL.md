@@ -37,6 +37,7 @@ Each pipeline file is rebuilt from something upstream, so a hand edit in the wro
 
 **An aerial site the map doesn't know** (a campus still being built):
 - Set `site: { label, lat, lon }` on the scene, then `--redo=<id>`. The zoom ends on the coordinates and circles them.
+- One the map has but its name doesn't find (a park closed since, a name a hotel or car park shares): `site: { label, query }` with its street address, then `--redo=<id>`. It keeps the site's outline.
 
 **A chart bar the narration rounds** ("4.4 million" for 4.36):
 - Give the point `cue`, words copied from the narration, so it lights when they're said.
@@ -50,6 +51,8 @@ Each pipeline file is rebuilt from something upstream, so a hand edit in the wro
 
 **Page captures:**
 - Recapture with `--redo`. Clutter rules (ads, chat boxes, tickers) are `hideClutter` in `src/website.mjs`.
+- A document's highlight is only searched for when it has a `quote` (the page's own words); a PDF then opens on the page that has them.
+- A paper trail floats the four records shown just before it. To name its chain instead, set `document.trail` to their scene ids, oldest first (`[83, 13]`).
 
 **Meeting clips:**
 - Use the `add-clip` skill.

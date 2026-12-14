@@ -35,7 +35,7 @@ import { z } from "zod";
 import { ask, prompt, totalSpent } from "./claude.mjs";
 import { DEFAULT_LOOK, brandKeeps, loadLook, lookIds, lookMenu } from "./looks.mjs";
 import { APPROVED, findVideo, getMarkdown, pageSection, pitchForSteps, publishedVideos, unescapeMarkdown } from "./notion.mjs";
-import { keepEarlier, videoDir } from "./paths.mjs";
+import { keepEarlier, videoDir, workingTitle } from "./paths.mjs";
 import { parseScript } from "./script.mjs";
 
 const MEDIA = fileURLToPath(new URL("../media/", import.meta.url));
@@ -208,9 +208,10 @@ export async function makeDirection({ video, dir, markdown, dry = false }) {
   const reply = await ask({
     label: "direction",
     system: prompt("channel"),
-    user: prompt("direction", { title: video.title, pitch, script, recent: recent.join("\n\n") || "No earlier videos yet.", catalog: `${prompt("devices")}\n\nGraphics library (placed with the beats, over a shot or full screen)\n${catalogText()}`, looks: lookMenu(), brand: brandKeeps() }),
+    user: prompt("direction", { title: workingTitle(video), pitch, script, recent: recent.join("\n\n") || "No earlier videos yet.", catalog: `${prompt("devices")}\n\nGraphics library (placed with the beats, over a shot or full screen)\n${catalogText()}`, looks: lookMenu(), brand: brandKeeps() }),
     format: betaZodOutputFormat(Direction),
-    maxTokens: 16000,
+    // 16,000 ran out on an 18-minute script (2026-12-14): thinking plus the reply.
+    maxTokens: 32000,
   });
   const d = Direction.parse(JSON.parse(reply));
   if (dry) {

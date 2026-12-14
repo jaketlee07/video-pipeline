@@ -28,6 +28,7 @@ import { catalogText, GRAPHICS, PLACES, specProblem, truthProblem } from "./grap
 import { prepareLogos } from "./logos.mjs";
 import { clock } from "./parts.mjs";
 import { groundNames, overlaps, siteMark, tagBox, W } from "../remotion/screen.js";
+import { workingTitle } from "./paths.mjs";
 
 const Plan = z.object({
   beats: z.array(
@@ -349,7 +350,7 @@ export async function planBeats({ video, dir, plan, timing, scenes, pickOf, cut 
       // With graphics to weigh it thinks longer, and 16,000 ran out (2026-12-11).
       maxTokens: 32000,
       system: prompt("channel"),
-      user: prompt("beats", { title: video.title, shots: listing, direction, graphics }),
+      user: prompt("beats", { title: workingTitle(video), shots: listing, direction, graphics }),
       format: betaZodOutputFormat(Plan),
     });
     ownPlan = Plan.parse(JSON.parse(reply)).beats;

@@ -4,7 +4,7 @@
 //   npm test
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { NUMBER_ROOM, numberEnding, numberPauses, shiftAt } from "../src/pauses.mjs";
+import { NUMBER_ROOM, QUIET_LEVEL, numberEnding, numberPauses, quietSpot, shiftAt } from "../src/pauses.mjs";
 
 test("a number ends a phrase or a sentence only at punctuation", () => {
   assert.equal(numberEnding("2008,"), "phrase");
@@ -46,4 +46,34 @@ test("later times move by the silence added before them", () => {
 
 test("the last word of a paragraph gets nothing here (the paragraph pause covers it)", () => {
   assert.deepEqual(numberPauses([{ text: "It", start: 0, end: 0.1 }, { text: "2009.", start: 0.2, end: 0.8 }]), []);
+});
+
+test("the comma inside a date gets no pause, but the one after the year does", () => {
+  const date = [
+    { text: "On", start: 0, end: 0.1 },
+    { text: "January", start: 0.2, end: 0.6 },
+    { text: "14th,", start: 0.65, end: 1.0 },
+    { text: "2026,", start: 1.05, end: 1.9 },
+    { text: "Six", start: 1.95, end: 2.1 },
+  ];
+  const pauses = numberPauses(date);
+  assert.equal(pauses.length, 1);
+  assert.ok(pauses[0].at > 1.9 && pauses[0].at < 1.95, "after the year, not between the day and the year");
+});
+
+// A second of 16-bit mono at 1,000 samples a second: loud speech, a quiet stretch
+// from 0.40 to 0.46 s, then speech again.
+const RATE = 1000;
+const pcm = Buffer.alloc(RATE * 2);
+for (let i = 0; i < RATE; i++) pcm.writeInt16LE(i >= 400 && i < 460 ? 3 : i % 2 ? 6000 : -6000, i * 2);
+
+test("silence goes at the quietest moment near the gap", () => {
+  const spot = quietSpot(pcm, RATE, 0.35, 0.5);
+  assert.ok(spot.at >= 0.4 && spot.at <= 0.46, `quiet at ${spot.at}`);
+  assert.ok(spot.level <= QUIET_LEVEL);
+});
+
+test("where the narrator runs straight on, there's no quiet moment to use", () => {
+  const spot = quietSpot(pcm, RATE, 0.1, 0.3);
+  assert.ok(spot.level > QUIET_LEVEL);
 });

@@ -318,8 +318,11 @@ function mediaFor(pick, frames) {
 // documents (as their captured page where there is one) and newspaper clippings.
 function trailBefore(scenes, s, picks) {
   const image = (p) => ({ src: p.file ?? p.versions?.[0]?.file, width: p.width, height: p.height, focus: p.focus ?? p.box ?? null });
-  return scenes
-    .slice(0, scenes.indexOf(s))
+  // `trail` can name its records by scene id, oldest first, set by hand when the
+  // four shown just before aren't the chain this record follows from (2026-12-14:
+  // a Texas decision floating 2010 news and a report filed after it).
+  const named = Array.isArray(s.document.trail) ? s.document.trail : null;
+  return (named ? named.map((id) => scenes.find((x) => x.id === id)).filter(Boolean) : scenes.slice(0, scenes.indexOf(s)))
     .map((x) => {
       const p = picks.get(x.id);
       if (x.type === "document" && x.document && x.document.heading !== s.document.heading) {

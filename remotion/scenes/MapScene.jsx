@@ -170,6 +170,13 @@ function TallyMap({ map }) {
         <div style={{ marginTop: 14, display: "flex", gap: 30, fontFamily: fonts.display, fontWeight: 800, fontSize: 52, opacity: one }}>
           {map.countAs ? (
             <span style={{ color: RESULT.for }}>ONLY {map.counts.for ?? 0} YES</span>
+          ) : map.legend ? (
+            // A tally that isn't a vote names its own groups ({ against: "SOLD", for: "CLOSING" }).
+            Object.entries(map.legend)
+              .filter(([group]) => map.counts[group] > 0)
+              .map(([group, word]) => (
+                <span key={group} style={{ color: RESULT[group] ?? colors.muted }}>{`${map.counts[group]} ${word}`}</span>
+              ))
           ) : (
             <>
               <span style={{ color: RESULT.against }}>{against} NO</span>

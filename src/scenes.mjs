@@ -14,7 +14,7 @@ import { cleanEdits } from "./cleanup.mjs";
 import { directionFor, makeDirection } from "./direction.mjs";
 import { APPROVED, findVideo, getMarkdown, pageSection, unescapeMarkdown } from "./notion.mjs";
 import { officialChart } from "./officialdata.mjs";
-import { videoDir } from "./paths.mjs";
+import { videoDir, workingTitle } from "./paths.mjs";
 import { planPhotos } from "./photos.mjs";
 import { WORDS_PER_SECOND, bracketNotes, fitToSentences, parseScript, splitSentences } from "./script.mjs";
 
@@ -386,7 +386,7 @@ async function main() {
   const totalWords = sentences.reduce((sum, s) => sum + s.words, 0);
   console.log(`Planning scenes for "${video.title}" (${sentences.length} sentences, about ${(totalWords / WORDS_PER_SECOND / 60).toFixed(1)} min)...`);
   const brief = unescapeMarkdown(pageSection(markdown, "Brief") ?? "(no brief on the page)");
-  const plan = await planScenes({ title: video.title, sentences, brief, direction });
+  const plan = await planScenes({ title: workingTitle(video), sentences, brief, direction });
   const { scenes, repaired } = fitToSentences(plan, sentences.length);
 
   // The diagrams, charts and documents, filled in from the narration and the brief.
@@ -401,7 +401,7 @@ async function main() {
       const reply = await ask({
         label: "scene details",
         system: prompt("channel"),
-        user: prompt("scene-details", { title: video.title, brief, scenes: list }),
+        user: prompt("scene-details", { title: workingTitle(video), brief, scenes: list }),
         format: betaZodOutputFormat(schema),
       });
       for (const { scene, ...rest } of schema.parse(JSON.parse(reply))[plural]) if (scenes[scene - 1]?.type === key) scenes[scene - 1][key] = rest;
@@ -426,7 +426,7 @@ async function main() {
     const reply = await ask({
       label: "map details",
       system: prompt("channel"),
-      user: prompt("map-details", { title: video.title, brief, scenes: list }),
+      user: prompt("map-details", { title: workingTitle(video), brief, scenes: list }),
       format: betaZodOutputFormat(MapDetails),
     });
     for (const { scene, ...rest } of MapDetails.parse(JSON.parse(reply)).maps) if (scenes[scene - 1]?.type === "map") scenes[scene - 1].map = rest;
@@ -440,7 +440,7 @@ async function main() {
     const lines = sentences.slice(s.first - 1, s.last);
     return { ...s, narration: lines.map((x) => x.text).join(" "), estSeconds: lines.reduce((sum, x) => sum + x.words, 0) / WORDS_PER_SECOND };
   });
-  const sets = await planPhotos({ title: video.title, brief, scenes: withText });
+  const sets = await planPhotos({ title: workingTitle(video), brief, scenes: withText });
   for (const [n, set] of sets) scenes[n - 1].photos = set;
   if (sets.size) console.log(`  Photo sets: scenes ${[...sets.keys()].join(", ")}.`);
   const unquoted = checkQuotes(scenes, brief);

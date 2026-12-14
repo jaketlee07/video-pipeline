@@ -24,6 +24,7 @@ import { z } from "zod";
 import { ask, prompt } from "./claude.mjs";
 import { directionFor } from "./direction.mjs";
 import { clock, partsOf } from "./parts.mjs";
+import { workingTitle } from "./paths.mjs";
 
 export const LIBRARY = fileURLToPath(new URL("../media/music/", import.meta.url));
 // The library as data (music-library.json): each mood, what it's for, and its
@@ -152,7 +153,7 @@ function moodList(moods, tracks, recent) {
 async function chooseMoods(video, parts, moods, cached, tracks = [], recent = new Map()) {
   const direction = directionFor(video.slug, "music");
   const listed = moodList(moods, tracks, recent);
-  const instructions = prompt("music", { title: video.title, moods: listed, parts: "", direction }, { lessons: false });
+  const instructions = prompt("music", { title: workingTitle(video), moods: listed, parts: "", direction }, { lessons: false });
   const key = hash([parts.map((p) => [p.name, p.text]), moods, instructions]);
   if (cached?.key === key) return { key, moods: cached.moods, fresh: false };
   const listing = parts.map((p, i) => `## Part ${i + 1}: ${p.name} (${clock(p.start)} to ${clock(p.end)})\n${p.text}`).join("\n\n");
@@ -162,7 +163,7 @@ async function chooseMoods(video, parts, moods, cached, tracks = [], recent = ne
     maxTokens: 8000,
     system: "You choose background music for a faceless YouTube channel of case studies on how the world really works.",
     user: prompt("music", {
-      title: video.title,
+      title: workingTitle(video),
       moods: listed,
       parts: listing,
       direction,

@@ -21,6 +21,7 @@ import { betaZodOutputFormat } from "@anthropic-ai/sdk/helpers/beta/zod";
 import { z } from "zod";
 import { ask, prompt, totalSpent } from "./claude.mjs";
 import { channel } from "./channel.mjs";
+import { workingTitle } from "./paths.mjs";
 
 const MODEL_NAME = "ggml-large-v3-turbo-q5_0.bin";
 const MODEL_URL = `https://huggingface.co/ggerganov/whisper.cpp/resolve/main/${MODEL_NAME}`;
@@ -288,7 +289,7 @@ export async function checkNarration(video, dir) {
       effort: "medium",
       maxTokens: 16000,
       system: `You proof-listen narration for ${channel().name}, ${channel().description}.`,
-      user: prompt("listen", { title: video.title, count: String(found.length), differences: listing }),
+      user: prompt("listen", { title: workingTitle(video), count: String(found.length), differences: listing }),
       format: betaZodOutputFormat(Verdicts),
     });
     verdicts = new Map(Verdicts.parse(JSON.parse(reply)).items.map((v) => [v.id, v]));

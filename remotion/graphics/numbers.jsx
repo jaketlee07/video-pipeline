@@ -71,7 +71,9 @@ export function Trend({ g, move, box, size }) {
   const w = box.w;
   const h = box.h - 120 * k;
   const pad = 18 * k;
-  const x = (i) => pad + (i / (series.length - 1)) * (w - pad * 2 - 150 * k);
+  // Room at the right for the end number beside the tip ("ABOUT $1B" is wider than "$1B").
+  const room = Math.min(w * 0.5, Math.max(150 * k, 22 * k + 0.62 * 78 * k * String(g.value ?? "").length));
+  const x = (i) => pad + (i / (series.length - 1)) * (w - pad * 2 - room);
   const y = (v) => pad + (1 - (v - lo) / (hi - lo || 1)) * (h - pad * 2);
   const p = progress(move, { ease: Easing.inOut(Easing.cubic) });
   // The line's length so far, as a share of its segments.

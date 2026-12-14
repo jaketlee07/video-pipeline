@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, renameSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, renameSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { attachVideo } from "./ledger.mjs";
@@ -21,4 +21,20 @@ export function keepEarlier(path) {
   mkdirSync(earlier, { recursive: true });
   const stamp = new Date().toISOString().slice(0, 16).replace(/[-:T]/g, "");
   renameSync(path, join(earlier, basename(path).replace(/(\.\w+)?$/, `-${stamp}$1`)));
+}
+
+// The title a video is made for: the pitch's title 1 (media/<slug>/pitch/pitch.json),
+// else the Notion row's. A row often keeps a working title the pitch moved past
+// ("Why Six Flags Is Getting Rid of Its Parks" became "Is Six Flags Going Bankrupt
+// Again?"), and the hooks and the director wrote for the old one (2026-12-14).
+// The row's title still finds the video and names its folder.
+export function workingTitle(video) {
+  const file = fileURLToPath(new URL(`../media/${video.slug}/pitch/pitch.json`, import.meta.url));
+  try {
+    const first = JSON.parse(readFileSync(file, "utf8")).titles?.[0];
+    const title = typeof first === "string" ? first : first?.title;
+    return title?.trim() || video.title;
+  } catch {
+    return video.title;
+  }
 }

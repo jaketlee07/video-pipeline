@@ -62,15 +62,26 @@ function proxy(file, out) {
  */
 export async function watchClips(items, title) {
   const verdicts = new Map();
+  const unopened = new Set();
   const tmp = mkdtempSync(join(tmpdir(), "watch-"));
   try {
     for (let i = 0; i < items.length; i += PER_CALL) {
       const batch = items.slice(i, i + PER_CALL);
       const parts = [`${BRIEF}\n\nThe video: "${title}".`];
       batch.forEach((item, k) => {
-        const data = proxy(item.file, join(tmp, `${k}.mp4`));
+        // A clip that won't open is left unwatched (no verdict) rather than
+        // stopping the stage after every pick has been paid for.
+        let data;
+        try {
+          data = proxy(item.file, join(tmp, `${k}.mp4`));
+        } catch (err) {
+          console.log(`  Gemini can't watch scene ${item.id}'s clip: ${String(err.message).split("\n")[0]}`);
+          unopened.add(item.id);
+          data = null;
+        }
         parts.push(`Clip ${k + 1}. The scene shows: ${item.visual}${item.place ? ` (the place: ${item.place})` : ""}. It plays under: "${item.narration}"`);
-        parts.push({ type: "video", data: data.toString("base64"), mime_type: "video/mp4" });
+        if (data) parts.push({ type: "video", data: data.toString("base64"), mime_type: "video/mp4" });
+        else parts.push("(This clip couldn't be opened: answer \"keep\" for it.)");
       });
       parts.push("Now give your verdict on each clip, by its number.");
       const reply = await listen(parts, { schema: SCHEMA }).catch((err) => {
@@ -79,7 +90,7 @@ export async function watchClips(items, title) {
       });
       for (const c of reply?.clips ?? []) {
         const item = batch[c.clip - 1];
-        if (item) verdicts.set(item.id, c.verdict === "drop" ? c.problem || c.seen : null);
+        if (item && !unopened.has(item.id)) verdicts.set(item.id, c.verdict === "drop" ? c.problem || c.seen : null);
       }
     }
   } finally {

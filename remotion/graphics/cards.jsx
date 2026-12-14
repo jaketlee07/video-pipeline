@@ -217,7 +217,9 @@ export function Redact({ g, move, box, size }) {
   const [before, hidden, after] = m ? [m[1], m[2], m[3]] : [text, "", ""];
   const plain = before + hidden + after;
   const cardW = Math.min(box.w, size === "corner" ? box.w : 1150 * k);
-  const fontSize = Math.min(44 * k, Math.sqrt(((cardW - 90 * k) * (box.h * 0.62)) / Math.max(40, plain.length) / 0.62) * 0.8);
+  // The hidden words stay on one line (the bar covers them whole), so a long
+  // phrase sets a smaller type rather than running off the card (2026-12-14).
+  const fontSize = Math.min(44 * k, Math.sqrt(((cardW - 90 * k) * (box.h * 0.62)) / Math.max(40, plain.length) / 0.62) * 0.8, hidden ? (cardW - 96 * k) / (hidden.length * 0.58) : Infinity);
   const cardIn = progress(move, { seconds: 0.5 });
   const peel = progress(move, { delay: move.seconds * 0.4, seconds: move.seconds * 0.4, ease: Easing.inOut(Easing.cubic) });
   const mark = progress(move, { delay: move.seconds * 0.85, seconds: 0.45 });

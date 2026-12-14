@@ -157,7 +157,7 @@ function LineChart({ chart }) {
     reachedAt = (i) => drawn >= along[i] - 1;
   }
   const peak = steps ? steps.circled : values.indexOf(Math.max(...values));
-  const peakLabel = format(values[peak], chart.unit, decimalsOf(values[peak]));
+  const peakLabel = chart.points[peak]?.display ?? format(values[peak], chart.unit, decimalsOf(values[peak]));
   const circled = steps ? interpolate(frame, [steps.circleFrame, steps.circleFrame + 18], [0, 1], clamp) : circling(frame, fps, 12 + SWEEP_SECONDS * fps, chart.circleAt);
   const marker = chart.marker && placeOf(chart.marker.x) != null ? chart.marker : null;
   let markerView = null;
@@ -199,7 +199,7 @@ function LineChart({ chart }) {
           <g key={i} opacity={i < count && reachedAt(i) ? 1 : 0}>
             <circle cx={xy[i][0]} cy={xy[i][1]} r={12} fill={colors.accent} stroke={colors.background} strokeWidth={4} />
             <text x={xy[i][0]} y={xy[i][1] - 30} textAnchor="middle" fontFamily={fonts.figure} fontWeight={800} fontSize={44} fill={colors.text}>
-              {format(point.value, chart.unit, decimalsOf(point.value))}
+              {point.display ?? format(point.value, chart.unit, decimalsOf(point.value))}
             </text>
             <text x={xy[i][0]} y={y(min) + 50} textAnchor="middle" fontFamily={fonts.body} fontWeight={600} fontSize={28} fill={colors.muted}>
               {point.label}
