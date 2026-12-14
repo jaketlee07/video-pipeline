@@ -24,7 +24,7 @@
 // are free.
 import { execFileSync, spawn } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, renameSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, renameSync, rmSync, statSync } from "node:fs";
 import { availableParallelism } from "node:os";
 import { basename, extname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -68,7 +68,7 @@ const STEP = 0.75;
 // Returns the clip's path relative to dir, or null if it couldn't be made.
 export async function parallaxClip(dir, photoFile, frames, seed) {
   const file = clipName(photoFile, frames, seed);
-  if (existsSync(join(dir, file))) return file;
+  if (current(join(dir, file), join(dir, photoFile))) return file;
   try {
     await makeClip(dir, photoFile, frames, seed, file);
     return file;
@@ -85,13 +85,18 @@ export async function parallaxClips(dir, jobs) {
   for (const { photoFile, frames, seed } of jobs) {
     const key = `${photoFile}|${frames}|${seed}`;
     if (clips.has(key)) continue;
-    const fresh = !existsSync(join(dir, clipName(photoFile, frames, seed)));
+    const fresh = !current(join(dir, clipName(photoFile, frames, seed)), join(dir, photoFile));
     const file = await parallaxClip(dir, photoFile, frames, seed);
     if (file && fresh) console.log(`  Scene ${seed}: 3D photo (${Math.round(frames / FPS)} s)`);
     clips.set(key, file);
   }
   return clips;
 }
+
+// A file made from a photo is kept while it's newer than the photo. Cached files are
+// named after the photo's file, so a photo cropped in place keeps its name: without
+// this its old clip and depth map came back (Six Flags opening, 2026-12-14).
+const current = (made, photo) => existsSync(made) && statSync(made).mtimeMs >= statSync(photo).mtimeMs;
 
 function clipName(photoFile, frames, seed) {
   const hash = createHash("sha256").update(JSON.stringify({ photoFile, frames, seed, version: VERSION })).digest("hex").slice(0, 8);
@@ -168,7 +173,7 @@ function opaque(dir, photoFile) {
   const format = execFileSync("ffprobe", ["-v", "error", "-select_streams", "v:0", "-show_entries", "stream=pix_fmt", "-of", "csv=p=0", join(dir, photoFile)], { encoding: "utf8" }).trim();
   if (!ALPHA.test(format)) return photoFile;
   const flat = `footage/parallax/${basename(photoFile, extname(photoFile))}.flat.png`;
-  if (!existsSync(join(dir, flat))) {
+  if (!current(join(dir, flat), join(dir, photoFile))) {
     execFileSync("ffmpeg", ["-v", "error", "-y", "-i", join(dir, photoFile), "-vf", "format=rgba,premultiply=inplace=1,format=rgb24", "-frames:v", "1", join(dir, flat)]);
   }
   return flat;
@@ -191,7 +196,7 @@ let estimator;
 // The model's depth for the whole photo, 0 to 1 with 1 nearest, kept as a 16-bit PNG.
 async function loadDepth(dir, photoFile, source = photoFile) {
   const cached = join(dir, "footage/parallax", `${basename(photoFile, extname(photoFile))}.depth.png`);
-  if (!existsSync(cached)) {
+  if (!current(cached, join(dir, photoFile))) {
     estimator ??= (async () => {
       const { env, pipeline } = await import("@huggingface/transformers");
       env.cacheDir = MODELS;

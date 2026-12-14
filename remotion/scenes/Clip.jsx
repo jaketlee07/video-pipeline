@@ -78,7 +78,7 @@ export function Clip({ clip }) {
       )}
       {clip.source && (
         <div style={{ position: "absolute", right: 28, bottom: 22, fontFamily: fonts.body, fontWeight: 500, fontSize: 20, color: "rgba(243, 239, 230, 0.72)", textShadow: "0 1px 3px rgba(0,0,0,0.9)" }}>
-          Video: {clip.source}
+          {clip.soundOnly ? "Audio" : "Video"}: {clip.source}
         </div>
       )}
     </AbsoluteFill>

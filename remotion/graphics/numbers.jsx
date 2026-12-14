@@ -105,6 +105,16 @@ export function Trend({ g, move, box, size }) {
         <path d={d} fill="none" stroke={color} strokeWidth={7 * k} strokeLinejoin="round" strokeLinecap="round" />
         <circle cx={tip[0]} cy={tip[1]} r={11 * k} fill={color} stroke={colors.background} strokeWidth={4 * k} />
       </svg>
+      {g.from && (
+        // The starting number beside the first point, so the drop reads without the voice
+        // (Six Flags: "ABOUT $1B" landed from an unlabeled dot, 2026-12-14). Above the
+        // point when the line falls from it, below when it climbs: off the line's path.
+        <div style={{ position: "absolute", left: x(0) + 26 * k, top: down ? y(series[0]) - 66 * k : y(series[0]) + 14 * k, opacity: progress(move, { seconds: 0.4 }) }}>
+          <Figure size={52 * k} color={colors.text}>
+            {g.from}
+          </Figure>
+        </div>
+      )}
       <div style={{ position: "absolute", left: tip[0] + 22 * k, top: tip[1] - 46 * k, opacity: land, transform: `scale(${0.8 + 0.2 * land})`, transformOrigin: "0 50%" }}>
         <Figure size={78 * k} color={color}>
           {g.value}

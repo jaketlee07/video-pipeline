@@ -635,7 +635,10 @@ async function main() {
     id: o.id,
     src: o.file,
     from: frameAt(o.from),
-    frames: frameAt(o.duration),
+    // Ends on the frame the next scene starts on: rounding its start and its length
+    // apart left one frame of the scene underneath after it (Six Flags, 8:49, 2026-12-14).
+    frames: frameAt(o.from + o.duration) - frameAt(o.from),
+    soundOnly: Boolean(o.soundOnly),
     words: o.words.map((w) => ({ text: w.text, at: frameAt(w.start - o.from), end: frameAt(w.end - o.from) })),
     speaker: o.speaker,
     role: o.role,
