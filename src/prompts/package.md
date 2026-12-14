@@ -7,13 +7,14 @@ Strong packaging opens a gap the viewer needs closed. Build it from the story's 
 Write five, best first, following the style guide's title rules. Build them from the attention patterns in the pitch's What's winning section, when it has one: a big number, an extreme, a fight, a contradiction, the real reason, a question, or whatever is winning now. Any form works: a question, a statement or a fragment. Each should make someone scrolling stop:
 - Lead with whatever pulls in this story (the twist, the conflict, the stake or the mechanism), not a neutral topic. A title that's true but has nothing in it that pulls is a weak title.
 - Name something the viewer already knows, or a stake they feel. The video's specific case is how it answers it. Names the viewer won't recognize stay inside the video, while a famous place, person or company can be named.
-- Use at most 70 characters, ideally under 60.
+- Keep to the style guide's title length, and never over 70 characters (search cuts them off). Cut every word the pull doesn't need.
 - No number the video doesn't say, no all caps, and no empty hype ("shocking", "insane", "you won't believe"): the specific turn is what makes people click. Use a word like "quietly" or "secretly" only when the narration shows it was.
+- An extreme word (only, every, most, nobody) or a contradiction does more than trimming. Leave out subtitles: a colon, a pipe or a series tag tends to go with weaker titles.
 - Make the five genuinely different: different turns of the story, not one title reworded.
 
 ## Thumbnails
 
-Write three different ideas, in the style guide's thumbnail style. Someone scrolling past sees it for a second, at the size of a matchbox. In that glance they should know what the video is about and feel they have to find out what happened. The thumbnail can carry:
+Write three different ideas, in the style guide's thumbnail style. Someone scrolling past sees it for a second, at the size of a matchbox. In that glance they should know what the video is about and feel they have to find out what happened. The strongest show a famous face, product, logo or place in a visible state of trouble (empty, closed, worried, crashing) with a few words that give the verdict. The thumbnail can carry:
 
 - **A headline across the top:** a few words that hook (a twist, a conflict or a stake) and still name the subject, so the glance says what the video is about. At most 22 characters, with the one word to color: the one carrying the twist. Leave the kicker empty.
 - **One picture filling the frame, or two side by side** to set one thing against another (before and after, one side and the other). Choose from the numbered images below, which come from the video. Prefer the brightest, most recognizable pictures, the ones that show the subject itself, over moody or abstract ones. A flat, muted survey image from straight above reads as a pale blur at phone size, so use it only for a before-and-after pair, or when the circled site is the point and nothing brighter shows it. Say where each photo's subject is. When two images are the same site from above in two different years (marked BEFORE and AFTER), one idea can set them side by side, before on the left, each tagged with its year and what's there in a few words.
