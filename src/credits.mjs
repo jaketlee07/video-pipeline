@@ -91,8 +91,11 @@ export async function creditsFor({ dir, plan, footage, sceneIds = null, extraPic
   // credited to the outlet. Neither has a license line, but both are named.
   const clipsPath = join(dir, "clips", "clips.json");
   const meetings = new Map();
+  // A source whose every clip is sound only (an earnings call) is credited as audio.
+  const heard = new Map();
   for (const c of existsSync(clipsPath) ? JSON.parse(readFileSync(clipsPath, "utf8")) : []) {
     if (!c.source) continue;
+    heard.set(c.source, (heard.get(c.source) ?? true) && Boolean(c.soundOnly));
     const [body, date] = (c.where ?? "").split(" · ");
     const list = meetings.get(c.source) ?? new Map();
     if (!list.has(body)) list.set(body, new Set());
@@ -106,7 +109,7 @@ export async function creditsFor({ dir, plan, footage, sceneIds = null, extraPic
   }
   for (const [source, bodies] of meetings) {
     const what = [...bodies].map(([body, dates]) => `${body}${dates.size ? `, ${[...dates].join("; ")}` : ""}`).join("; ");
-    credits.push(`Meeting video: ${source}${what ? ` (${what})` : ""}`);
+    credits.push(`${heard.get(source) ? "Audio" : "Meeting video"}: ${source}${what ? ` (${what})` : ""}`);
   }
   const outlets = [...new Set(picksShown.filter((p) => p.clipping && !p.newspaper).map((p) => p.source))];
   if (outlets.length) credits.push(`News photos shown in their articles: ${outlets.join(", ")}`);

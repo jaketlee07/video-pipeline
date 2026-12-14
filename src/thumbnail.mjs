@@ -60,7 +60,7 @@ export const Idea = z.object({
   kicker: z.string().describe("Leave empty: no small words above the headline"),
   headline: z.string().describe("Two to four words that hook (a twist, a conflict or a stake) and name the subject, at most 22 characters; empty with the style none"),
   accent: z.string().describe("The one headline word to color: the one carrying the twist"),
-  style: z.enum(["top", "block", "none"]).describe("top: the headline across the top. block: two or three short lines at the bottom left, the key word on a solid block. none: no headline, when a stamp, number or quote says it all"),
+  style: z.enum(["top", "block", "none"]).describe("top: the headline across the top. block: two or three short lines at the bottom left, the key word on a solid block. none: no headline, when a stamp, number or quote says it all. With a number and the only picture lifted, the number goes huge across the top and the cut-out stands big below it on a dark ground, running off the bottom edge"),
   pictures: z.array(Picture).describe("One picture filling the frame, or two: side by side, or a face-off"),
   versus: z.boolean().describe("With two pictures: a face-off, the first filling the frame and the second on a tilted card, VS between"),
   logo: z.object({ image: z.number().int().describe("A LOGO image's number") }).nullable().describe("A company's or group's own logo or mascot, cut out and set big on the side away from the subject; or null"),
@@ -98,7 +98,7 @@ export const Idea = z.object({
       backing: Backing,
     })
     .nullable()
-    .describe("One huge number as the callout, in place of a tag; or null"),
+    .describe("One huge number as the callout, in place of a tag; or null. With style none and the only picture lifted, it becomes the headline: a market-crash look, best when the cut-out carries the subject's name (a sign, a storefront, a building)"),
   chart: z
     .object({
       chart: z.number().int().describe("Chart number, from the list"),
@@ -442,7 +442,23 @@ export function layout(t, images, charts = []) {
     open = subjectLeft ? "right" : "left";
     const calloutX = subjectLeft ? W * 0.74 : W * 0.26;
     const want = [callout || wordsLeft ? (subjectLeft ? W * 0.32 : W * 0.68) : W * 0.5, wordsLeft ? H * 0.45 : H * 0.58];
-    if (isLogo(a)) {
+    // No headline, a big number and the subject lifted out of its photo: the number
+    // takes the top, huge, and the subject stands big below it, running off the
+    // bottom edge, on the dark ground.
+    const hero = style === "none" && t.number && !beside && !t.receipt && !t.chart && bgOf(a)?.kind === "cutout";
+    if (hero) {
+      props.ground = "night";
+      if (props.heat) props.heat = "corners";
+      if (t.number.trend !== "none") props.backdrop = { trend: t.number.trend, tone: t.number.tone };
+      const bg = bgOf(a);
+      const from = 155;
+      const k = Math.min(1000 / bg.width, (H * 0.97) / bg.height, 1.8);
+      const [w, h] = [Math.round(bg.width * k), Math.round(bg.height * k)];
+      const c = { image: { src: bg.file, width: bg.width, height: bg.height, position: "50% 50%" }, at: [W / 2, Math.max(from + h / 2, H - h / 2 + 12)], w, h, tilt: 0, look: "sticker", fill: false, light: false, glow: false, bottom: true };
+      props.cards.push(c);
+      targets.first = cardTarget(c);
+      props.number = { ...t.number, at: [W / 2, 150], width: 1100, smallSize: 62 };
+    } else if (isLogo(a)) {
       props.ground = true;
       const c = card(a, [want[0], Math.max(mid, want[1] - 20)], 520, Math.min(470, H - top - 60), 0, "sticker");
       props.cards.push({ ...c, glow: true });
@@ -459,7 +475,7 @@ export function layout(t, images, charts = []) {
       props.cards.push(c);
       targets.logo = cardTarget(c);
     }
-    if (t.number) props.number = { ...t.number, at: [calloutX, mid], width: 600 };
+    if (t.number && !hero) props.number = { ...t.number, at: [calloutX, mid], width: 600 };
     if (t.chart) {
       const c = charts.find((x) => x.n === t.chart.chart);
       const box = subjectLeft ? [W * 0.5, top, W * 0.5 - 34, H - top - 110] : [34, top, W * 0.5 - 34, H - top - 110];

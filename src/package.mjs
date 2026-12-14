@@ -144,7 +144,7 @@ async function main() {
     // Ideas from before the bold devices have none of their fields.
     for (const t of words.thumbnails ?? []) for (const key of ["logo", "cutout", "stamp", "strike", "arrow", "number", "chart", "quote"]) t[key] ??= null;
     for (const t of words.thumbnails ?? []) {
-      if (!t.headline || !t.pictures?.length) {
+      if ((!t.headline && t.style !== "none") || !t.pictures?.length) {
         throw new Error("package.json has thumbnails in the old layout (lines over one picture). Run without --keep-words to write new ones.");
       }
       for (const p of [...t.pictures, ...(t.logo ? [t.logo] : []), ...(t.cutout ? [t.cutout] : [])]) {
