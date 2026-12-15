@@ -21,7 +21,8 @@ function linesOf(words) {
     if (!text) continue;
     const length = line ? line.words.reduce((n, x) => n + x.text.length + 1, 0) : 0;
     // A question of one word ("Kolpack?") stays with its answer ("Aye.").
-    const ended = line && (/[.!]$/.test(line.words.at(-1).text) || (/\?$/.test(line.words.at(-1).text) && line.words.length > 1));
+    // "Ms." doesn't end a sentence, and "…" does: it marks where a clip was cut.
+    const ended = line && ((/[.!…]$/.test(line.words.at(-1).text) && !/^(Mr|Mrs|Ms|Dr|Sen|Rep|Gov|St)\.$/.test(line.words.at(-1).text)) || (/\?$/.test(line.words.at(-1).text) && line.words.length > 1));
     if (!line || length + text.length > LINE_CHARS || w.at - line.end > 18 || ended) {
       lines.push((line = { start: w.at, end: w.end, words: [] }));
     }

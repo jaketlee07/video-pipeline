@@ -444,17 +444,20 @@ export function layout(t, images, charts = []) {
     const want = [callout || wordsLeft ? (subjectLeft ? W * 0.32 : W * 0.68) : W * 0.5, wordsLeft ? H * 0.45 : H * 0.58];
     // No headline, a big number and the subject lifted out of its photo: the number
     // takes the top, huge, and the subject stands big below it, running off the
-    // bottom edge, on the dark ground.
-    const hero = style === "none" && t.number && !beside && !t.receipt && !t.chart && bgOf(a)?.kind === "cutout";
+    // bottom edge, on the dark ground. A logo with no background of its own sits
+    // whole in the room below the number instead.
+    const hero = style === "none" && t.number && !beside && !t.receipt && !t.chart && (bgOf(a)?.kind === "cutout" || (bgOf(a)?.kind === "logo" && bgOf(a).cutout));
     if (hero) {
       props.ground = "night";
       if (props.heat) props.heat = "corners";
       if (t.number.trend !== "none") props.backdrop = { trend: t.number.trend, tone: t.number.tone };
       const bg = bgOf(a);
       const from = 155;
-      const k = Math.min(1000 / bg.width, (H * 0.97) / bg.height, 1.8);
+      const logo = bg.kind === "logo";
+      const k = Math.min((logo ? 900 : 1000) / bg.width, (logo ? 240 : H * 0.97) / bg.height, 1.8);
       const [w, h] = [Math.round(bg.width * k), Math.round(bg.height * k)];
-      const c = { image: { src: bg.file, width: bg.width, height: bg.height, position: "50% 50%" }, at: [W / 2, Math.max(from + h / 2, H - h / 2 + 12)], w, h, tilt: 0, look: "sticker", fill: false, light: false, glow: false, bottom: true };
+      const at = logo ? [W / 2, t.stamp ? 408 : 490] : [W / 2, Math.max(from + h / 2, H - h / 2 + 12)];
+      const c = { image: { src: bg.file, width: bg.width, height: bg.height, position: "50% 50%" }, at, w, h, tilt: 0, look: "sticker", fill: false, light: false, glow: false, bottom: !logo };
       props.cards.push(c);
       targets.first = cardTarget(c);
       props.number = { ...t.number, at: [W / 2, 150], width: 1100, smallSize: 62 };
@@ -493,7 +496,10 @@ export function layout(t, images, charts = []) {
     const g = targets[t.stamp.on];
     const width = clamp(g.r * 2.1, 390, 520);
     // On a card, across its bottom edge, so the face above stays clear.
-    const below = g.card ? (g.card.bottom ? g.card.h * 0.12 : g.card.h * 0.5 + 34) : g.r * 0.55;
+    // A wordmark is thinner than the stamp, which would cover the name it's about
+    // (Ticketmaster, 2026-12-15): there it goes just under it.
+    const thin = g.card && !g.card.bottom && g.card.h < 160;
+    const below = g.card ? (g.card.bottom ? g.card.h * 0.12 : g.card.h * 0.5 + (thin ? 112 : 34)) : g.r * 0.55;
     let at = [clamp(g.at[0], width / 2 + 24, W - width / 2 - 24), clamp(g.at[1] + below, top + 70, H - 90)];
     // Clear of the video's length in the corner.
     if (at[0] + width / 2 > LENGTH_BADGE[0] && at[1] + 70 > LENGTH_BADGE[1]) at = [at[0], LENGTH_BADGE[1] - 80];

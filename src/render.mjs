@@ -337,11 +337,11 @@ function trailBefore(scenes, s, picks) {
 }
 
 // A captured web page (or PDF) for the browser-window scene. A document's page
-// says the date the brief gives the source, when it has one. A page over time
-// has a picture for each date.
+// says the date the brief gives the source, when it has one, and your own
+// screenshot when it was taken. A page over time has a picture for each date.
 function websiteFor(pick, doc = null) {
   const { file, url, archived, width, height, box, focus, marks, mark, canvas = null } = pick;
-  const date = doc && /\b(19|20)\d{2}\b/.test(doc.date) && !/^(about|around|current)/i.test(doc.date) ? doc.date : null;
+  const date = doc && /\b(19|20)\d{2}\b/.test(doc.date) && !/^(about|around|current)/i.test(doc.date) ? doc.date : (pick.taken ?? null);
   const versions = pick.versions?.map((v) => ({ src: v.file, archived: v.archived })) ?? null;
   // A source a document scene cites is shown printed on paper; a PDF keeps its viewer.
   const paper = Boolean(doc) && !canvas && !versions;

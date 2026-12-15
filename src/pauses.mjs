@@ -30,10 +30,11 @@ const YEAR = /^\d{4}\b/;
 
 /**
  * Silence to add inside one paragraph. `words` are { text, start, end } in seconds,
- * in order. Returns [{ at, add, from, to }]: `at` is a time in the gap after the
- * number, `add` the seconds of silence to put there, and `from`–`to` the stretch
- * to look in for the quietest moment (quietSpot), since the word timings are only
- * close.
+ * in order, with `voiced`, when its last letter or digit ends, if known. Returns
+ * [{ at, add, from, to, voiced }]: `at` is a time in the gap after the number, `add`
+ * the seconds of silence to put there, and `from`–`to` the stretch to look in for
+ * the quietest moment (quietSpot), since the word timings are only close. From
+ * `voiced` to `to` is the narrator's own pause (quietMiddle).
  */
 export function numberPauses(words, room = NUMBER_ROOM) {
   const pauses = [];
@@ -49,6 +50,7 @@ export function numberPauses(words, room = NUMBER_ROOM) {
         add: Math.round(add * 1000) / 1000,
         from: Math.max(0, words[i].end - SEARCH_PAST),
         to: words[i + 1].start + SEARCH_PAST,
+        voiced: Math.max(0, (words[i].voiced ?? words[i].end) - SEARCH_PAST),
       });
     }
   }
@@ -86,6 +88,28 @@ export function quietSpot(pcm, sampleRate, from, to) {
     if (level < best.level) best = { at: (start + width / 2) / sampleRate, level };
   }
   return best;
+}
+
+/**
+ * The middle of the longest quiet stretch in `from`–`to`, or null if there's none.
+ * ElevenLabs counts the pause after a number as its comma's, so a word's end is
+ * nearly the next word's start, and silence put at the quietest moment there split
+ * the next word's first breath off it (a blip before "a month" in the Ticketmaster
+ * narration, 2026-12-15). The middle of the pause is clear of both words.
+ */
+export function quietMiddle(pcm, sampleRate, from, to) {
+  let best = null;
+  let start = null;
+  for (let t = from; t <= to + STEP; t += STEP) {
+    const quiet = t + WINDOW <= to && quietSpot(pcm, sampleRate, t, t + WINDOW).level <= QUIET_LEVEL;
+    if (quiet) start ??= t;
+    else if (start !== null) {
+      const end = t - STEP + WINDOW;
+      if (!best || end - start > best.end - best.start) best = { start, end };
+      start = null;
+    }
+  }
+  return best && (best.start + best.end) / 2;
 }
 
 /** Seconds added at or before `time` by `pauses`: how far a later moment moves. */

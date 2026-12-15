@@ -104,11 +104,11 @@ export const GRAPHICS = {
     said: (g) => [g.value, g.note],
   },
   checklist: {
-    what: "promises or conditions ticked as kept or crossed as broken, one by one",
+    what: "promises or conditions ticked as kept, crossed as broken or circled as not confirmed, one by one",
     places: ["side", "full", "corner"],
-    fields: 'label, items: [{ text (a few words), kept (true or false) }] (two to five)',
+    fields: 'label, items: [{ text (a few words), kept (true, false, or null when it isn\'t confirmed either way: an amber open circle, never forced into kept or broken), note (beside a null one, default "NOT CONFIRMED"; "PENDING" when a decision is due) }] (two to five)',
     needs: ["items"],
-    said: (g) => (g.items ?? []).map((i) => i.text),
+    said: (g) => (g.items ?? []).flatMap((i) => [i.text, i.note]),
   },
   quote: {
     what: "a quote on a paper card, its words coming in a line at a time and the key words highlighted",
@@ -138,6 +138,20 @@ export const GRAPHICS = {
     fields: 'label, lines: [{ op ("+", "-", "×", "÷"; none on the first), value, what }] (two to five), result: { value, what }',
     needs: ["lines", "result"],
     said: (g) => [...(g.lines ?? []).map((l) => l.value), g.result?.value],
+  },
+  fees: {
+    what: "a receipt printing charges a line at a time, the key one highlighted, a running count ('3 FEES') in the corner; lines can be crossed out after, for what it should cost",
+    places: ["side", "full", "corner"],
+    fields: 'label (what the receipt is for, "ONE SEAT, RESOLD"), lines: [{ text (what the charge is, a few words), amount (only when the narration gives one), key (true for the one that matters), struck (true to cross it out once all have printed) }] (two to six), count (the word after the running count, "FEES"; leave it out for no count), total: { text, amount } (only when the narration gives one), note',
+    needs: ["lines"],
+    said: (g) => [...(g.lines ?? []).map((l) => l.amount), g.total?.amount],
+  },
+  ticket: {
+    what: "a concert ticket: one ticket with its face price, a stamp slammed on it and its resale price tagged on; or (shape \"stack\") a pile of tickets dealt out while the count rolls up, a limit line through it and the tickets past the limit in red",
+    places: ["side", "full", "corner"],
+    fields: 'one ticket: event (what it\'s for, as the narration names it), when, price (its face value, only when said), stamp (one or two words: "SOLD OUT", "RESOLD"), resale (what it resold for, only when said: "$900" or words like "3–4× FACE VALUE"), label, note. A pile: shape "stack", value (the count said, "273 TICKETS"), limit (the purchase limit said, a number), label, note',
+    needs: [],
+    said: (g) => [g.event, g.when, g.price, g.resale, g.value, g.limit == null ? null : String(g.limit)],
   },
   dollar: {
     what: "a dollar bill sliced into where each part of it goes, the one that matters lifting out in amber",
@@ -204,6 +218,14 @@ export function specProblem(kind, place, g) {
     const result = numbersOf(g.result.value)[0];
     if (!(Math.abs(total - result) <= Math.max(0.5, Math.abs(result) * 0.01))) return `the sum doesn't add up (${total} shown as ${g.result.value})`;
   }
+  if (kind === "fees" && g.total?.amount && g.lines.every((l) => numbersOf(l.amount).length)) {
+    const total = g.lines.filter((l) => !l.struck).reduce((s, l) => s + numbersOf(l.amount)[0], 0);
+    const shown = numbersOf(g.total.amount)[0];
+    if (!(Math.abs(total - shown) <= Math.max(0.5, Math.abs(shown) * 0.01))) return `the fees don't add up (${total} shown as ${g.total.amount})`;
+  }
+  if (kind === "ticket" && g.shape === "stack" && !numbersOf(g.value).length && !numbersOf(g.limit).length) return "a pile of tickets needs a value or a limit";
+  if (kind === "ticket" && g.shape !== "stack" && !g.event) return "no event";
+  if (kind === "ticket" && String(g.stamp ?? "").length > 14) return "a ticket's stamp is longer than 14 letters";
   if (kind === "dollar") {
     const cents = g.parts.reduce((s, p) => s + Number(p.share), 0);
     if (Math.abs(cents - 100) > 1) return `the dollar's parts add to ${cents} cents, not 100`;
@@ -263,6 +285,10 @@ export const SAMPLES = [
   { id: "icons-percent", what: "Icon grid as a share: a hundred squares, the share filled", g: { kind: "icons", place: "full", icon: "square", value: "18%", of: 100, label: "Of US retail is online", note: "Census Bureau, 2026: each square is 1%" } },
   { id: "quote", what: "Quote card: the words in a line at a time, the key ones highlighted; full screen, a photo beside it", g: { kind: "quote", place: "full", seconds: 2.2, quote: "No likelihood of confusion will result.", key: "No likelihood of confusion", who: "The 2009 co-existence agreement", role: "Signed by Buc-ee's and Bucky's", photo: "$PHOTO" } },
   { id: "sum", what: "Calculation: a sum worked out a line at a time, the result landing", g: { kind: "sum", place: "side", seconds: 2.4, label: "One month, sample figures", lines: [{ value: "$2,000", what: "rent" }, { op: "+", value: "$400", what: "utilities" }, { op: "+", value: "$300", what: "insurance" }], result: { value: "$2,700", what: "a month" } } },
+  { id: "fees", what: "Fee receipt: charges printing a line at a time, the count jumping in the corner", g: { kind: "fees", place: "side", seconds: 3, label: "One seat, sample charges", count: "FEES", lines: [{ text: "Booking fee", amount: "$9" }, { text: "Service fee", amount: "$14" }, { text: "Resale fee", amount: "$31", key: true }], total: { text: "Fees", amount: "$54" }, note: "Sample figures" } },
+  { id: "fees-struck", what: "Fee receipt, crossed out: the lines that shouldn't be there struck, the count dropping", g: { kind: "fees", place: "full", seconds: 3, label: "One seat, two ways", count: "FEES", lines: [{ text: "Broker buys the ticket", struck: true }, { text: "Broker resells it", struck: true }, { text: "Fan buys it", key: true }], note: "Sample: one fee instead of three" } },
+  { id: "ticket", what: "Ticket: one ticket, stamped, its price struck and the resale price tagged on", g: { kind: "ticket", place: "side", seconds: 3, event: "A sample tour", when: "Sample date", price: "$120", stamp: "SOLD OUT", resale: "$480", note: "Sample figures" } },
+  { id: "ticket-stack", what: "Ticket pile: tickets dealt out to the count, the ones past the limit in red", g: { kind: "ticket", place: "full", shape: "stack", seconds: 3, value: "273 TICKETS", limit: 8, label: "One broker, one show, sample figures", note: "Sample figures" } },
   { id: "dollar", what: "Dollar split: a bill sliced into where it goes, one part lifting out", g: { kind: "dollar", place: "full", seconds: 2.4, label: "Where each dollar goes, sample figures", parts: [{ name: "Wages", share: 42 }, { name: "Goods", share: 31 }, { name: "Rent", share: 12 }, { name: "Other", share: 7 }, { name: "Profit", share: 8 }], note: "Profit: 8 cents of every dollar" } },
   { id: "price", what: "Price tag: it swings in and the price ticks up (red) or down (green)", g: { kind: "price", place: "corner", from: "$3.49", value: "$5.69", label: "A gallon of gas", note: "Sample figures" } },
   { id: "arrow", what: "Arrow: a big stock-chart arrow drawing itself up or down, the change landing at its head", g: { kind: "arrow", place: "over", direction: "down", value: "-62%", label: "Mall visits since 2019", note: "Sample figures" } },
@@ -273,4 +299,5 @@ export const SAMPLES = [
   { id: "web-hub", what: "Ownership web, hub: one owner in the middle, the companies around it", g: { kind: "web", place: "side", shape: "hub", seconds: 2.2, label: "One owner, four shells", items: [{ name: "Parent company", role: "Sample names", key: true }, { name: "Shell company A" }, { name: "Shell company B" }, { name: "Shell company C" }, { name: "Shell company D" }] } },
   { id: "gauge", what: "Gauge: a needle swinging to the level, a red mark at the limit", g: { kind: "gauge", place: "corner", value: "68 MW", of: 100, limit: 50, limitLabel: "Permit cap", label: "Power the campus draws", note: "Sample figures" } },
   { id: "checklist", what: "Checklist: promises ticked as kept or crossed as broken", g: { kind: "checklist", place: "side", label: "The 2009 agreement", seconds: 2.4, items: [{ text: "No likelihood of confusion", kept: true }, { text: "Either may expand anywhere", kept: true }, { text: "2017: Buc-ee's sues anyway", kept: false }] } },
+  { id: "checklist-open", what: "Checklist, not confirmed: an amber open circle for a promise neither kept nor broken", g: { kind: "checklist", place: "side", label: "Promised, sample items", seconds: 2.4, items: [{ text: "One account per person", kept: true }, { text: "IDs for resale sellers", kept: false }, { text: "Broker tool shut down", kept: null }] } },
 ];

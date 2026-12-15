@@ -68,13 +68,17 @@ export function StyledLabel({ text, note, p, out = 1, at = null }) {
 export function Receipt({ shown, note, size, pop, width = 460 }) {
   // TOTAL only before an amount ("$4.9B", "~3 POINTS"), never before words: the Six
   // Flags video read "TOTAL FILED", "TOTAL UNKNOWN" and "TOTAL DOWN 14%" (2026-12-14).
-  const amount = /^[~≈+$€£]*\d/.test(String(shown ?? "").trim());
+  // Nor before a share or a multiple, which total nothing ("TOTAL 55%", "TOTAL 3–4X").
+  const said = String(shown ?? "").trim();
+  const amount = /^[~≈+$€£]*\d/.test(said) && !/%|\d\s*[x×](?![a-z])|\btimes\b/i.test(said);
   const teeth = 18;
   const edge = Array.from({ length: teeth * 2 + 1 }, (_, i) => `${(i * 100) / (teeth * 2)}% ${i % 2 ? "100%" : "calc(100% - 12px)"}`).join(", ");
   return (
     <div
       style={{
         minWidth: width,
+        // A long note wraps: on one line, Ticketmaster's 55% ran off both sides of the frame.
+        maxWidth: Math.max(width, 860),
         padding: "22px 34px 34px",
         background: colors.paper,
         color: colors.ink,

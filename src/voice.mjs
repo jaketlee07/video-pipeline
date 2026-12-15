@@ -28,7 +28,7 @@ import { blockingClaims, briefFor, checkClaims, CLAIMS_AFTER, claimsSection, des
 import { prompt, totalSpent } from "./claude.mjs";
 import { APPROVED, findVideo, getMarkdown, pageSection, setSection } from "./notion.mjs";
 import { videoDir } from "./paths.mjs";
-import { NUMBER_ROOM, QUIET_LEVEL, numberEnding, numberPauses, quietSpot, shiftAt } from "./pauses.mjs";
+import { NUMBER_ROOM, QUIET_LEVEL, numberEnding, numberPauses, quietMiddle, quietSpot, shiftAt } from "./pauses.mjs";
 import { parseScript, splitSentences } from "./script.mjs";
 
 const args = process.argv.slice(2);
@@ -214,14 +214,20 @@ async function main() {
     // timings can run a few hundredths of a second past the audio.
     const { character_start_times_seconds: starts, character_end_times_seconds: ends } = meta(chunk).alignment;
     const local = (seconds) => Math.min(seconds / SPEED, length);
-    const spoken = [...chunk.text.matchAll(/\S+/g)].map((w) => ({ text: w[0], start: local(starts[w.index]), end: local(ends[w.index + w[0].length - 1]) }));
-    // Each silence goes at the quietest moment near its gap, or nowhere if the
-    // narrator ran straight on and there's no quiet to put it in.
+    const spoken = [...chunk.text.matchAll(/\S+/g)].map((w) => ({
+      text: w[0],
+      start: local(starts[w.index]),
+      end: local(ends[w.index + w[0].length - 1]),
+      voiced: local(ends[w.index + Math.max(0, w[0].search(/[^\p{L}\p{N}]*$/u) - 1)]),
+    }));
+    // Each silence goes in the middle of the narrator's own pause (`cut`), or
+    // nowhere if they ran straight on and there's no quiet near the gap (`at`,
+    // which the timeline shifts from).
     const pauses = [];
     for (const p of numberPauses(spoken)) {
       const spot = quietSpot(pcm, SAMPLE_RATE, p.from, p.to);
       if (spot.level > QUIET_LEVEL) room.skipped++;
-      else pauses.push({ at: spot.at, add: toSamples(p.add) });
+      else pauses.push({ at: spot.at, cut: quietMiddle(pcm, SAMPLE_RATE, p.voiced, p.to) ?? spot.at, add: toSamples(p.add) });
     }
 
     if (i > 0) {
@@ -254,7 +260,7 @@ async function main() {
     }
     let cursor = 0;
     for (const p of pauses) {
-      const cut = Math.round(p.at * SAMPLE_RATE) * 2;
+      const cut = Math.round(p.cut * SAMPLE_RATE) * 2;
       fadeAround(pcm, cut);
       audio.push(pcm.subarray(cursor, cut), silence(p.add));
       cursor = cut;

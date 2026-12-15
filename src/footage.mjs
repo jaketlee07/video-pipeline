@@ -913,7 +913,7 @@ async function main() {
   }
 
   // Website scenes show the real page: your own screenshot when there's one in
-  // screenshots/<scene>.png (or .jpg), otherwise a capture (src/website.mjs), or
+  // screenshots/<scene>.png (or .jpg, with its marks in <scene>.json), otherwise a capture (src/website.mjs), or
   // with `dates`, the page on each date. Document scenes whose source is a web
   // page or a PDF show the real article or pages, with the quoted words
   // highlighted, whenever the quote is really on it; otherwise they keep the
@@ -942,7 +942,17 @@ async function main() {
       const [width, height] = execFileSync("ffprobe", ["-v", "error", "-select_streams", "v:0", "-show_entries", "stream=width,height", "-of", "csv=p=0", join(dir, own)], { encoding: "utf8" }).trim().split(",").map(Number);
       // Shown at a browser's width; a Retina screenshot is twice that.
       const scale = width > 2000 ? 2 : 1;
-      webEntries.set(s.id, { id: s.id, type: "website", key: webKey(s), pick: { id: `web-${s.id}`, kind: "website", source: "Screenshot", file: own, url: s.website.url, pageURL: s.website.url, archived: null, title: null, width: width / scale, height: height / scale, box: null } });
+      // screenshots/<scene>.json, if there is one: the words to mark, as rectangles
+      // in the picture's pixels, how ("highlight" or "underline"), and when it was
+      // taken ("December 2026"), for the caption.
+      const notes = join(dir, `screenshots/${s.id}.json`);
+      const { marks = null, mark = "highlight", taken = null } = existsSync(notes) ? JSON.parse(readFileSync(notes, "utf8")) : {};
+      const shown = marks?.length ? { marks: marks.map((m) => ({ x: m.x / scale, y: m.y / scale, width: m.width / scale, height: m.height / scale })), mark } : {};
+      if (shown.marks) {
+        const [x, y] = [Math.min(...shown.marks.map((m) => m.x)), Math.min(...shown.marks.map((m) => m.y))];
+        shown.focus = { x, y, width: Math.max(...shown.marks.map((m) => m.x + m.width)) - x, height: Math.max(...shown.marks.map((m) => m.y + m.height)) - y };
+      }
+      webEntries.set(s.id, { id: s.id, type: "website", key: webKey(s), pick: { id: `web-${s.id}`, kind: "website", source: "Screenshot", file: own, url: s.website.url, pageURL: s.website.url, archived: null, title: null, width: width / scale, height: height / scale, box: null, taken, ...shown } });
       continue;
     }
     // A capture that failed isn't tried again (the document keeps its card)

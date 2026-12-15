@@ -30,6 +30,10 @@ test("a graphic's fields are checked before the narration is", () => {
   assert.equal(specProblem("sum", "side", { lines: [{ value: "$2,000" }, { op: "+", value: "$400" }], result: { value: "$2,400" } }), null);
   assert.match(specProblem("dollar", "full", { parts: [{ name: "Wages", share: 60 }, { name: "Profit", share: 30 }] }), /90 cents/);
   assert.match(specProblem("redact", "full", { text: "Nothing hidden here." }), /double brackets/);
+  assert.match(specProblem("fees", "side", { lines: [{ text: "Service", amount: "$14" }, { text: "Resale", amount: "$31" }], total: { amount: "$54" } }), /don't add up/);
+  assert.match(specProblem("ticket", "side", { shape: "stack", label: "Tickets" }), /value or a limit/);
+  assert.equal(specProblem("ticket", "side", { shape: "stack", limit: 8 }), null);
+  assert.equal(specProblem("fees", "side", { lines: [{ text: "Service", amount: "$14" }, { text: "Resale", amount: "$31", struck: true }], total: { amount: "$14" } }), null);
 });
 
 // A shot's words, one a quarter second apart.

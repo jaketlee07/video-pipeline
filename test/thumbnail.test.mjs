@@ -115,6 +115,23 @@ test("the face-off's stamp lands on the card, clear of the video's length", () =
   }
 });
 
+test("a big number over a wordmark: the stamp goes under the name, all of it in the frame", () => {
+  const wordmark = { kind: "logo", file: "footage/wordmark.png", width: 640, height: 91, cutout: true, light: false };
+  const t = idea({
+    style: "none",
+    pictures: [{ image: 1, file: wordmark.file, subject: { x: 0.5, y: 0.5 }, label: null }],
+    number: { text: "$3.7B", small: "IN FEES", tone: "red", trend: "none", backing: "x" },
+    stamp: { word: "SUED", on: "first", backing: "x" },
+  });
+  settle(t, [wordmark], charts);
+  const props = layout(t, [wordmark], charts);
+  const [card] = props.cards;
+  assert.equal(props.ground, "night");
+  assert.ok(card.at[1] - card.h / 2 > 300, "the name is below the number");
+  assert.ok(props.stamp.at[1] > card.at[1] + card.h / 2 + 40, "the stamp leaves the name readable");
+  assert.ok(props.stamp.at[1] + 110 < 720, "the stamp isn't cut off at the bottom");
+});
+
 test("the trend draws the chosen chart, its point tagged", () => {
   const t = idea({ chart: { chart: 1, point: 3, tone: "red" } });
   settle(t, images, charts);

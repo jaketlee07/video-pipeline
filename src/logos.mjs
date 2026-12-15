@@ -64,7 +64,11 @@ async function lookUp(brand, labels, dir) {
   if (!item) return { reason: "no Wikipedia article by that title" };
   const entity = (await json(`https://www.wikidata.org/w/api.php?${new URLSearchParams({ action: "wbgetentities", ids: item, props: "labels|claims", languages: "en", format: "json" })}`)).entities?.[item];
   const name = entity?.labels?.en?.value ?? brand;
-  if (!sameParty(labels, name)) return { item, name, reason: `"${name}" doesn't look like ${labels[0]}` };
+  // A card named for its role ("Box office") under a brand ("Ticketmaster") is
+  // checked against the brand, when the brand is the article's own title (not a
+  // redirect that may have landed on a namesake).
+  const exact = !wiki.query?.redirects?.length && !wiki.query?.normalized?.length;
+  if (!sameParty(labels, name) && !(exact && sameParty([brand], name))) return { item, name, reason: `"${name}" doesn't look like ${labels[0]}` };
   for (const [property, kind] of IMAGES) {
     const image = current(entity?.claims?.[property]);
     if (!image) continue;
