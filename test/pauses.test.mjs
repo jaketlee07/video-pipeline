@@ -4,7 +4,7 @@
 //   npm test
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { NUMBER_ROOM, QUIET_LEVEL, numberEnding, numberPauses, quietSpot, shiftAt } from "../src/pauses.mjs";
+import { NUMBER_ROOM, QUIET_LEVEL, numberEnding, numberPauses, quietMiddle, quietSpot, shiftAt } from "../src/pauses.mjs";
 
 test("a number ends a phrase or a sentence only at punctuation", () => {
   assert.equal(numberEnding("2008,"), "phrase");
@@ -71,6 +71,18 @@ test("silence goes at the quietest moment near the gap", () => {
   const spot = quietSpot(pcm, RATE, 0.35, 0.5);
   assert.ok(spot.at >= 0.4 && spot.at <= 0.46, `quiet at ${spot.at}`);
   assert.ok(spot.level <= QUIET_LEVEL);
+});
+
+test("silence goes in the middle of the narrator's own pause, clear of both words", () => {
+  const middle = quietMiddle(pcm, RATE, 0.3, 0.6);
+  assert.ok(Math.abs(middle - 0.43) < 0.006, `middle at ${middle}`);
+  assert.equal(quietMiddle(pcm, RATE, 0.1, 0.3), null);
+  // The pause counts as the comma's, so it starts where the digits end.
+  const [p] = numberPauses([
+    { text: "2025,", start: 0, end: 0.45, voiced: 0.4 },
+    { text: "a", start: 0.46, end: 0.5 },
+  ]);
+  assert.ok(p.voiced < 0.4 && p.voiced < p.from);
 });
 
 test("where the narrator runs straight on, there's no quiet moment to use", () => {
