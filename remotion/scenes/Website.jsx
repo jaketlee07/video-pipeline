@@ -3,6 +3,8 @@ import { BOTTOM_SPACE, colors, fonts, lookStyle } from "../theme.js";
 import { Desk, Trail } from "./Document.jsx";
 import { Mark, loopPath, seedOf, strokePath } from "./Scribble.jsx";
 
+// How long marked words stay up, fully marked, before the shot cuts, in seconds.
+const MARK_HOLD = 1.3;
 const WINDOW = { width: 1560, top: 64 };
 const BAR = 62;
 const clamp = { extrapolateLeft: "clamp", extrapolateRight: "clamp" };
@@ -178,8 +180,13 @@ export function Website({ website }) {
   const tx = tx0 + Math.max(0, Math.min(24 - onScreen((1920 - width) / 2), 1880 - onScreen(markEnd)));
   const camera = `translate(${tx}px, ${(FOCUS_AT[1] - fy) * (k > 1 ? zoom : 0)}px) scale(${k})`;
 
-  const markStart = scrollEnd + 0.5 * fps;
-  const marked = interpolate(frame, [markStart, markStart + Math.min(1.6, 0.55 * Math.max(1, lines.length)) * fps], [0, w.mark === "circle" ? 1 : lines.length], clamp);
+  // The marks go on a beat after the scroll, or sooner and quicker in a short shot, so
+  // the marked words stay up MARK_HOLD before the cut: the Ticketmaster hook's pages
+  // cut about half a second after their highlight (2026-12-15).
+  const spare = durationInFrames - MARK_HOLD * fps - scrollEnd;
+  const drawFor = Math.max(0.4 * fps, Math.min(Math.min(1.6, 0.55 * Math.max(1, lines.length)) * fps, spare));
+  const markStart = scrollEnd + Math.max(0, Math.min(0.5 * fps, spare - drawFor));
+  const marked = interpolate(frame, [markStart, markStart + drawFor], [0, w.mark === "circle" ? 1 : lines.length], clamp);
   const push = interpolate(frame, [0, durationInFrames], [1, 1.03]);
   const site = shortURL(w.url).split("/")[0];
   const when = versions ? null : (w.date ?? (w.archived ? monthYear(w.archived) : null));
