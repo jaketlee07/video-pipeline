@@ -1,6 +1,6 @@
 // Graphics for words and sums: a quote card, a calculation worked out line by
-// line, a dollar bill sliced into where it goes, and a price tag swinging on
-// with its price jumping.
+// line, a receipt of fees printing, a dollar bill sliced into where it goes, and
+// a price tag swinging on with its price jumping.
 import { Easing, Img, interpolate, spring, staticFile } from "remotion";
 import { colors, fonts, lookStyle } from "../theme.js";
 import { Caption, Figure, Note, RED, counted, numberIn, progress, scaleOf, stacked, toneOf } from "./parts.jsx";
@@ -87,6 +87,83 @@ export function Sum({ g, move, box, size }) {
         <div style={{ width: (numW + 220 * k) * rule, height: 5 * k, background: colors.text, borderRadius: 3, margin: `${6 * k}px 0 ${10 * k}px ${opW}px` }} />
         {g.result && row("=", g.result.value, g.result.what, "r", true, res)}
       </div>
+    </div>
+  );
+}
+
+// A receipt printing charges a line at a time: what each one is, and its amount
+// only when the narration gives one. The key line prints on the highlight, and a
+// running count ("3 FEES") in the corner jumps as each line prints. Lines marked
+// `struck` (the ones that shouldn't be there, for what it should cost) are crossed
+// out once the rest have printed, the count dropping with them. A total, when
+// given, prints last under a dashed rule.
+// g: { label, lines: [{ text, amount, key, struck }], count ("FEES"), total: { text, amount }, note }.
+export function Fees({ g, move, box, size }) {
+  const k = scaleOf(size);
+  const lines = (g.lines ?? []).slice(0, 6);
+  const struck = lines.map((l, i) => (l.struck ? i : -1)).filter((i) => i >= 0);
+  // The move's time: most of it printing, then the crossing out, then the total.
+  const strikeSpan = struck.length ? move.seconds * 0.25 : 0;
+  const totalSpan = g.total ? move.seconds * 0.15 : 0;
+  const printSpan = move.seconds - strikeSpan - totalSpan;
+  const each = printSpan / Math.max(1, lines.length);
+  const strikeEach = struck.length ? strikeSpan / struck.length : 0;
+  const printed = (i) => progress(move, { delay: each * i, seconds: Math.min(0.35, each * 0.9) });
+  const crossed = (i) => (struck.includes(i) ? progress(move, { delay: printSpan + strikeEach * struck.indexOf(i), seconds: Math.min(0.35, strikeEach * 0.9) }) : 0);
+  const totalP = g.total ? progress(move, { delay: printSpan + strikeSpan, seconds: Math.min(0.4, totalSpan) }) : 0;
+  // The running count, and the jump it gives when it changes.
+  const now = move.frame / move.fps;
+  const count = lines.filter((_, i) => printed(i) > 0.5 && crossed(i) < 0.5).length;
+  const changes = [...lines.map((_, i) => each * i + Math.min(0.35, each * 0.9) / 2), ...struck.map((_, j) => printSpan + strikeEach * j + Math.min(0.35, strikeEach * 0.9) / 2)].filter((t) => t <= now);
+  const bump = changes.length ? 1 + 0.22 * Math.max(0, 1 - (now - Math.max(...changes)) / 0.3) : 1;
+  const word = g.count ? (count === 1 ? String(g.count).toUpperCase().replace(/S$/, "") : String(g.count).toUpperCase()) : null;
+
+  const width = Math.min(box.w * 0.9, 560 * k);
+  const rowH = Math.min(58 * k, (box.h * 0.88) / (lines.length + (g.total ? 1.6 : 0) + (g.note ? 1 : 0) + 2.6));
+  // One type size for every line, small enough for the longest to fit beside its amount.
+  const room = width - 2 * 30 * k;
+  const font = Math.min(rowH * 0.46, ...lines.map((l) => room / ((String(l.text).length + String(l.amount ?? "").length + 3) * 0.62)));
+  const paperIn = progress(move, { seconds: 0.3 });
+  const teeth = 16;
+  const edge = Array.from({ length: teeth * 2 + 1 }, (_, i) => `${(i * 100) / (teeth * 2)}% ${i % 2 ? "100%" : `calc(100% - ${10 * k}px)`}`);
+  const highlight = `linear-gradient(transparent 12%, ${colors.marker} 12%, ${colors.marker} 88%, transparent 88%)`;
+  const type = { fontFamily: fonts.mono, fontSize: font, color: colors.ink, textTransform: "uppercase", letterSpacing: 1, whiteSpace: "nowrap" };
+  return (
+    <div style={{ height: "100%", display: "flex", flexDirection: "column", justifyContent: "center", alignItems: size === "full" ? "center" : "flex-start", gap: 18 * k }}>
+      <div style={{ position: "relative", width, transform: `translateY(${(1 - paperIn) * 30 * k}px) rotate(-1.2deg)`, opacity: Math.min(1, paperIn * 2) }}>
+        <div style={{ background: colors.paper, padding: `${20 * k}px ${30 * k}px ${30 * k}px`, clipPath: `polygon(0 0, 100% 0, ${[...edge].reverse().join(", ")})`, boxShadow: "0 14px 34px rgba(0, 0, 0, 0.45)" }}>
+          {g.label && <div style={{ ...type, fontWeight: 700, fontSize: Math.min(rowH * 0.5, room / (String(g.label).length * 0.62)), textAlign: "center", color: colors.inkMuted }}>{g.label}</div>}
+          <div style={{ margin: `${10 * k}px 0 ${8 * k}px`, borderTop: `${3 * k}px dashed ${colors.inkMuted}`, opacity: 0.6 }} />
+          {lines.map((l, i) => {
+            const p = printed(i);
+            const x = crossed(i);
+            return (
+              <div key={i} style={{ height: rowH * Math.min(1, p * 1.6), overflow: "hidden" }}>
+                <div style={{ position: "relative", height: rowH, display: "flex", alignItems: "center", justifyContent: "space-between", gap: 16 * k, padding: `0 ${6 * k}px`, background: l.key ? highlight : "none", opacity: Math.min(1, p * 2), transform: `translateY(${(1 - p) * -rowH * 0.4}px)` }}>
+                  <div style={{ ...type, fontWeight: l.key ? 700 : 500, opacity: 1 - x * 0.55 }}>{l.text}</div>
+                  {l.amount && <div style={{ ...type, fontWeight: 700, opacity: 1 - x * 0.55 }}>{l.amount}</div>}
+                  {x > 0 && <div style={{ position: "absolute", left: 0, top: rowH / 2 - 2 * k, width: `${x * 100}%`, height: 4 * k, background: RED, borderRadius: 2 * k }} />}
+                </div>
+              </div>
+            );
+          })}
+          {g.total && (
+            <div style={{ opacity: totalP }}>
+              <div style={{ margin: `${8 * k}px 0 ${6 * k}px`, borderTop: `${3 * k}px dashed ${colors.inkMuted}`, opacity: 0.6, width: `${totalP * 100}%` }} />
+              <div style={{ height: rowH * 1.1, display: "flex", alignItems: "center", justifyContent: "space-between", gap: 16 * k, padding: `0 ${6 * k}px` }}>
+                <div style={{ ...type, fontWeight: 700 }}>{g.total.text ?? "TOTAL"}</div>
+                {g.total.amount && <div style={{ fontFamily: fonts.figure, fontWeight: 800, fontSize: rowH * 0.8, lineHeight: 1, color: colors.ink, padding: `0 ${8 * k}px`, background: highlight }}>{g.total.amount}</div>}
+              </div>
+            </div>
+          )}
+        </div>
+        {word && count > 0 && (
+          <div style={{ position: "absolute", top: -rowH * 0.55, right: -16 * k, padding: `${4 * k}px ${14 * k}px`, background: colors.accent, borderRadius: 6 * k, boxShadow: "0 8px 20px rgba(0, 0, 0, 0.4)", transform: `rotate(4deg) scale(${bump})` }}>
+            <Figure size={rowH * 0.78} color={colors.ink}>{`${count} ${word}`}</Figure>
+          </div>
+        )}
+      </div>
+      <Note size={22 * k}>{g.note}</Note>
     </div>
   );
 }

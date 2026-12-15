@@ -5,7 +5,8 @@ import { Calendar, Clock, Timeline } from "./time.jsx";
 import { Checklist, Icons, Stamp, Versus } from "./compare.jsx";
 import { Arrow, Counter, Gauge, Money, Share, Trend } from "./numbers.jsx";
 import { Streams, Web } from "./links.jsx";
-import { Dollar, Price, Quote, Redact, Sum } from "./cards.jsx";
+import { Dollar, Fees, Price, Quote, Redact, Sum } from "./cards.jsx";
+import { Ticket } from "./tickets.jsx";
 
 export const KINDS = {
   counter: Counter,
@@ -21,6 +22,8 @@ export const KINDS = {
   checklist: Checklist,
   quote: Quote,
   sum: Sum,
+  fees: Fees,
+  ticket: Ticket,
   dollar: Dollar,
   price: Price,
   arrow: Arrow,

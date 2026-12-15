@@ -1,6 +1,6 @@
 // Graphics that set things against each other or count them out: two sides head
 // to head, a grid of icons filling in, a stamp slammed on the shot, and a checklist
-// of promises kept or broken.
+// of promises kept, broken or not confirmed.
 import { Easing, interpolate, spring } from "remotion";
 import { colors, fonts, lookStyle } from "../theme.js";
 import { Caption, Figure, Note, RED, counted, numberIn, progress, random, scaleOf, stacked } from "./parts.jsx";
@@ -143,8 +143,12 @@ export function Stamp({ g, move, box, size }) {
   );
 }
 
-// A list of promises or conditions, each ticked (kept) or crossed (broken) in turn.
-// g: { items: [{ text, kept: true | false }], label }.
+// An item neither kept nor broken: `kept` null, or a word for it ("unconfirmed").
+export const isOpen = (kept) => kept === null || /^(unconfirmed|unknown|pending|open)$/i.test(String(kept));
+
+// A list of promises or conditions, each ticked (kept), crossed (broken) or, when
+// it isn't confirmed either way, circled in amber with its words ("NOT CONFIRMED").
+// g: { items: [{ text, kept: true | false | null, note }], label }.
 export function Checklist({ g, move, box, size }) {
   const k = scaleOf(size);
   const items = (g.items ?? []).slice(0, 5);
@@ -157,13 +161,18 @@ export function Checklist({ g, move, box, size }) {
       </Caption>
       {items.map((it, i) => {
         const p = progress(move, { delay: (i * move.seconds) / items.length, seconds: 0.45 });
-        const mark = it.kept ? colors.accent2 ?? "#4FC1B0" : RED;
+        // Not confirmed either way (kept: null): an amber open circle and its words,
+        // never forced into kept or broken.
+        const open = isOpen(it.kept);
+        const mark = open ? colors.accent : it.kept ? colors.accent2 ?? "#4FC1B0" : RED;
         const box2 = rowH * 0.62;
         return (
           <div key={i} style={{ display: "flex", alignItems: "center", gap: 18 * k, height: rowH, opacity: 0.35 + 0.65 * Math.min(1, p * 3) }}>
             <svg width={box2} height={box2} style={{ flex: "none" }}>
               <rect x={2} y={2} width={box2 - 4} height={box2 - 4} rx={6 * k} fill="none" stroke={colors.text} strokeWidth={3 * k} />
-              {it.kept ? (
+              {open ? (
+                <circle cx={box2 / 2} cy={box2 / 2} r={box2 * 0.27} fill="none" stroke={mark} strokeWidth={6 * k} strokeLinecap="round" strokeDasharray={box2 * 1.7} strokeDashoffset={box2 * 1.7 * (1 - p)} transform={`rotate(-90 ${box2 / 2} ${box2 / 2})`} />
+              ) : it.kept ? (
                 <path d={`M${box2 * 0.2},${box2 * 0.52} L${box2 * 0.42},${box2 * 0.74} L${box2 * 0.82},${box2 * 0.24}`} fill="none" stroke={mark} strokeWidth={6 * k} strokeLinecap="round" strokeLinejoin="round" strokeDasharray={box2 * 1.2} strokeDashoffset={box2 * 1.2 * (1 - p)} />
               ) : (
                 <g stroke={mark} strokeWidth={6 * k} strokeLinecap="round">
@@ -172,7 +181,14 @@ export function Checklist({ g, move, box, size }) {
                 </g>
               )}
             </svg>
-            <div style={{ fontFamily: fonts.body, fontWeight: 600, fontSize: 30 * k, lineHeight: 1.2, color: colors.text, textDecoration: !it.kept && p > 0.9 ? `line-through ${RED}` : "none" }}>{it.text}</div>
+            <div>
+              <div style={{ fontFamily: fonts.body, fontWeight: 600, fontSize: 30 * k, lineHeight: 1.2, color: colors.text, textDecoration: !open && !it.kept && p > 0.9 ? `line-through ${RED}` : "none" }}>{it.text}</div>
+              {open && (
+                <div style={{ display: "inline-block", marginTop: 4 * k, padding: `${2 * k}px ${10 * k}px`, border: `${2 * k}px solid ${colors.accent}`, borderRadius: 4 * k, fontFamily: fonts.mono, fontWeight: 700, fontSize: 20 * k, letterSpacing: 1.5, color: colors.accent, whiteSpace: "nowrap", opacity: interpolate(p, [0.55, 1], [0, 1], clamp) }}>
+                  {String(it.note ?? "NOT CONFIRMED").toUpperCase()}
+                </div>
+              )}
+            </div>
           </div>
         );
       })}
