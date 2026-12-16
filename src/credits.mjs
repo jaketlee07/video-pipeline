@@ -1,7 +1,7 @@
 // Credits for what's on screen: every photo, video, logo or seal whose license asks
-// for one, plus lines for the aerial imagery, flyovers and map data. For a whole
-// video's description (src/package.mjs) or the stretch a Short cuts from it
-// (src/shorts.mjs).
+// for one, plus lines for the aerial imagery, flyovers and map data. For a video's
+// description (src/package.mjs), or for just the pictures a Short shows
+// (src/short.mjs).
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -52,6 +52,47 @@ export async function shortLink(url) {
 const authorName = (author) => (author ?? "unknown").replace(/\s*\([^)]{20,}(\)|$).*$/s, "").slice(0, 60);
 const creditLine = async (what, c) =>
   `${what}: ${authorName(c.author)}, ${c.license}${c.source === "Wikimedia Commons" ? "" : `, ${c.source}`}: ${await shortLink(c.pageURL)}`;
+
+/**
+ * Where each picture of a video came from, by its file (relative to media/<slug>/):
+ * the photo library's records, and the footage step's picks.
+ */
+export function pictureRecords(dir) {
+  const read = (name) => (existsSync(join(dir, name)) ? JSON.parse(readFileSync(join(dir, name), "utf8")) : null);
+  const records = new Map();
+  for (const e of read("footage.json")?.scenes ?? []) {
+    for (const p of [e.pick, e.then, e.standIn].filter(Boolean).flatMap((x) => (x.kind === "set" ? x.shots : [x]))) if (p.file) records.set(p.file, p);
+  }
+  for (const r of read("photos/library.json") ?? []) if (r.file) records.set(r.file, r);
+  return records;
+}
+
+// Who to name for a picture with no license line: the outlet, the brand or the site.
+const hostOf = (url) => (url ? new URL(url).hostname.replace(/^www\./, "") : null);
+const namedSource = (r) => (r.kind === "website" ? hostOf(r.url ?? r.pageURL) : r.source);
+
+/** The short credit shown under a picture, or null when it needs none. */
+export function onScreenCredit(r) {
+  if (!r) return null;
+  if (r.kind === "logo") return NEEDS_CREDIT(r.license) ? `Logo: ${authorName(r.author)} · ${r.license}` : `Logo: ${r.brand ?? r.source}`;
+  if (r.credit) return r.credit;
+  if (NEEDS_CREDIT(r.license)) return `Photo: ${authorName(r.author)} · ${r.license}`;
+  return r.license || !namedSource(r) ? null : `Source: ${namedSource(r)}`;
+}
+
+/** The description's credit lines for these picture records, each once. */
+export async function creditsForPictures(records) {
+  const lines = [];
+  const sources = new Set();
+  for (const r of records) {
+    const what = { video: "Video", logo: "Logo", seal: "Seal" }[r.kind] ?? "Photo";
+    if (NEEDS_CREDIT(r.license)) lines.push(await creditLine(what, r));
+    else if (r.kind === "logo") sources.add(r.brand ?? r.source);
+    else if (!r.license && namedSource(r)) sources.add(namedSource(r));
+  }
+  const aerial = records.some((r) => ["aerial", "change"].includes(r.kind));
+  return [...new Set(lines), ...(sources.size ? [`Pictures shown from: ${[...sources].join(", ")}`] : []), ...(aerial ? ["Aerial imagery: USDA NAIP, via USGS The National Map (public domain)"] : [])];
+}
 
 // The credit lines for the scenes in `sceneIds` (all of them when it's null), plus
 // any `extraPicks` (a thumbnail's backgrounds). A scene can hold the shot of the one

@@ -22,7 +22,7 @@ Each stage reads only its own sections (`src/lessons.mjs`):
 - Script: the brief, the script and the scenes;
 - Visuals: the pitch material, the brief, the scenes and their details, maps, photo sets, graphics and beats;
 - Sound: clips and music;
-- Packaging: the pitch, the hook critic, the package and Shorts.
+- Packaging: the pitch, the hook critic, and the package.
 
 Footage picks read no lessons, so a rule they must follow also needs `src/prompts/footage.md` or `src/footage.mjs`. "Evidence so far" and "To check at the next review" are for the reviewer only.
 

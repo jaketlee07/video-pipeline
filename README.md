@@ -12,7 +12,7 @@ A Notion table is the control panel: each video is a row, and its Status says wh
 ## Start here
 
 - **`npm run status`** shows where every video is, what comes next and who does it.
-- **In Claude Code**, the skills do the common jobs: `/new-video`, `/video-status`, `/checkup`, `/publish`, `/channel-review`, `/fix-video` and `/add-clip`. They're listed [below](#working-in-claude-code).
+- **In Claude Code**, the skills do the common jobs: `/new-video`, `/video-status`, `/checkup`, `/publish`, `/channel-review`, `/fix-video`, `/add-clip` and `/new-short`. They're listed [below](#working-in-claude-code).
 - **Once a week,** run `npm run weekly`.
 - **Without leaving Claude Code:** `npm run show` prints the pitch, claims or script, you set the checkpoints with `! npm run go` and `! npm run approve`, `npm run hear` plays the narration moments to check, and `npm run watch` opens the render. Only the upload and the comment replies happen in YouTube Studio.
 
@@ -130,7 +130,7 @@ One line each here. Each command links to [everything it does](docs/Commands.md)
 | --- | --- | --- |
 | [`npm run package`](docs/Commands.md#npm-run-package) | Titles, thumbnails (bold ones too: face-offs, logos, people cut out of photos, stamps, big numbers), the A/B test, description, chapters, tags, and `upload.txt` to follow in YouTube Studio. | Claude, about $0.20 |
 | [`npm run feed`](docs/Commands.md#npm-run-feed) | Each title and thumbnail in a mock home feed among real competitors, on desktop and phone, judged by Gemini. | Gemini, about $0.06 |
-| [`npm run shorts`](docs/Commands.md#npm-run-shorts) | Three Shorts cut from the finished video. | Claude |
+| [`npm run short`](docs/Commands.md#npm-run-short) | A Short with its own script: voice, plan, stills, render, Gemini's check and its package. | ElevenLabs credits (about 330 for 50 seconds); Gemini, about $0.08 |
 | [`npm run checkup`](docs/Commands.md#npm-run-checkup) | The check at 48 hours, 7 days or 28 days: numbers beside the other videos at the same age, drops, comments, tests. | Free |
 | [`npm run tidy`](docs/Commands.md#npm-run-tidy) | Moves the old cuts of published videos to the Trash (`--go`); the finals stay. | Free |
 
@@ -160,6 +160,7 @@ One line each here. Each command links to [everything it does](docs/Commands.md)
 | `/video-status` | Ask where a video is, what's next, or what it cost. |
 | `/fix-video` | Change a planned or rendered video by hand so the next run doesn't undo it, and log the fix. |
 | `/add-clip` | Add a meeting clip from an official recording. |
+| `/new-short` | Make a Short from a video's story: script, your approval, voice, pictures, checks and package. |
 | `/publish` | Get a render ready to upload, then record the upload and free the disk. |
 | `/channel-review` | Review the channel and competitors, grade the tests, and update the lessons. |
 | `/checkup` | Run the 48-hour, 7-day and 28-day checks, with replies drafted for you to post. |

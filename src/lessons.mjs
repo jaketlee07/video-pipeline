@@ -31,7 +31,6 @@ export const READS = {
   clips: ["Sound"],
   music: ["Sound"],
   package: ["Packaging"],
-  shorts: ["Packaging"],
 };
 
 // lessons.md as { section name: text }, read fresh each time.

@@ -1,0 +1,78 @@
+---
+name: new-short
+description: Makes a YouTube Short for Everyday Case Study from a video's story, start to finish - its own script, the owner's approval, the voice, pictures that change every few seconds, the checks, and a package to upload from. Use when the owner asks for a Short, wants to continue one, or sends a Short's link after uploading it.
+argument-hint: "[video words] [short name]"
+---
+
+# A Short
+
+A Short is made as a Short. It has its own script and its own full-screen vertical pictures, and it isn't a clip of the long video. Everything is in `media/<slug>/shorts/<name>/`. `npm run status` shows where each one is.
+
+The first one, `media/why-does-buc-ees-keep-suing-over-cartoon-animals/shorts/moose/`, is the model. The owner liked it as it was (2026-12-16).
+
+The owner approves the script and the credits, watches the Short, and uploads it. Don't do any of those for them.
+
+## 1. The script
+
+Read the video's `claims.md`, `brief.md` and narration, and the **Shorts** section of `channels/everyday-case-study/style.md`.
+
+Pick **one question** from the story, not a summary of it. The best one has something odd to look at in its first second, and an answer that turns.
+
+What the Shorts that did well had in common (24 Shorts studied in December 2026, from big channels and small ones). These are guides, not rules:
+
+- **The first sentence** names the conflict in about 14 words, with no greeting and no set-up.
+- **The question** stays open until near the end. Every few seconds something makes it stronger: a new case, a number, a "but".
+- **The last line** answers it, and lands on its strongest word. It can lead back into the first line, so the Short loops.
+- **Length:** 30 to 55 seconds, about 85 to 145 words for this narrator (about 160 words a minute in the first Short).
+
+Write it for the ear, in short paragraphs with a blank line between, since each paragraph is voiced on its own. Two names that sound alike need a word that tells them apart.
+
+Say only what `claims.md` marks ✓, at the same strength. Keep a list of each line's source: it goes in `upload.json` later.
+
+Then run two readers at the same time, free:
+- `script-reviewer`, pass **truth**: give it the slug and the path to `script.txt`;
+- `cold-viewer`: give it only the path to `script.txt`.
+
+Fix what they find. Save the script as `shorts/<name>/script.txt`, copying any earlier version to `earlier/` first.
+
+**Stop here.** Show the owner the script, what opens it on screen, and the voice cost: about 0.4 credits a character in the first Short (328 for 141 words). Wait for a yes to both.
+
+## 2. The voice
+
+`npm run short -- <slug> <name> --voice`. To change a line later, edit its paragraph: only that paragraph is paid for again, and it needs a new yes.
+
+## 3. The pictures
+
+Use what the long video already has: `photos/library.json`, `footage.json` and the `footage/` folder. Look at each picture before you use it. Ask before downloading any more.
+
+Write `shots.json`: `{ "music": { "track": "curious/1-paper-trail.mp3", "from": 8 }, "shots": [...] }`. Each shot has a `kind`, its `picture`, what to show `of` it in plain words ("the round beaver sign"), and the `cue` it starts on. The kinds and what each takes are in `KINDS` in `src/short-plan.mjs`. `media/channel/reference/short/shots.json` uses nearly all of them.
+
+- **The first picture** is the oddest or most striking real thing in the story, filling the frame, with three to five words on it. It should make sense with the sound off.
+- **Something new every 2 to 4 seconds,** landing on the word that names it.
+- **Show the thing being named.** Never another place, year or company standing in for it.
+- **A question on screen** (an empty circle, a "?") keeps the viewer waiting for what fills it.
+- **Music:** no drums. `music-library.json` describes the tracks, and the build refuses one with drums.
+
+Then:
+
+1. `npm run short -- <slug> <name> --plan`, and fix what it lists.
+2. Check every word written on screen, in `plan.md`, against `claims.md`. Read each alone, as someone with the sound off would. "BUC-EE'S SUED" can mean Buc-ee's was the one sued.
+3. `npm run short -- <slug> <name> --stills`, then look at `stills/sheet.jpg`. If a shot is centred on the wrong thing, name it better, or correct its box in `subjects.json`.
+
+## 4. Render and check
+
+1. `npm run short -- <slug> <name>`.
+2. `npm run short -- <slug> <name> --check`: Gemini watches it before the owner does. Fix what's right in `check.md`, and render again. Don't chase its score.
+3. Log each fix in the video's `fixes.md`, as in the `fix-video` skill.
+
+You can't hear it. List the times for the owner to listen to: names that sound alike, anything Gemini heard, and the music under the first line.
+
+## 5. The package
+
+Write `upload.json`: `title` (four to eight words, as true as the script), `otherTitles`, `description` (two or three sentences that also say how the story stands now), and `sources` (what each line rests on, with links). `credits` adds lines, such as a photographer named in a caption. `pinned` is a comment to pin.
+
+Then `npm run short -- <slug> <name> --package`. The folder to upload from is `shorts/<name>/package/`. Read its `upload.txt` before handing it over.
+
+## 6. After the upload
+
+When the owner sends the link, run `npm run short -- <slug> <name> --up=<link>`. `npm run performance` then lists it under Shorts, apart from the full videos. Judge it there against the other Shorts, by the share who stayed and the average view.

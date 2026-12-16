@@ -77,6 +77,16 @@ The packaging is a little clickbait, the way the most-clicked explainers are. It
   - **Bold:** at least one of the three ideas is bold, built around the story's verdict or fight: the two sides face to face with a red SUED stamp, a ban circle over what was barred, a huge red number for a fall, the video's own chart crashing, a company's mascot beside its store, the official who decided it cut out beside the site. The other ideas can be calmer, so the test has a choice. A famous company's own logo or mascot reads faster than any word, so use it when the story is about that company. Keep the accent color on the key word; red is for verdicts and falls only. *Owner's call, 2026-12-11, after the hand-made mascot face-off for the Buc-ee's video.*
 - **Description:** two or three plain paragraphs that retell the story by name. No hashtags or emoji.
 
+## Shorts
+
+A Short tells one piece of a video's story to someone who has never seen the channel, and sends the curious ones to the full video.
+
+- **The subject:** one question from the story, best when it starts with something odd and real to look at (a giant moose on a gas station roof).
+- **The voice:** Luis, the same friend, with less time. Plain words, short sentences, and every fact as strong as the sources make it, no stronger.
+- **The ending:** it answers its own question. It never stops halfway to send people to the long video, and never teases the next one. The related-video link does the pointing.
+- **The look:** the same brand, full screen and vertical: real pictures filling the frame, capitals, amber on the word being said, and a new picture every two to four seconds.
+- **The music:** quiet, with no drums.
+
 ## On screen
 
 The channel holds viewers with real things on screen. The screen shows what the narration is about.

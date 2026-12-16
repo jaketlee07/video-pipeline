@@ -1,12 +1,12 @@
 import { AbsoluteFill, Composition, Still } from "remotion";
 import { LongForm, Scene } from "./LongForm.jsx";
 import { colors } from "./theme.js";
-import { Short } from "./Short.jsx";
+import { VerticalShort } from "./VerticalShort.jsx";
 import { Banner, ProfilePicture } from "./stills/ChannelArt.jsx";
 import { Thumbnail } from "./stills/Thumbnail.jsx";
 import { GraphicPreview } from "./graphics/Preview.jsx";
 
-// Props come from src/render.mjs (the video), src/shorts.mjs (Shorts), src/package.mjs (thumbnails) and
+// Props come from src/render.mjs (the video), src/short.mjs (Shorts), src/package.mjs (thumbnails) and
 // src/channel-art.mjs (profile picture and banner).
 export const Root = () => (
   <>
@@ -36,14 +36,15 @@ export const Root = () => (
       defaultProps={{ scene: null, frames: 1 }}
       calculateMetadata={({ props }) => ({ durationInFrames: Math.max(1, props.frames) })}
     />
+    {/* A Short (src/short.mjs). */}
     <Composition
-      id="Short"
-      component={Short}
+      id="VerticalShort"
+      component={VerticalShort}
       width={1080}
       height={1920}
       fps={30}
       durationInFrames={30}
-      defaultProps={{ src: "video.mp4", from: 0, duration: 1, headline: "", accent: "", chunks: [] }}
+      defaultProps={{ duration: 1, shots: [], captions: [], sfx: [], music: false }}
       calculateMetadata={({ props }) => ({ durationInFrames: Math.max(1, Math.round(props.duration * 30)) })}
     />
     {/* One graphic from the library over a photo, for its preview sheet (src/graphics-library.mjs). */}

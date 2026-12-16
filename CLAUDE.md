@@ -13,6 +13,7 @@ A faceless YouTube channel's videos, made by a chain of npm commands (README, "H
   - `plan-review`: before the full render, plan-reviewer agents in parallel on the picks (`npm run plan-sheet`) and the on-screen numbers.
   - `fix-video`: hand edits that survive the next run, and the fix log.
   - `add-clip`: meeting clips from official recordings.
+  - `new-short`: a YouTube Short with its own script, from a video's story, ending in its own package folder.
   - `publish`: the upload package, and the Notion row afterwards.
   - `channel-review`: performance and competitor snapshots, test grades and lessons before each new video.
   - `checkup`: the checks after upload (48h, 7d, 28d), comments and replies to draft.
@@ -34,4 +35,4 @@ A faceless YouTube channel's videos, made by a chain of npm commands (README, "H
 - Keep `src/prompts/` channel-neutral: craft and options to choose from, not examples copied from our own videos. What's specific to a channel (its lanes, voice, packaging, look) goes in its style guide.
 - You can't hear audio. List the times for the owner to listen to.
 - Log each hand fix in `media/<slug>/fixes.md` (`fix-video` skill).
-- After changing timing code (`src/inserts.mjs`, `src/beats.mjs`, `src/script.mjs`), run `npm test`. After changing anything in `remotion/`, run `npm run test:render` (`--update` only when the change was meant).
+- After changing timing code (`src/inserts.mjs`, `src/beats.mjs`, `src/script.mjs`), run `npm test`. After changing anything in `remotion/`, run `npm run test:render` (`--update` only when the change was meant). After changing a Short's code (`src/short*.mjs`, `src/subjects.mjs`), run both.

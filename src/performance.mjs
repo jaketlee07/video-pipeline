@@ -29,6 +29,7 @@ import { fileURLToPath } from "node:url";
 import { googleDownload, googleGet, googlePost, hasGoogleSignIn } from "./google-auth.mjs";
 import { publishedVideos } from "./notion.mjs";
 import { keepEarlier } from "./paths.mjs";
+import { allShorts } from "./shorts-list.mjs";
 import { hasYouTubeKey, seconds as isoSeconds, youtube } from "./youtube.mjs";
 
 const MEDIA = fileURLToPath(new URL("../media/", import.meta.url));
@@ -250,6 +251,12 @@ export async function channelReviewStatus() {
   const later = reviewed === latest ? "" : ` The ${latest.date} snapshot after it isn't reviewed; the next review reads it.`;
   return { ok: true, message: `Channel review from ${reviewed.date} (${age === 0 ? "today" : `${age} day${age === 1 ? "" : "s"} ago`}).${later}` };
 }
+
+// A Short: under three minutes (YouTube's own limit, and no full video of ours is near
+// it), or one noted as up by npm run short -- --up. Kept apart from the videos
+// everywhere, since a view in the Shorts feed isn't a click on a thumbnail.
+const SHORT_SECONDS = 180;
+export const isShort = (v, known = new Map()) => known.has(v.id) || (v.seconds > 0 && v.seconds <= SHORT_SECONDS);
 
 // The channel's videos: every upload when signed in, otherwise the ones with a
 // YouTube link in Notion. Each matched to its Notion row and media/<slug>/.
@@ -562,7 +569,7 @@ export function topTraffic(traffic) {
   return `${top.source} (${pct(by(top) / Math.max(1, traffic.reduce((s, t) => s + by(t), 0)))})`;
 }
 
-function reportMarkdown(snapshot, history) {
+export function reportMarkdown(snapshot, history) {
   const lines = [`# Channel performance, ${snapshot.date}`, ""];
   lines.push(
     snapshot.source === "analytics"
@@ -594,6 +601,17 @@ function reportMarkdown(snapshot, history) {
       "Reach days: how many of the video's full days up (Pacific) the reach reports cover so far, so the impressions are a total only when the two numbers match. A click rate on under 100 impressions is shown as clicks, since it's mostly chance. Launch day: the click rate on the video's first Pacific day up, when most of its impressions come; it's the test of the title and thumbnail.",
       "",
     );
+  }
+
+  if (snapshot.shorts?.length) {
+    lines.push("## Shorts", "", "| Short | From | Up | Length | Views | Stayed | Average view | Minutes watched | Subscribers | Top traffic |", "|---|---|---|---|---|---|---|---|---|---|");
+    for (const v of snapshot.shorts) {
+      const a = v.analytics ?? {};
+      const avg = a.averageViewSeconds == null ? "?" : `${clock(a.averageViewSeconds)} (${pct(a.averageViewPercent)})`;
+      const subs = a.subscribersGained == null ? "?" : signed(a.subscribersGained - (a.subscribersLost ?? 0));
+      lines.push(`| [${v.title}](${v.url}) | ${v.from ?? "?"} | ${daysUp(v.published, snapshot.takenAt)} | ${clock(v.seconds)} | ${num(v.views)} | ${engagedText(a)} | ${avg} | ${num(a.minutesWatched)} | ${subs} | ${topTraffic(v.traffic)} |`);
+    }
+    lines.push("", "Stayed: the views that went past the first seconds rather than swiping on. Judge a Short by that and by its average view, against the other Shorts, never against the full videos. The channel's totals above count both.", "");
   }
 
   if (snapshot.source === "analytics") {
@@ -662,6 +680,11 @@ async function main() {
   if (signedIn) await addAnalytics(snapshot, missing);
   else missing.push("Impressions, click-through rate, average view, retention curves, traffic sources and subscribers per video need the Google sign-in (npm run youtube:auth).");
 
+  // From here on `videos` are the full ones, and the Shorts have their own list.
+  const known = new Map(allShorts().filter((s) => s.id).map((s) => [s.id, s]));
+  snapshot.shorts = videos.filter((v) => isShort(v, known)).map((v) => ({ ...v, from: known.get(v.id)?.slug ?? null, name: known.get(v.id)?.name ?? null }));
+  snapshot.videos = videos.filter((v) => !isShort(v, known));
+
   const history = snapshots().filter((s) => s.date < snapshot.date);
   snapshot.sinceLast = compare(snapshot, history.at(-1)?.snapshot);
 
@@ -675,8 +698,9 @@ async function main() {
   writeFileSync(reportPath, reportMarkdown(snapshot, [...history, { date: snapshot.date, snapshot }]));
   writeFileSync(join(PERFORMANCE_DIR, "latest.json"), `${JSON.stringify({ date: snapshot.date, folder: `media/channel/performance/${snapshot.date}/` }, null, 2)}\n`);
 
-  console.log(`\nDone: ${videos.length} video${videos.length === 1 ? "" : "s"} on ${channel?.title ?? "the channel"}${channel ? ` (${num(channel.subscribers)} subscribers)` : ""}.`);
-  for (const v of videos) {
+  const { videos: full, shorts } = snapshot;
+  console.log(`\nDone: ${full.length} video${full.length === 1 ? "" : "s"}${shorts.length ? ` and ${shorts.length} Short${shorts.length === 1 ? "" : "s"}` : ""} on ${channel?.title ?? "the channel"}${channel ? ` (${num(channel.subscribers)} subscribers)` : ""}.`);
+  for (const v of [...full, ...shorts]) {
     const a = v.analytics;
     const bits = [`${num(v.views)} views${a?.engagedViews == null ? "" : ` (${num(a.engagedViews)} engaged, ${num(a.minutesWatched)} minutes watched)`}`];
     if (a?.impressions != null) {

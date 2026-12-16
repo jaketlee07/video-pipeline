@@ -192,6 +192,8 @@ Run it before each new video is drafted. It keeps the system adapting to real nu
    - the retention curve mapped to the video's timeline;
    - traffic sources and subscribers.
 
+   Shorts have their own table in the report. Compare them only with each other, by the share who stayed and the average view, and keep their lessons out of the ones for full videos.
+
    If the report is missing or older than a few days, say so and ask for `npm run performance` to be run. Don't guess the numbers. Impressions and click rate come from YouTube's daily reach reports; until they exist, the report's Missing section says so.
 
    Also read:
