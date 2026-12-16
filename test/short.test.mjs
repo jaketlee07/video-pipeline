@@ -5,9 +5,10 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { isShort, reportMarkdown } from "../src/performance.mjs";
+import { SECTIONS, lessonSections } from "../src/lessons.mjs";
+import { isShort, mapRetention, reportMarkdown, shortTimeline } from "../src/performance.mjs";
 import { ffmpeg, thumbnailOf } from "../src/short-build.mjs";
-import { KINDS, buildShot, captionsOf, cropRound, cueAt, filesOf, problemsOf, srtOf, timeShots, viewsOf, wantsOf } from "../src/short-plan.mjs";
+import { KINDS, buildShot, captionsOf, cropRound, cueAt, filesOf, hashtagLine, problemsOf, srtOf, timeShots, viewsOf, wantsOf } from "../src/short-plan.mjs";
 import { boxFrom } from "../src/subjects.mjs";
 
 // Half a second a word, unless a pause is asked for.
@@ -163,4 +164,47 @@ test("a figure starts counting ahead of its word, but never ahead of its shot", 
   near(late.parts[0].at, cueAt(words, "four") - 0.4, 0.01);
   const early = timeShots([{ parts: [] }, number("one", "one")], { words, duration: 2.5 }).shots[1];
   assert.equal(early.parts[0].at, early.at);
+});
+
+test("hashtags go on one line, and one YouTube would break is refused", () => {
+  assert.equal(hashtagLine(["BucEes", "#Ohio"]), "#BucEes #Ohio");
+  assert.throws(() => hashtagLine(["Buc-ee's"]), /letters and numbers/);
+  assert.throws(() => hashtagLine(["Six Flags"]), /no spaces/);
+  assert.throws(() => hashtagLine(), /no hashtags/);
+});
+
+test("a Short's drop is matched to the shot and the line it went up with", () => {
+  const dir = mkdtempSync(join(tmpdir(), "short-drop-"));
+  const save = (name, o) => writeFileSync(join(dir, name), JSON.stringify(o));
+  try {
+    assert.equal(shortTimeline(dir), null);
+    const words = say("Buc-ee's sued a moose. Why would it do that?");
+    const shots = [
+      { file: "0-roof.jpg", at: 0, end: 2.5, parts: [{ type: "text", text: "VS.\nA MOOSE" }, { type: "image", file: "1-moose-logo.png" }] },
+      { file: "2-court.jpg", at: 2.5, end: 5, parts: [{ type: "count", value: 400, suffix: "K" }] },
+    ];
+    save("timing-published.json", { duration: 5, words });
+    save("props-published.json", { duration: 5, shots });
+    // Changed after it went up, which the drop mustn't be matched to.
+    save("props.json", { duration: 5, shots: [{ file: "0-other.jpg", at: 0, end: 5, parts: [] }] });
+    const timeline = shortTimeline(dir);
+    assert.deepEqual(timeline.sentences.map((s) => s.text), ["Buc-ee's sued a moose.", "Why would it do that?"]);
+    assert.equal(timeline.scenes[0].aired, "roof + moose-logo; written: VS. A MOOSE");
+    const curve = Array.from({ length: 10 }, (_, i) => ({ ratio: (i + 1) / 10, watch: i < 6 ? 1 : 0.6 }));
+    const retention = mapRetention(curve, 5, timeline, [1, 3]);
+    assert.deepEqual(Object.keys(retention.still), ["0:01", "0:03", "0:02 (half)"]);
+    assert.equal(retention.drops.length, 1);
+    const short = { id: "b", title: "A Short", url: "", seconds: 5, views: 100, published: "2026-12-10T12:00:00Z", traffic: null, from: "the-video", analytics: { views: 100, engagedViews: 60 }, retention };
+    const report = reportMarkdown({ date: "2026-12-20", takenAt: "2026-12-20T12:00:00Z", source: "analytics", channel: null, missing: [], videos: [], shorts: [short], scheduled: [{ id: "c", title: "Next", publishAt: "2026-12-21T15:00:00Z" }] }, []);
+    const part = report.split("## Where viewers leave the Shorts")[1];
+    assert.match(part, /3\.0 s–3\.5 s: lost 40% of viewers\.\n {3}- Shown: shot 2, court; written: \$400K\n {3}- Said: "Why would it do that\?"/);
+    assert.match(report, /not measured yet: Next \(Dec 21\)/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("lessons.md keeps a section for each kind of lesson, the Shorts' too", () => {
+  const there = lessonSections();
+  for (const s of SECTIONS) assert.ok(there[s], `lessons.md has no ${s} section`);
 });

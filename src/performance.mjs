@@ -44,6 +44,7 @@ const DATA = "https://www.googleapis.com/youtube/v3";
 export const REVIEW_MAX_DAYS = 7;
 const DROPS = 5; // biggest drops listed per video
 const CHECKPOINTS = [30, 60, 120, 300];
+const SHORT_CHECKPOINTS = [1, 3, 5, 10, 20, 30, 45];
 
 const today = () => new Date().toLocaleDateString("en-CA"); // YYYY-MM-DD, local
 const clock = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
@@ -166,14 +167,41 @@ export function timelineOf(slug, media = MEDIA) {
   };
 }
 
+// A Short's own timeline, in the same shape: its sentences, and its shots by what each
+// shows and what's written on it. From the plan and words it went up with (kept by
+// npm run short -- --up), since the Short may have been changed since.
+export function shortTimeline(dir) {
+  const kept = (name) => readJson(join(dir, `${name}-published.json`)) ?? readJson(join(dir, `${name}.json`));
+  const timing = kept("timing");
+  const props = kept("props");
+  if (!timing && !props) return null;
+  const sentences = [];
+  let open = null;
+  for (const w of timing?.words ?? []) {
+    if (!open) sentences.push((open = { start: w.start, end: w.end, text: "" }));
+    open.text = `${open.text} ${w.text}`.trim();
+    open.end = w.end;
+    if (/[.?!]["'”’)]*$/.test(w.text)) open = null;
+  }
+  // Files are staged under a number: 3-mickeys-moose-logo.png (src/short-build.mjs).
+  const named = (file) => file.split("/").at(-1).replace(/^\d+-/, "").replace(/\.\w+$/, "");
+  const scenes = (props?.shots ?? []).map((s, i) => {
+    const pictures = [...new Set([s, ...(s.parts ?? [])].map((p) => p.file).filter(Boolean).map(named))];
+    const written = (s.parts ?? []).flatMap((p) => (p.type === "count" ? [`${p.prefix ?? "$"}${p.value}${p.suffix ?? ""}`] : ["text", "stamp"].includes(p.type) ? [p.text.replace(/\s+/g, " ")] : []));
+    return { id: i + 1, start: s.at, end: s.end, kind: "shot", aired: [pictures.join(" + "), written.length && `written: ${written.join(" / ")}`].filter(Boolean).join("; ") || null, visual: null };
+  });
+  return { sentences, scenes, duration: props?.duration ?? timing?.duration ?? null };
+}
+
 /**
  * The retention curve laid over the video. `curve` is YouTube's
  * [{ ratio, watch }] (elapsedVideoTimeRatio, audienceWatchRatio), `duration` the
- * uploaded video's length in seconds, `timeline` from timelineOf(). Returns who's
+ * uploaded video's length in seconds, `timeline` from timelineOf() or shortTimeline(),
+ * `checkpoints` the times to read it at. Returns who's
  * still watching at set times and the biggest drops, each with what was said and
  * what was on screen then.
  */
-export function mapRetention(curve, duration, timeline) {
+export function mapRetention(curve, duration, timeline, checkpoints = CHECKPOINTS) {
   const points = [{ t: 0, watch: Math.max(1, curve[0]?.watch ?? 1) }, ...curve.map((p) => ({ t: p.ratio * duration, watch: p.watch }))].sort((a, b) => a.t - b.t);
   const at = (t) => {
     const i = points.findIndex((p) => p.t >= t);
@@ -182,7 +210,7 @@ export function mapRetention(curve, duration, timeline) {
     const b = points[i];
     return a.watch + ((b.watch - a.watch) * (t - a.t)) / (b.t - a.t);
   };
-  const still = Object.fromEntries(CHECKPOINTS.filter((t) => t < duration).map((t) => [clock(t), Math.round(at(t) * 1000) / 1000]));
+  const still = Object.fromEntries(checkpoints.filter((t) => t < duration).map((t) => [clock(t), Math.round(at(t) * 1000) / 1000]));
   still[`${clock(duration / 2)} (half)`] = Math.round(at(duration / 2) * 1000) / 1000;
 
   const steps = points.slice(1).map((p, i) => ({ from: points[i].t, to: p.t, lost: points[i].watch - p.watch }));
@@ -293,6 +321,7 @@ async function gatherVideos(missing) {
         slug: slug && existsSync(join(MEDIA, slug)) ? slug : null,
         published: v.snippet.publishedAt,
         privacy: v.status?.privacyStatus ?? null,
+        publishAt: v.status?.publishAt ?? null,
         seconds: isoSeconds(v.contentDetails.duration),
         views: Number(v.statistics.viewCount ?? 0),
         likes: v.statistics.likeCount == null ? null : Number(v.statistics.likeCount),
@@ -430,7 +459,7 @@ async function startReachReports() {
 
 // YouTube Analytics for each video (signed in only). Anything YouTube refuses is
 // noted in `missing` and the rest carries on.
-async function addAnalytics(snapshot, missing) {
+async function addAnalytics(snapshot, missing, known) {
   const end = today();
   const start = snapshot.videos.map((v) => v.published.slice(0, 10)).sort()[0] ?? end;
   const ids = snapshot.videos.map((v) => v.id);
@@ -493,7 +522,7 @@ async function addAnalytics(snapshot, missing) {
     });
     if (curve?.length) {
       const points = curve.map((row) => ({ ratio: row.elapsedVideoTimeRatio, watch: row.audienceWatchRatio, relative: row.relativeRetentionPerformance }));
-      v.retention = { curve: points.map((p) => [p.ratio, p.watch, p.relative]), ...mapRetention(points, v.seconds, v.slug && timelineOf(v.slug)) };
+      v.retention = { curve: points.map((p) => [p.ratio, p.watch, p.relative]), ...(isShort(v, known) ? mapRetention(points, v.seconds, known.has(v.id) && shortTimeline(known.get(v.id).dir), SHORT_CHECKPOINTS) : mapRetention(points, v.seconds, v.slug && timelineOf(v.slug))) };
     } else if (curve) {
       missing.push(`"${v.title}" has no retention curve yet (YouTube needs more views).`);
     }
@@ -560,6 +589,21 @@ export const launchText = (l) => (!l ? "?" : l.impressions < FEW_IMPRESSIONS ? `
 // before 2026-12-16 only have views.
 export const viewsText = (a) => `${num(a?.views)}${a?.engagedViews == null ? "" : ` (${num(a.engagedViews)} engaged)`}`;
 const engagedText = (a) => (a.engagedViews == null ? "?" : a.views ? `${num(a.engagedViews)} (${pct(a.engagedViews / a.views)})` : num(a.engagedViews));
+// One video's part of "Where viewers leave": who's still there, and each drop with what
+// aired and, when that was different footage, what the plan had asked for.
+function leaving(v, { matched, unit = "scene", at = clock }) {
+  const lines = [`### ${v.title}`, "", `Still watching: ${Object.entries(v.retention.still).map(([t, w]) => `${t} ${pct(w)}`).join(", ")}${unit === "shot" ? ` (${num(v.analytics?.engagedViews)} engaged views)` : ""}`, ""];
+  if (!matched) lines.push("(No media folder matched, so there's no script or scene list to line the drops up with.)", "");
+  v.retention.drops.forEach((d, i) => {
+    const shown =
+      d.shown
+        .map((s) => `${unit} ${s.scene}, ${s.aired ? `${s.aired}${s.visual && s.kind.startsWith("footage") ? ` [planned: ${s.visual}]` : ""}` : `${s.kind}${s.visual ? `: ${s.visual}` : ""}`}`)
+        .join("; ") || "?";
+    lines.push(`${i + 1}. ${at(d.from)}–${at(d.to)}: lost ${pct(d.lost)} of viewers.`, `   - Shown: ${shown}`, `   - Said: ${d.said.length ? d.said.map((s) => `"${s}"`).join(" ") : "?"}`);
+  });
+  return [...lines, ""];
+}
+
 // The source most engaged views came from, and its share of them (of all views,
 // when there are no engaged ones to go by).
 export function topTraffic(traffic) {
@@ -614,6 +658,8 @@ export function reportMarkdown(snapshot, history) {
     lines.push("", "Stayed: the views that went past the first seconds rather than swiping on. Judge a Short by that and by its average view, against the other Shorts, never against the full videos. The channel's totals above count both.", "");
   }
 
+  if (snapshot.scheduled?.length) lines.push(`Scheduled, so not measured yet: ${snapshot.scheduled.map((v) => `${v.title} (${new Date(v.publishAt).toLocaleDateString("en-US", { month: "short", day: "numeric" })})`).join("; ")}.`, "");
+
   if (snapshot.source === "analytics") {
     lines.push(
       "Engaged views: the people who stayed past the first seconds. YouTube counts a view the moment a video starts playing, but works out the average view from engaged views only, and the retention curves below rest on about that many people. So compare videos by engaged views and minutes watched, not by views. Top traffic is each source's share of the engaged views.",
@@ -624,19 +670,18 @@ export function reportMarkdown(snapshot, history) {
   const withCurves = snapshot.videos.filter((v) => v.retention);
   if (withCurves.length) {
     lines.push("## Where viewers leave", "", "Share of viewers still watching (100% = everyone who started), and the biggest drops, with what was said and shown then.", "");
-    for (const v of withCurves) {
-      lines.push(`### ${v.title}`, "", `Still watching: ${Object.entries(v.retention.still).map(([t, w]) => `${t} ${pct(w)}`).join(", ")}`, "");
-      if (!v.slug) lines.push("(No media folder matched, so there's no script or scene list to line the drops up with.)", "");
-      v.retention.drops.forEach((d, i) => {
-        // What aired, and what the plan asked for when that was different footage.
-        const shown =
-          d.shown
-            .map((s) => `scene ${s.scene}, ${s.aired ? `${s.aired}${s.visual && s.kind.startsWith("footage") ? ` [planned: ${s.visual}]` : ""}` : `${s.kind}${s.visual ? `: ${s.visual}` : ""}`}`)
-            .join("; ") || "?";
-        lines.push(`${i + 1}. ${clock(d.from)}–${clock(d.to)}: lost ${pct(d.lost)} of viewers.`, `   - Shown: ${shown}`, `   - Said: ${d.said.length ? d.said.map((s) => `"${s}"`).join(" ") : "?"}`);
-      });
-      lines.push("");
-    }
+    for (const v of withCurves) lines.push(...leaving(v, { matched: v.slug }));
+  }
+
+  const shortCurves = (snapshot.shorts ?? []).filter((v) => v.retention);
+  if (shortCurves.length) {
+    lines.push(
+      "## Where viewers leave the Shorts",
+      "",
+      "Of the people who stayed past the first seconds (the ones who swiped on are in Stayed, above), the share still watching, and the biggest drops. Over 100% means parts were watched again. On a few dozen people, one of them moves it by points.",
+      "",
+    );
+    for (const v of shortCurves) lines.push(...leaving(v, { matched: v.from, unit: "shot", at: (s) => `${s.toFixed(1)} s` }));
   }
 
   const delta = snapshot.sinceLast;
@@ -674,14 +719,18 @@ async function main() {
   if (!signedIn && !hasYouTubeKey()) throw new Error("Neither a Google sign-in (npm run youtube:auth) nor a YOUTUBE_API_KEY in .env, so there's nothing to read the channel with.");
   const missing = [];
   console.log(signedIn ? "Reading the channel from YouTube Analytics..." : "Not signed in to Google, so reading public numbers only (npm run youtube:auth gets the rest)...");
-  const { channel, videos } = await gatherVideos(missing);
+  const { channel, videos: uploads } = await gatherVideos(missing);
+  // One waiting for its time has no viewers yet, so it's listed and not measured.
+  const waiting = (v) => v.privacy === "private" && Date.parse(v.publishAt ?? "") > Date.now();
+  const videos = uploads.filter((v) => !waiting(v));
+  const scheduled = uploads.filter(waiting).map(({ id, title, publishAt }) => ({ id, title, publishAt })).sort((a, b) => a.publishAt.localeCompare(b.publishAt));
+  const known = new Map(allShorts().filter((s) => s.id).map((s) => [s.id, s]));
   if (!videos.length) throw new Error("No videos found: none is public, or none of the Published rows in Notion has its YouTube link in Notes.");
-  const snapshot = { date: today(), takenAt: new Date().toISOString(), source: signedIn ? "analytics" : "public", channel, videos, missing };
-  if (signedIn) await addAnalytics(snapshot, missing);
+  const snapshot = { date: today(), takenAt: new Date().toISOString(), source: signedIn ? "analytics" : "public", channel, videos, scheduled, missing };
+  if (signedIn) await addAnalytics(snapshot, missing, known);
   else missing.push("Impressions, click-through rate, average view, retention curves, traffic sources and subscribers per video need the Google sign-in (npm run youtube:auth).");
 
   // From here on `videos` are the full ones, and the Shorts have their own list.
-  const known = new Map(allShorts().filter((s) => s.id).map((s) => [s.id, s]));
   snapshot.shorts = videos.filter((v) => isShort(v, known)).map((v) => ({ ...v, from: known.get(v.id)?.slug ?? null, name: known.get(v.id)?.name ?? null }));
   snapshot.videos = videos.filter((v) => !isShort(v, known));
 
@@ -708,10 +757,12 @@ async function main() {
       bits.push(a.impressions < FEW_IMPRESSIONS ? `${num(a.impressions)} impressions${days}, ${a.clicks ?? "?"} clicked` : `${num(a.impressions)} impressions${days} at ${pct(a.clickRate, 1)}`);
     }
     if (a?.averageViewPercent != null) bits.push(`${clock(a.averageViewSeconds)} average view (${pct(a.averageViewPercent)})`);
-    if (v.retention) bits.push(`${pct(v.retention.still["0:30"])} still there at 0:30`);
+    const early = shorts.includes(v) ? "0:03" : "0:30";
+    if (v.retention) bits.push(`${pct(v.retention.still[early])} still there at ${early}`);
     console.log(`  ${v.title}: ${bits.join(", ")}`);
   }
   if (snapshot.sinceLast) console.log(`  Since ${snapshot.sinceLast.since}: ${signed(snapshot.sinceLast.subscribers)} subscribers, ${signed(snapshot.sinceLast.views)} views`);
+  if (scheduled.length) console.log(`  Scheduled, not measured yet: ${scheduled.length}`);
   if (missing.length) console.log(`  Missing: ${missing.length} thing${missing.length === 1 ? "" : "s"}, listed in the report`);
   console.log(`  Report: media/channel/performance/${snapshot.date}/report.md`);
   console.log("  Next: ask Claude to run the youtube-reviewer channel review. npm run draft waits for it.");

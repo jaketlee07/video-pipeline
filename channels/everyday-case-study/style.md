@@ -86,6 +86,7 @@ A Short tells one piece of a video's story to someone who has never seen the cha
 - **The ending:** it answers its own question. It never stops halfway to send people to the long video, and never teases the next one. The related-video link does the pointing.
 - **The look:** the same brand, full screen and vertical: real pictures filling the frame, capitals, amber on the word being said, and a new picture every two to four seconds.
 - **The music:** quiet, with no drums.
+- **The hashtags:** three to five under the description, the subject's name first, then the place or the topic (#BucEes #GasStation #Trademark #Ohio). Only what the Short is about.
 
 ## On screen
 

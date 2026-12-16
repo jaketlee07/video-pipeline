@@ -22,7 +22,8 @@ Each stage reads only its own sections (`src/lessons.mjs`):
 - Script: the brief, the script and the scenes;
 - Visuals: the pitch material, the brief, the scenes and their details, maps, photo sets, graphics and beats;
 - Sound: clips and music;
-- Packaging: the pitch, the hook critic, and the package.
+- Packaging: the pitch, the hook critic, and the package;
+- Shorts: the new-short skill, before each Short's script. Lessons from Shorts go only there, and lessons from full videos don't.
 
 Footage picks read no lessons, so a rule they must follow also needs `src/prompts/footage.md` or `src/footage.mjs`. "Evidence so far" and "To check at the next review" are for the reviewer only.
 
@@ -210,7 +211,16 @@ The script adds no number, cause, comparison, conversion or role the brief doesn
 
 *Measured (2026-12-12, updated 2026-12-16):* the three single-card launches clicked about two and a half times as often on launch day as the three split ones, but the gap rests on Chicago's wide launch and disappears over each video's whole life. *Hypothesis* that one strong card beats a split: all three single launches also showed a place people shop. Six Flags is a familiar place launched as a split, so it's the first that can start to tell the two apart. *Measured (2026-12-16):* the first two split tests to finish (Walmart and Amazon) both ended with too few impressions to name a winner, and YouTube kept row 1.
 
+## Shorts
+
+None yet.
+
 ## To check at the next review
+
+- **The first eight Shorts** (one a day, 2026-12-16 to 2026-12-23): the share who stayed, then where the rest left. They go out a day apart in a holiday week, probably on few views, so expect hints, not answers. What to compare:
+  - the first line: a fight (Buc-ee's, the data center), a contradiction (Chicago, Six Flags), the viewer's own money (Amazon, Ticketmaster) or a place then and now (the mall, Walmart);
+  - whether drops fall on long shots, on-screen text, or a second example after the point is made;
+  - whether the last line holds people or the final seconds lose them.
 
 - **Six Flags** (up 2026-12-15) and **the video after it** (due out 2026-12-16):
   - launch-day click rates beside the single-card and split launches (24). Both are famous names launched as splits: if they click like the familiar stores did, the subject and picture matter more than the single card;

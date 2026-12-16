@@ -18,11 +18,11 @@
 // <video> is the folder in media/, or words only it has. media/<slug>/shorts/<name>/
 // holds the Short: script.txt (paragraphs, a blank line between), shots.json (the
 // pictures, each starting on a word of the script: src/short-plan.mjs), upload.json
-// (title, otherTitles, description, sources, and any credits to add or comment to pin), and what the steps make: narration.wav, timing.json,
+// (title, otherTitles, description, hashtags, sources, and any credits to add or comment to pin), and what the steps make: narration.wav, timing.json,
 // plan.md, short.mp4, check.md and package/. Earlier versions move to earlier/.
 import { createHash } from "node:crypto";
 import { execFileSync, spawnSync } from "node:child_process";
-import { existsSync, linkSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, linkSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -35,7 +35,7 @@ import { publishedVideos } from "./notion.mjs";
 import { keepEarlier, videoDir } from "./paths.mjs";
 import { snapshots, videoIdOf } from "./performance.mjs";
 import { ffmpeg, loudness, planOf, stage, thumbnailOf } from "./short-build.mjs";
-import { planSheet, srtOf } from "./short-plan.mjs";
+import { hashtagLine, planSheet, srtOf } from "./short-plan.mjs";
 
 const ROOT = fileURLToPath(new URL("../", import.meta.url));
 const FPS = 30;
@@ -248,7 +248,7 @@ async function pack(dir, base, slug) {
   const credits = [...(await creditsForPictures(pictures)), ...(about.credits ?? [])];
   const full = await longVideo(slug);
   const rule = "-".repeat(60);
-  const description = [about.description, full && `The full story: ${full.link}`, ["Credits", ...credits].join("\n")].filter(Boolean).join("\n\n");
+  const description = [about.description, hashtagLine(about.hashtags), full && `The full story: ${full.link}`, ["Credits", ...credits].join("\n")].filter(Boolean).join("\n\n");
   if (about.title.length > 100) throw new Error(`The title is ${about.title.length} characters; YouTube takes 100.`);
   if (description.length > 5000) throw new Error(`The description is ${description.length} characters; YouTube takes 5,000.`);
 
@@ -296,7 +296,13 @@ async function main() {
   if (value("up")) {
     const id = videoIdOf(value("up"));
     if (!id) throw new Error(`That isn't a YouTube link: ${value("up")}`);
-    writeFileSync(join(dir, "youtube.json"), `${JSON.stringify({ id, link: `https://youtube.com/shorts/${id}`, noted: new Date().toISOString() }, null, 1)}\n`);
+    // What it went up with, so its drop-offs can be matched to it whatever changes later.
+    const again = readJson(join(dir, "youtube.json"));
+    for (const f of ["props", "timing"]) {
+      const kept = join(dir, `${f}-published.json`);
+      if (existsSync(join(dir, `${f}.json`)) && !(again?.id === id && existsSync(kept))) copyFileSync(join(dir, `${f}.json`), kept);
+    }
+    writeFileSync(join(dir, "youtube.json"), `${JSON.stringify({ id, link: `https://youtube.com/shorts/${id}`, noted: again?.id === id ? again.noted : new Date().toISOString() }, null, 1)}\n`);
     return console.log(`Noted: ${slug}'s "${name}" Short is https://youtube.com/shorts/${id}`);
   }
   return render(dir, base);

@@ -14,7 +14,7 @@ The owner approves the script and the credits, watches the Short, and uploads it
 
 ## 1. The script
 
-Read the video's `claims.md`, `brief.md` and narration, and the **Shorts** section of `channels/everyday-case-study/style.md`.
+Read the video's `claims.md`, `brief.md` and narration, the **Shorts** section of `channels/everyday-case-study/style.md`, and the **Shorts** section of `src/prompts/lessons.md`: what our own Shorts' numbers have taught. Where a measured lesson and the guides below disagree, follow the lesson.
 
 Pick **one question** from the story, not a summary of it. The best one has something odd to look at in its first second, and an answer that turns.
 
@@ -69,7 +69,7 @@ You can't hear it. List the times for the owner to listen to: names that sound a
 
 ## 5. The package
 
-Write `upload.json`: `title` (four to eight words, as true as the script), `otherTitles`, `description` (two or three sentences that also say how the story stands now), and `sources` (what each line rests on, with links). `credits` adds lines, such as a photographer named in a caption. `pinned` is a comment to pin.
+Write `upload.json`: `title` (four to eight words, as true as the script), `otherTitles`, `description` (two or three sentences that also say how the story stands now), `hashtags` (three to five, the subject's name first, each something the Short is about: YouTube can remove a video for unrelated ones), and `sources` (what each line rests on, with links). `credits` adds lines, such as a photographer named in a caption. `pinned` is a comment to pin.
 
 Write `thumbnail.json`: one shot as `props.json` writes them (`file`, `from`, `to`, `parts`), with no cues. Then `npm run short -- <slug> <name> --thumbnail` draws it. It shows on the channel's Shorts tab and in search, small, so:
 
@@ -82,4 +82,4 @@ Then `npm run short -- <slug> <name> --package`. The folder to upload from is `s
 
 ## 6. After the upload
 
-When the owner sends the link, run `npm run short -- <slug> <name> --up=<link>`. `npm run performance` then lists it under Shorts, apart from the full videos. Judge it there against the other Shorts, by the share who stayed and the average view.
+When the owner sends the link, run `npm run short -- <slug> <name> --up=<link>`. `npm run performance` then lists it under Shorts, apart from the full videos. Judge it there against the other Shorts, by the share who stayed and the average view. The report also shows which shot and line people left on, and the channel review turns that into the Shorts lessons the next script starts from.

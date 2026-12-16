@@ -423,3 +423,14 @@ export function planSheet({ duration, shots }, words, problems) {
   });
   return `# The plan, ${duration.toFixed(1)} s\n\n${shots.length} shots, a new one every ${(duration / shots.length).toFixed(1)} s.\n\n${problems.length ? `## To look at\n\n${problems.map((p) => `- ${p}`).join("\n")}\n\n` : ""}| Shot | At | Said | Shown | Written on screen | Credit |\n|---|---|---|---|---|---|\n${rows.join("\n")}\n`;
 }
+
+// The description's hashtags, from upload.json. YouTube shows up to three by the title,
+// allows no spaces, and ignores every one of them past 60.
+export function hashtagLine(tags = []) {
+  const words = tags.map((t) => t.replace(/^#/, ""));
+  if (!words.length) throw new Error("upload.json has no hashtags: list three to five things the Short is about, the subject's name first.");
+  const bad = words.filter((w) => !/^[\p{L}\p{N}_]+$/u.test(w));
+  if (bad.length) throw new Error(`upload.json: a hashtag is letters and numbers only, with no spaces: ${bad.join(", ")}`);
+  if (words.length > 60) throw new Error(`upload.json has ${words.length} hashtags, and YouTube ignores them all past 60.`);
+  return words.map((w) => `#${w}`).join(" ");
+}
