@@ -9,12 +9,15 @@
 // After a change to anything visual, also run npm run test:render (a 20-second
 // render compared frame by frame with a saved reference).
 import assert from "node:assert/strict";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { test } from "node:test";
 import { changeNames } from "../src/aerial.mjs";
 import { carryHandEdits, cueAt, graphicSpan, mergePlan, namedBy, numberAt, shotsToPlan, spokenIn, tagPlace, tagProblem } from "../src/beats.mjs";
 import { labelFor } from "../src/checkup.mjs";
 import { fitClips } from "../src/inserts.mjs";
-import { launchDay, launchText, mapRetention, reachCoverage } from "../src/performance.mjs";
+import { launchDay, launchText, mapRetention, reachCoverage, timelineOf } from "../src/performance.mjs";
 import { fitToSentences, parseScript, placeGaps, splitSentences, WORDS_PER_SECOND } from "../src/script.mjs";
 import { planSplits, repeatedLibrary } from "../src/splits.mjs";
 
@@ -265,6 +268,22 @@ test("a drop over two steps of the retention curve is one drop", () => {
   near(drops[0].to, 30);
   assert.ok(Math.abs(drops[0].lost - 0.37) < 1e-9, `lost ${drops[0].lost}`);
   assert.equal(still["0:30"], 0.63);
+});
+
+test("the report quotes the narration as cut for the upload, not as voiced", () => {
+  const media = mkdtempSync(join(tmpdir(), "media-"));
+  const words = (list) => ({ duration: 10, words: list.map(([sentence, text, start]) => ({ sentence, text, start, end: start + 1 })) });
+  const said = () => timelineOf("v", media).sentences.map((s) => `${s.text}@${s.start}`);
+  try {
+    mkdirSync(join(media, "v", "render"), { recursive: true });
+    writeFileSync(join(media, "v", "timing.json"), JSON.stringify(words([[1, "One.", 0], [2, "Cut.", 2], [3, "Three.", 4]])));
+    // A render from before render/timing.json was kept: the voiced narration is all there is.
+    assert.deepEqual(said(), ["One.@0", "Cut.@2", "Three.@4"]);
+    writeFileSync(join(media, "v", "render", "timing.json"), JSON.stringify(words([[1, "One.", 0], [3, "Three.", 2]])));
+    assert.deepEqual(said(), ["One.@0", "Three.@2"]);
+  } finally {
+    rmSync(media, { recursive: true, force: true });
+  }
 });
 
 test("reach days count the video's full Pacific days the reports cover", () => {
