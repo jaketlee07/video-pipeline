@@ -3,6 +3,7 @@
 // review and split into "## " sections, one per kind of decision. Each prompt
 // below gets only the sections it can act on; src/claude.mjs's prompt() adds them.
 //
+// The Shorts section is read by the new-short skill, since no prompt writes a Short.
 // Other sections (the evidence so far, what to check at the next review) are for
 // the reviewer and reach no prompt. Footage picks get no lessons: they choose
 // among candidates for a scene the planner already shaped by the Visuals lessons,
@@ -11,7 +12,7 @@ import { existsSync, readFileSync } from "node:fs";
 
 const PATH = new URL("./prompts/lessons.md", import.meta.url);
 
-export const SECTIONS = ["Topic", "Research", "Hook", "Script", "Visuals", "Sound", "Packaging"];
+export const SECTIONS = ["Topic", "Research", "Hook", "Script", "Visuals", "Sound", "Packaging", "Shorts"];
 
 export const READS = {
   ideas: ["Topic"],
@@ -25,12 +26,12 @@ export const READS = {
   "scene-details": ["Visuals"],
   "map-details": ["Visuals"],
   "photo-details": ["Visuals"],
+  "scene-picture": ["Visuals"],
   graphics: ["Visuals"],
   beats: ["Hook", "Visuals"],
   clips: ["Sound"],
   music: ["Sound"],
   package: ["Packaging"],
-  shorts: ["Packaging"],
 };
 
 // lessons.md as { section name: text }, read fresh each time.

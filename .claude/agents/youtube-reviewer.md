@@ -188,9 +188,11 @@ Run every one, every time. Give each a pass or fail with the evidence (a measure
 Run it before each new video is drafted. It keeps the system adapting to real numbers.
 
 1. **Read the latest performance report.** Read `media/channel/performance/latest/report.md` and `performance.json` (made by `npm run performance`). They hold, per video:
-   - views, impressions, CTR, and average view duration and percentage;
+   - views, engaged views and minutes watched, impressions, CTR, and average view duration and percentage. A view counts the moment a video starts playing, so compare videos by engaged views and minutes watched;
    - the retention curve mapped to the video's timeline;
    - traffic sources and subscribers.
+
+   Shorts have their own table in the report, and their own "Where viewers leave the Shorts". Compare them only with each other: first the share who stayed, then the average view and the drops. Their lessons go only in the Shorts section of `lessons.md`, and lessons from full videos stay out of it.
 
    If the report is missing or older than a few days, say so and ask for `npm run performance` to be run. Don't guess the numbers. Impressions and click rate come from YouTube's daily reach reports; until they exist, the report's Missing section says so.
 
@@ -200,6 +202,8 @@ Run it before each new video is drafted. It keeps the system adapting to real nu
    - each video's `checks/*.md` (`npm run checkup`) and `package/feed/*.png` (`npm run feed`), where present.
 2. **Gather each published video's review material.** Read its `media/<slug>/review/metrics.json`, and its `review.md` if present. If metrics.json is missing, run `npm run review -- "<title words>"` for it first. Read its `fixes.md` too: problems fixed by hand that keep coming back (lines marked REPEAT, or the same stage across videos) belong in the lessons, or in a pipeline change you name.
 3. **Tie retention drops to the video.** For each drop, use `timing.json` (words), `render/props.json` (scenes, in frames at 30 fps) and `review/scenes.md` to find what was on screen and what was said at that moment and just before. Grab a still there when it helps. Name the likely cause: what changed, what stalled, or what sounded like an ending.
+
+   **For a Short**, the report gives the shot and the sentence for each drop. Read its `media/<slug>/shorts/<name>/script.txt`, `plan.md` (every shot, what's said and what's written on it) and `check.md` (what Gemini expected to lose people, worth comparing with what did). Judge its first second by the share who stayed, since the curve starts after the swipe. Losing people in the last second or two is normal. A curve over 100% means a part was watched again, so say which.
 4. **Compare across videos.** What correlates with better CTR (title and thumbnail pairs, topics, A/B results) and with better retention (pace, first screen, hook shape, flat-screen share, time away from the main place)? With only a few videos, most findings are hypotheses: say so, and suggest how the next video can test one.
    - **Grade the tests** in `media/channel/tests.md` that are due and still open. Give each a Result with the evidence: confirmed, not supported or inconclusive. While views are low, inconclusive is usually the honest answer.
    - **Against competitors:** what the hits share in topic, title wording (question or statement, a number, a named place or brand), thumbnail (faces, maps, one word or several, colour) and length, and what the rising small channels do that we don't. Public numbers show reach, not retention: label these findings as about packaging and topic.
@@ -213,7 +217,8 @@ Run it before each new video is drafted. It keeps the system adapting to real nu
      - **Script:** structure, pace and wording;
      - **Visuals:** scenes, maps, photos, graphics and tags;
      - **Sound:** clips and music;
-     - **Packaging:** titles, thumbnails and Shorts;
+     - **Packaging:** titles and thumbnails;
+     - **Shorts:** the first line, the pictures, the pace, the ending and the title of a Short (read by the `new-short` skill before each script). About five lessons at most;
      - **To check at the next review** (reviewer only).
 
      Write "None yet." under an empty section. A lesson that spans two stages goes in both, under the same number.
@@ -227,6 +232,7 @@ Run it before each new video is drafted. It keeps the system adapting to real nu
 6. **Write `media/channel/performance/<YYYY-MM-DD>/channel-review.md`:**
    - the numbers per video;
    - the retention drops, each with what was on screen and said;
+   - the Shorts, apart: how each did against the others, where people left, and what the next one should try;
    - what correlates with better CTR and retention;
    - what changed in lessons.md and why;
    - the tests graded, and what the competitor watch suggests;

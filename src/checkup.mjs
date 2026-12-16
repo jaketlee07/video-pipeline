@@ -22,7 +22,7 @@ import { fileURLToPath } from "node:url";
 import { googleGet } from "./google-auth.mjs";
 import { allVideos } from "./notion.mjs";
 import { keepEarlier } from "./paths.mjs";
-import { clickRateOf, launchText, snapshots } from "./performance.mjs";
+import { clickRateOf, launchText, snapshots, viewsText } from "./performance.mjs";
 import { hasYouTubeKey, youtube } from "./youtube.mjs";
 
 const MEDIA = fileURLToPath(new URL("../media/", import.meta.url));
@@ -107,8 +107,18 @@ function atSameAge(id, age, history) {
 const row = (name, v, age, launch = v.analytics?.launch) => {
   const a = v.analytics ?? {};
   const still = v.retention?.still ?? {};
-  return `| ${name} | ${age.toFixed(1)} d | ${num(a.views ?? v.views)} | ${a.impressions == null ? "?" : num(a.impressions)} | ${pct(clickRateOf(a), 1)} | ${launchText(launch)} | ${clock(a.averageViewSeconds)} (${pct(a.averageViewPercent)}) | ${pct(still["0:30"])} | ${pct(still["1:00"])} |`;
+  return `| ${name} | ${age.toFixed(1)} d | ${a.views == null ? num(v.views) : viewsText(a)} | ${a.impressions == null ? "?" : num(a.impressions)} | ${pct(clickRateOf(a), 1)} | ${launchText(launch)} | ${clock(a.averageViewSeconds)} (${pct(a.averageViewPercent)}) | ${pct(still["0:30"])} | ${pct(still["1:00"])} |`;
 };
+
+// Whether a test from tests.md is due at this check (`label`: 48h, 7d or 28d): its
+// "Grade at" names it, and its result is still open or says it's graded again then.
+// A test graded early ("inconclusive at 7d; graded again at 28d") used to be
+// skipped at the later check, since its result no longer said "open".
+export function testDue(test, label) {
+  const result = test.result ?? "open";
+  const again = [...result.matchAll(/graded again at (\w+)/gi)].some((m) => m[1].toLowerCase() === label);
+  return (/\bopen\b/i.test(result) || again) && (test["grade at"] ?? "").split(/[^\w]+/).includes(label);
+}
 
 async function main() {
   const query = process.argv.slice(2).filter((a) => !a.startsWith("--")).join(" ").toLowerCase();
@@ -142,7 +152,7 @@ async function main() {
   const unanswered = theirs.filter((c) => !c.answered);
 
   const tests = readTests().filter((t) => t.slug === row0.slug);
-  const due = (t) => /open/i.test(t.result ?? "open") && (t["grade at"] ?? "").split(/[,\s]+/).includes(label);
+  const due = (t) => testDue(t, label);
 
   const others = latest.snapshot.videos.filter((x) => x.id !== id).map((x) => ({ x, same: atSameAge(x.id, age, history) })).filter((o) => o.same);
   const lines = [

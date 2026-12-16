@@ -11,6 +11,9 @@
 //                                               pick the video and the second it starts at
 //                                               (the default: 3 s before its first clip)
 //
+// Then a Short that uses every ready-made shot (media/channel/reference/short/): the
+// last moment of each, as a still. --only=video or --only=short does just the one.
+//
 // The reference lives in media/channel/reference/ (out of git). A frame whose
 // similarity to the reference falls below 0.98 (SSIM) is a difference, listed
 // by time; the command fails if there's any.
@@ -19,8 +22,9 @@ import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync,
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { bundle } from "@remotion/bundler";
-import { renderMedia, selectComposition } from "@remotion/renderer";
+import { renderMedia, renderStill, selectComposition } from "@remotion/renderer";
 import { publicFor } from "./public-dir.mjs";
+import { planOf, stage } from "./short-build.mjs";
 
 const MEDIA = fileURLToPath(new URL("../media/", import.meta.url));
 const ENTRY = fileURLToPath(new URL("../remotion/index.jsx", import.meta.url));
@@ -63,7 +67,39 @@ function compare(a, b) {
     .map((m) => ({ frame: Number(m[1]), ssim: Number(m[2]) }));
 }
 
-async function main() {
+async function shortReference() {
+  const dir = join(OUT, "short");
+  const from = join(dir, "from.json");
+  if (!existsSync(from)) return console.log("No reference Short (media/channel/reference/short/), so the vertical layout wasn't checked.");
+  const { pub, props } = stage(dir, join(MEDIA, JSON.parse(readFileSync(from, "utf8")).video), await planOf(dir, join(MEDIA, JSON.parse(readFileSync(from, "utf8")).video)));
+  const frames = { current: join(dir, "current"), reference: join(dir, "frames") };
+  rmSync(frames.current, { recursive: true, force: true });
+  mkdirSync(frames.current, { recursive: true });
+  console.log(`Rendering the reference Short: ${props.shots.length} shots, a still of each...`);
+  try {
+    const serveUrl = await bundle({ entryPoint: ENTRY, publicDir: pub });
+    const composition = await selectComposition({ serveUrl, id: "VerticalShort", inputProps: props });
+    for (const [i, s] of props.shots.entries()) {
+      await renderStill({ composition, serveUrl, frame: Math.round((s.end - 0.1) * composition.fps), output: join(frames.current, `${String(i + 1).padStart(2, "0")}.png`), inputProps: props, scale: 0.5 });
+    }
+  } finally {
+    rmSync(pub, { recursive: true, force: true });
+  }
+  const names = readdirSync(frames.current);
+  if (update || !existsSync(frames.reference)) {
+    rmSync(frames.reference, { recursive: true, force: true });
+    mkdirSync(frames.reference, { recursive: true });
+    for (const f of names) copyFileSync(join(frames.current, f), join(frames.reference, f));
+    return console.log("Saved as the Short's reference.");
+  }
+  const off = names.map((f) => ({ f, ssim: existsSync(join(frames.reference, f)) ? compare(join(frames.current, f), join(frames.reference, f))[0].ssim : 0 })).filter((x) => x.ssim < SIMILAR);
+  if (!off.length) return console.log(`Same as the Short's reference: all ${names.length} shots.`);
+  for (const { f, ssim } of off) console.log(`  Shot ${Number.parseInt(f, 10)} (${props.shots[Number.parseInt(f, 10) - 1].at.toFixed(1)} s) differs (similarity ${ssim.toFixed(3)})`);
+  console.log("Compare: media/channel/reference/short/current/ against frames/. If the change was meant, run npm run test:render -- --update.");
+  process.exitCode = 1;
+}
+
+async function videoReference() {
   const { slug, at: chosen } = pickVideo();
   const dir = join(MEDIA, slug);
   const props = JSON.parse(readFileSync(join(dir, "render", "props.json"), "utf8"));
@@ -115,6 +151,12 @@ async function main() {
   for (const r of runs) console.log(`  ${clock(r.from)}–${clock(r.to)} (lowest similarity ${r.low.toFixed(3)})`);
   console.log(`Compare: media/channel/reference/current.mp4 against reference.mp4. If the change was meant, run npm run test:render -- --update.`);
   process.exitCode = 1;
+}
+
+async function main() {
+  const only = args.find((a) => a.startsWith("--only="))?.slice(7);
+  if (only !== "short") await videoReference();
+  if (only !== "video") await shortReference();
 }
 
 main().catch((err) => {

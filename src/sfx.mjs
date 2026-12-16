@@ -64,7 +64,7 @@ const PEAK_DB = -3;
 
 // How loud each kind of moment is, as a share of full level. The narration
 // peaks near full level, so these sit well under it.
-const VOLUME = { whoosh: 0.16, pop: 0.22, tick: 0.12, swish: 0.18, rise: 0.16, pen: 0.2, slide: 0.16, shutter: 0.16, stamp: 0.24, receipt: 0.18, typed: 0.18, "build-rise": 0.24, "build-sink": 0.24, "build-ghost": 0.2 };
+export const VOLUME = { whoosh: 0.16, pop: 0.22, tick: 0.12, swish: 0.18, rise: 0.16, pen: 0.2, slide: 0.16, shutter: 0.16, stamp: 0.24, receipt: 0.18, typed: 0.18, "build-rise": 0.24, "build-sink": 0.24, "build-ghost": 0.2 };
 // The sound a cut makes, by how it comes in (remotion/LongForm.jsx, from the look):
 // a whoosh on a zoom, a glide on a slide, a swish on a wipe, the iris's click; a
 // straight cut and a dissolve are silent.

@@ -16,17 +16,18 @@ description: Reviews how the Everyday Case Study channel is doing and updates th
    - the snapshot's folder;
    - any retention numbers the owner has shared;
    - to read every video's `fixes.md` for repeated problems;
-   - to read the competitor snapshot and `media/channel/tests.md`.
+   - to read the competitor snapshot and `media/channel/tests.md`;
+   - which Shorts are up, and to review them apart from the full videos.
 
    It writes `channel-review.md` beside the snapshot and rewrites `src/prompts/lessons.md`. The old one is kept in `src/prompts/earlier/`.
-3. **Check the new lessons.** `lessons.md` keeps its `## ` sections (Evidence so far, Topic, Research, Hook, Script, Visuals, Sound, Packaging, To check at the next review). Each stage reads only its own (`src/lessons.mjs`), so a lesson in the wrong section never reaches the step it's about.
+3. **Check the new lessons.** `lessons.md` keeps its `## ` sections (Evidence so far, Topic, Research, Hook, Script, Visuals, Sound, Packaging, Shorts, To check at the next review). Each stage reads only its own (`src/lessons.mjs`), so a lesson in the wrong section never reaches the step it's about.
    - Each one has a date and its evidence, and is marked as a guess or as measured.
    - None goes against the owner's rules.
    - No exact figures from the channel's own analytics. The repo is public; `npm run guard` stops them at commit.
 4. **Tell the owner:**
    - what changed in the lessons;
    - how sure the review is (with few views, differences between our own videos are mostly chance);
-   - what it suggests for the next video.
+   - what it suggests for the next video, and for the next Short.
 
    Ask before committing.
 

@@ -15,6 +15,7 @@ import { fileURLToPath } from "node:url";
 import { readRuns } from "./ledger.mjs";
 import { allVideos } from "./notion.mjs";
 import { channelReviewStatus, snapshots } from "./performance.mjs";
+import { allShorts, shortsOf } from "./shorts-list.mjs";
 import { PROPOSALS_PATH, waitingGraphics } from "./graphics-proposals.mjs";
 
 const MEDIA = fileURLToPath(new URL("../media/", import.meta.url));
@@ -271,6 +272,8 @@ function stages(video, dir, titles) {
   return { rows, next };
 }
 
+const shortLine = (s) => `  ${s.name}  ·  ${s.next.done}${s.id ? `  ·  https://youtube.com/shorts/${s.id}` : ""}${s.next.who ? `\n    next (${s.next.who}): ${s.next.what}` : ""}`;
+
 async function detail(video, titles) {
   const dir = join(MEDIA, video.slug);
   const { rows, next } = stages(video, dir, titles);
@@ -279,6 +282,9 @@ async function detail(video, titles) {
   console.log(`media/${video.slug}/\n`);
   for (const [mark, name, text] of rows) console.log(`  ${mark} ${name.padEnd(width)}  ${text}`);
   console.log("\n  ✓ done   ! out of date   · not yet   – not used");
+
+  const shorts = shortsOf(video.slug);
+  if (shorts.length) console.log(`\nShorts:\n${shorts.map(shortLine).join("\n")}`);
 
   const c = costs(video.slug);
   console.log(
@@ -320,6 +326,9 @@ async function overview(videos) {
     console.log(`  ${v.title}  ·  ${v.status}${v.link ? `  ·  ${v.link}` : ""}`);
     if (next) console.log(`    next (${next.who}): ${next.what}`);
   }
+  const shorts = allShorts();
+  const making = shorts.filter((s) => s.next.who);
+  if (shorts.length) console.log(`\nShorts (${shorts.length - making.length} on YouTube, ${making.length} under way):${making.length ? `\n${making.map((s) => shortLine({ ...s, name: `${s.name} (${s.slug})` })).join("\n")}` : ""}`);
   console.log(`\nIdeas waiting in Notion: ${ideas}`);
   const waiting = waitingGraphics();
   if (waiting.length) console.log(`New graphics waiting for your yes: ${waiting.length} (${waiting.map((p) => p.name).join(", ")}): ${PROPOSALS_PATH}`);
