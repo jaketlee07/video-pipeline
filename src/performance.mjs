@@ -130,12 +130,14 @@ function airedOf(scene, footage) {
   return under?.src ? `${scene.kind} over ${fromPick(under, scene.id)}` : null;
 }
 
-// The video's own timeline: what was said when (timing.json) and what was on
-// screen (the props of the render that was uploaded: props-published.json when
-// there is one, since the render may have been redone since).
-export function timelineOf(slug) {
-  const dir = join(MEDIA, slug);
-  const timing = readJson(join(dir, "timing.json"));
+// The video's own timeline: what was said when and what was on screen (the props
+// of the render that was uploaded: props-published.json when there is one, since
+// the render may have been redone since). The words come from render/timing.json,
+// which has the cuts made and the meeting clips in. The timing.json beside it is
+// the narration as voiced, so it's only for renders from before that file existed.
+export function timelineOf(slug, media = MEDIA) {
+  const dir = join(media, slug);
+  const timing = readJson(join(dir, "render", "timing.json")) ?? readJson(join(dir, "timing.json"));
   const props = readJson(join(dir, "render", "props-published.json")) ?? readJson(join(dir, "render", "props.json"));
   const plan = readJson(join(dir, "scenes.json"));
   const footage = readJson(join(dir, "footage.json"));
