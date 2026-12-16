@@ -441,7 +441,7 @@ async function addAnalytics(snapshot, missing) {
       startDate: start,
       endDate: end,
       dimensions: "video",
-      metrics: "views,estimatedMinutesWatched,averageViewDuration,averageViewPercentage,subscribersGained,subscribersLost,likes,comments,shares",
+      metrics: "views,engagedViews,estimatedMinutesWatched,averageViewDuration,averageViewPercentage,subscribersGained,subscribersLost,likes,comments,shares",
       filters: `video==${ids.join(",")}`,
       sort: "-views",
       maxResults: "200",
@@ -454,6 +454,7 @@ async function addAnalytics(snapshot, missing) {
     const r = reach.get(v.id);
     v.analytics = {
       views: t?.views ?? null,
+      engagedViews: t?.engagedViews ?? null,
       minutesWatched: t?.estimatedMinutesWatched ?? null,
       averageViewSeconds: t?.averageViewDuration ?? null,
       averageViewPercent: t?.averageViewPercentage == null ? null : t.averageViewPercentage / 100,
@@ -471,11 +472,11 @@ async function addAnalytics(snapshot, missing) {
       startDate: v.published.slice(0, 10),
       endDate: end,
       dimensions: "insightTrafficSourceType",
-      metrics: "views",
+      metrics: "views,engagedViews,estimatedMinutesWatched",
       filters: `video==${v.id}`,
       sort: "-views",
     });
-    v.traffic = traffic?.map((row) => ({ source: TRAFFIC[row.insightTrafficSourceType] ?? row.insightTrafficSourceType.toLowerCase(), views: row.views })) ?? null;
+    v.traffic = traffic?.map((row) => ({ source: TRAFFIC[row.insightTrafficSourceType] ?? row.insightTrafficSourceType.toLowerCase(), views: row.views, engagedViews: row.engagedViews, minutesWatched: row.estimatedMinutesWatched })) ?? null;
     const curve = await tryReport(`"${v.title}"'s retention curve`, {
       startDate: v.published.slice(0, 10),
       endDate: end,
@@ -493,13 +494,13 @@ async function addAnalytics(snapshot, missing) {
   const lifetime = await tryReport("channel totals", {
     startDate: start,
     endDate: end,
-    metrics: "views,estimatedMinutesWatched,averageViewDuration,subscribersGained,subscribersLost",
+    metrics: "views,engagedViews,estimatedMinutesWatched,averageViewDuration,subscribersGained,subscribersLost",
   });
   const recentStart = new Date(Date.now() - 28 * 86_400_000).toLocaleDateString("en-CA");
   const recent = await tryReport("the last 28 days", {
     startDate: recentStart < start ? start : recentStart,
     endDate: end,
-    metrics: "views,estimatedMinutesWatched,subscribersGained,subscribersLost",
+    metrics: "views,engagedViews,estimatedMinutesWatched,subscribersGained,subscribersLost",
   });
   if (snapshot.channel) snapshot.channel.analytics = { since: start, lifetime: lifetime?.[0] ?? null, last28Days: recent?.[0] ?? null };
 }
@@ -520,6 +521,8 @@ function compare(snapshot, before) {
         id: v.id,
         title: v.title,
         views: diff(v.views, o.views),
+        engagedViews: diff(v.analytics?.engagedViews, o.analytics?.engagedViews),
+        minutesWatched: diff(v.analytics?.minutesWatched, o.analytics?.minutesWatched),
         averageViewPercent: diff(v.analytics?.averageViewPercent, o.analytics?.averageViewPercent),
         // Only between two rates on enough impressions: Walmart's "−29.5 points"
         // compared with a rate built on 3.
@@ -546,6 +549,19 @@ const clickRateText = (a) =>
 // The launch day's click rate and impressions ("1.5% of 400", or "3 of 80").
 export const launchText = (l) => (!l ? "?" : l.impressions < FEW_IMPRESSIONS ? `${l.clicks} of ${num(l.impressions)}` : `${pct(l.clickRate, 1)} of ${num(l.impressions)}`);
 
+// Views with the engaged ones beside them ("111 (29 engaged)"); snapshots from
+// before 2026-12-16 only have views.
+export const viewsText = (a) => `${num(a?.views)}${a?.engagedViews == null ? "" : ` (${num(a.engagedViews)} engaged)`}`;
+const engagedText = (a) => (a.engagedViews == null ? "?" : a.views ? `${num(a.engagedViews)} (${pct(a.engagedViews / a.views)})` : num(a.engagedViews));
+// The source most engaged views came from, and its share of them (of all views,
+// when there are no engaged ones to go by).
+export function topTraffic(traffic) {
+  if (!traffic?.length) return "?";
+  const by = traffic.some((t) => t.engagedViews) ? (t) => t.engagedViews ?? 0 : (t) => t.views;
+  const top = traffic.reduce((best, t) => (by(t) > by(best) ? t : best));
+  return `${top.source} (${pct(by(top) / Math.max(1, traffic.reduce((s, t) => s + by(t), 0)))})`;
+}
+
 function reportMarkdown(snapshot, history) {
   const lines = [`# Channel performance, ${snapshot.date}`, ""];
   lines.push(
@@ -559,23 +575,30 @@ function reportMarkdown(snapshot, history) {
   if (c) {
     lines.push("## Channel", "", `- ${c.title}: ${num(c.subscribers)} subscribers, ${num(c.views)} views, ${num(c.videos)} videos`);
     const a = c.analytics;
-    if (a?.lifetime) lines.push(`- Since ${a.since}: ${num(a.lifetime.views)} views, ${num(Math.round(a.lifetime.estimatedMinutesWatched / 60))} hours watched, ${clock(a.lifetime.averageViewDuration)} average view, ${signed(a.lifetime.subscribersGained - a.lifetime.subscribersLost)} subscribers`);
-    if (a?.last28Days) lines.push(`- Last 28 days: ${num(a.last28Days.views)} views, ${num(Math.round(a.last28Days.estimatedMinutesWatched / 60))} hours watched, ${signed(a.last28Days.subscribersGained - a.last28Days.subscribersLost)} subscribers`);
+    if (a?.lifetime) lines.push(`- Since ${a.since}: ${num(a.lifetime.views)} views (${num(a.lifetime.engagedViews)} engaged), ${num(Math.round(a.lifetime.estimatedMinutesWatched / 60))} hours watched, ${clock(a.lifetime.averageViewDuration)} average view, ${signed(a.lifetime.subscribersGained - a.lifetime.subscribersLost)} subscribers`);
+    if (a?.last28Days) lines.push(`- Last 28 days: ${num(a.last28Days.views)} views (${num(a.last28Days.engagedViews)} engaged), ${num(Math.round(a.last28Days.estimatedMinutesWatched / 60))} hours watched, ${signed(a.last28Days.subscribersGained - a.last28Days.subscribersLost)} subscribers`);
     lines.push("");
   }
-  lines.push("## Videos", "", "| Video | Up | Length | Views | Impressions | Reach days | Click rate | Launch day | Average view | Subscribers | Top traffic |", "|---|---|---|---|---|---|---|---|---|---|---|");
+  lines.push("## Videos", "", "| Video | Up | Length | Views | Engaged views | Minutes watched | Impressions | Reach days | Click rate | Launch day | Average view | Subscribers | Top traffic |", "|---|---|---|---|---|---|---|---|---|---|---|---|---|");
   for (const v of snapshot.videos) {
     const a = v.analytics ?? {};
-    const top = v.traffic?.[0] ? `${v.traffic[0].source} (${pct(v.traffic[0].views / Math.max(1, v.traffic.reduce((s, t) => s + t.views, 0)))})` : "?";
+    const top = topTraffic(v.traffic);
     const avg = a.averageViewSeconds == null ? "?" : `${clock(a.averageViewSeconds)} (${pct(a.averageViewPercent)})`;
     const subs = a.subscribersGained == null ? "?" : signed(a.subscribersGained - (a.subscribersLost ?? 0));
     const reachDays = a.reachDays ? `${a.reachDays.covered} of ${a.reachDays.of}` : "?";
-    lines.push(`| [${v.title}](${v.url}) | ${daysUp(v.published, snapshot.takenAt)} | ${clock(v.seconds)} | ${num(v.views)} | ${num(a.impressions)} | ${reachDays} | ${clickRateText(a)} | ${launchText(a.launch)} | ${avg} | ${subs} | ${top} |`);
+    lines.push(`| [${v.title}](${v.url}) | ${daysUp(v.published, snapshot.takenAt)} | ${clock(v.seconds)} | ${num(v.views)} | ${engagedText(a)} | ${num(a.minutesWatched)} | ${num(a.impressions)} | ${reachDays} | ${clickRateText(a)} | ${launchText(a.launch)} | ${avg} | ${subs} | ${top} |`);
   }
   lines.push("");
   if (snapshot.reachDays) {
     lines.push(
       "Reach days: how many of the video's full days up (Pacific) the reach reports cover so far, so the impressions are a total only when the two numbers match. A click rate on under 100 impressions is shown as clicks, since it's mostly chance. Launch day: the click rate on the video's first Pacific day up, when most of its impressions come; it's the test of the title and thumbnail.",
+      "",
+    );
+  }
+
+  if (snapshot.source === "analytics") {
+    lines.push(
+      "Engaged views: the people who stayed past the first seconds. YouTube counts a view the moment a video starts playing, but works out the average view from engaged views only, and the retention curves below rest on about that many people. So compare videos by engaged views and minutes watched, not by views. Top traffic is each source's share of the engaged views.",
       "",
     );
   }
@@ -605,7 +628,7 @@ function reportMarkdown(snapshot, history) {
       lines.push(
         v.new
           ? `- ${v.title}: new since then`
-          : `- ${v.title}: ${signed(v.views)} views${v.averageViewPercent == null ? "" : `, average view ${signed(v.averageViewPercent * 100, (x) => `${x.toFixed(1)} points`)}`}${v.clickRate == null ? "" : `, click rate ${signed(v.clickRate * 100, (x) => `${x.toFixed(1)} points`)}`}`,
+          : `- ${v.title}: ${signed(v.views)} views${v.engagedViews == null ? "" : ` (${signed(v.engagedViews)} engaged)`}${v.minutesWatched == null ? "" : `, ${signed(v.minutesWatched)} minutes watched`}${v.averageViewPercent == null ? "" : `, average view ${signed(v.averageViewPercent * 100, (x) => `${x.toFixed(1)} points`)}`}${v.clickRate == null ? "" : `, click rate ${signed(v.clickRate * 100, (x) => `${x.toFixed(1)} points`)}`}`,
       );
     }
     lines.push("");
@@ -655,7 +678,7 @@ async function main() {
   console.log(`\nDone: ${videos.length} video${videos.length === 1 ? "" : "s"} on ${channel?.title ?? "the channel"}${channel ? ` (${num(channel.subscribers)} subscribers)` : ""}.`);
   for (const v of videos) {
     const a = v.analytics;
-    const bits = [`${num(v.views)} views`];
+    const bits = [`${num(v.views)} views${a?.engagedViews == null ? "" : ` (${num(a.engagedViews)} engaged, ${num(a.minutesWatched)} minutes watched)`}`];
     if (a?.impressions != null) {
       const days = a.reachDays ? ` over ${a.reachDays.covered} of its ${a.reachDays.of} day${a.reachDays.of === 1 ? "" : "s"}` : "";
       bits.push(a.impressions < FEW_IMPRESSIONS ? `${num(a.impressions)} impressions${days}, ${a.clicks ?? "?"} clicked` : `${num(a.impressions)} impressions${days} at ${pct(a.clickRate, 1)}`);

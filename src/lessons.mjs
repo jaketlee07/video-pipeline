@@ -25,6 +25,7 @@ export const READS = {
   "scene-details": ["Visuals"],
   "map-details": ["Visuals"],
   "photo-details": ["Visuals"],
+  "scene-picture": ["Visuals"],
   graphics: ["Visuals"],
   beats: ["Hook", "Visuals"],
   clips: ["Sound"],

@@ -254,7 +254,74 @@ export const DETAIL_KINDS = [
 ];
 export const detailSchema = (key, plural) => z.object({ [plural]: z.array(withScene(key)) });
 
+// A scene whose details never came is shown as a picture instead.
+const Pictures = z.object({
+  pictures: z.array(
+    z.object({
+      scene: z.number().int().describe("The scene's number"),
+      visual: z.string().describe("The real place, thing, event or person the photo shows, in one sentence"),
+      search: z.array(z.string()).describe("Two or three Pixabay video queries for fallback b-roll"),
+    }),
+  ),
+});
+
 const MAX_PLAN_CALLS = 4;
+
+/**
+ * Whether a diagram, chart or document scene has enough to draw: a move between
+ * two parties, two points (one agency is enough for a ratings ladder), a heading.
+ * Scenes of other types always pass.
+ */
+export function drawable(scene) {
+  if (scene.type === "flow") {
+    const ids = new Set(scene.flow?.parties?.map((p) => p.id));
+    return Boolean(scene.flow?.moves?.some((m) => m.from !== m.to && ids.has(m.from) && ids.has(m.to)));
+  }
+  if (scene.type === "chart") return (scene.chart?.points?.length ?? 0) >= (scene.chart?.kind === "ladder" ? 1 : 2);
+  if (scene.type === "document") return Boolean(scene.document?.heading?.trim());
+  return true;
+}
+
+/**
+ * Turns a scene with nothing to draw into an image scene of `picture` ({ visual,
+ * search }). Without one, it asks for a picture of what the narration says, so
+ * the footage step still looks for something.
+ */
+export function asPicture(scene, picture, narration) {
+  return Object.assign(scene, {
+    type: "image",
+    visual: picture?.visual?.trim() || `The real place, thing or person this is about: "${narration}"`,
+    search: picture?.search?.length ? picture.search : scene.search,
+    flow: null,
+    chart: null,
+    document: null,
+  });
+}
+
+// The scenes left with no figures, parties or source used to keep their type and
+// reach the render empty, where they repeated the shot before (1 to 3 of them in
+// five of the first eight plans). Returns their numbers.
+export async function pictureEmptyScenes({ title, scenes, sentences, brief, direction }) {
+  const empty = scenes.map((s, i) => ({ s, n: i + 1 })).filter(({ s }) => !drawable(s));
+  if (!empty.length) return [];
+  const said = (s) => sentences.slice(s.first - 1, s.last).map((x) => x.text).join(" ");
+  const beside = (n) => scenes[n - 1]?.visual ?? "(none)";
+  const list = empty.map(({ s, n }) => `[${n}] ${s.type}: ${s.visual}\nNarration: ${said(s)}\nBefore it: ${beside(n - 1)}\nAfter it: ${beside(n + 1)}`).join("\n\n");
+  // One small call shouldn't lose a plan that's otherwise done.
+  const pictures = await ask({
+    label: "scene pictures",
+    system: prompt("channel"),
+    user: prompt("scene-picture", { title, brief, direction, scenes: list }),
+    format: betaZodOutputFormat(Pictures),
+  })
+    .then((reply) => new Map(Pictures.parse(JSON.parse(reply)).pictures.map((p) => [p.scene, p])))
+    .catch((err) => {
+      console.log(`  Couldn't plan pictures for the empty scenes (${err.message}), so the footage step searches by their narration.`);
+      return new Map();
+    });
+  for (const { s, n } of empty) asPicture(s, pictures.get(n), said(s));
+  return empty.map(({ n }) => n);
+}
 
 // What a follow-up call is told about the scenes already planned, so the mix and
 // the map limits hold across the whole video.
@@ -413,8 +480,8 @@ async function main() {
       for (const note of notes) console.log(`  Scene ${n}'s chart: ${note}. Check the narration says the same.`);
       s.chart = chart;
     }
-    const missing = detailed.filter(({ s }) => !s[s.type]).map(({ n }) => n);
-    if (missing.length) console.log(`  No details for scenes ${missing.join(", ")}, so they'll be shown another way.`);
+    const pictured = await pictureEmptyScenes({ title: workingTitle(video), scenes, sentences, brief, direction });
+    if (pictured.length) console.log(`  Nothing in the brief to draw for scenes ${pictured.join(", ")}, so each shows a picture instead:\n${pictured.map((n) => `    ${n}: ${scenes[n - 1].visual}`).join("\n")}`);
   }
   // Map scenes that are a tally of places, the lines around a site, a bar map, a
   // relief map or a then-and-now map, filled in from the brief; the rest are

@@ -188,7 +188,7 @@ Run every one, every time. Give each a pass or fail with the evidence (a measure
 Run it before each new video is drafted. It keeps the system adapting to real numbers.
 
 1. **Read the latest performance report.** Read `media/channel/performance/latest/report.md` and `performance.json` (made by `npm run performance`). They hold, per video:
-   - views, impressions, CTR, and average view duration and percentage;
+   - views, engaged views and minutes watched, impressions, CTR, and average view duration and percentage. A view counts the moment a video starts playing, so compare videos by engaged views and minutes watched;
    - the retention curve mapped to the video's timeline;
    - traffic sources and subscribers.
 

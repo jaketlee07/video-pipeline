@@ -15,11 +15,13 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { changeNames } from "../src/aerial.mjs";
 import { carryHandEdits, cueAt, graphicSpan, mergePlan, namedBy, numberAt, shotsToPlan, spokenIn, tagPlace, tagProblem } from "../src/beats.mjs";
-import { labelFor } from "../src/checkup.mjs";
+import { labelFor, testDue } from "../src/checkup.mjs";
 import { fitClips } from "../src/inserts.mjs";
-import { launchDay, launchText, mapRetention, reachCoverage, timelineOf } from "../src/performance.mjs";
+import { launchDay, launchText, mapRetention, reachCoverage, timelineOf, topTraffic, viewsText } from "../src/performance.mjs";
+import { asPicture, drawable } from "../src/scenes.mjs";
 import { fitToSentences, parseScript, placeGaps, splitSentences, WORDS_PER_SECOND } from "../src/script.mjs";
 import { planSplits, repeatedLibrary } from "../src/splits.mjs";
+import { creditsAt } from "../remotion/photoCredits.js";
 
 const BREATH = 0.35; // src/inserts.mjs
 const near = (a, b, message) => assert.ok(Math.abs(a - b) < 1e-9, `${message ?? ""} expected ${b}, got ${a}`);
@@ -284,6 +286,56 @@ test("the report quotes the narration as cut for the upload, not as voiced", () 
   } finally {
     rmSync(media, { recursive: true, force: true });
   }
+});
+
+test("a test is due while it's open, and again at the later check its result names", () => {
+  assert.ok(testDue({ result: "open", "grade at": "48h and 7d" }, "7d"));
+  assert.ok(testDue({ "grade at": "7d (Studio: ask the owner)" }, "7d"));
+  assert.ok(testDue({ result: "inconclusive at 7d (2026-12-16); graded again at 28d (Jan 5)", "grade at": "7d and 28d" }, "28d"));
+  assert.ok(!testDue({ result: "inconclusive at 7d (2026-12-16); graded again at 28d (Jan 5)", "grade at": "7d and 28d" }, "7d"));
+  assert.ok(!testDue({ result: "not supported (the cold opening)", "grade at": "7d and 28d" }, "28d"));
+  assert.ok(!testDue({ result: "open", "grade at": "28d" }, "7d"));
+});
+
+test("views come with the engaged ones beside them, and traffic is ranked by them", () => {
+  assert.equal(viewsText({ views: 111, engagedViews: 29 }), "111 (29 engaged)");
+  // A snapshot from before engaged views were read.
+  assert.equal(viewsText({ views: 111 }), "111");
+  // Most plays started in the feed, but most people who stayed came from suggested videos.
+  const traffic = [{ source: "home", views: 90, engagedViews: 5 }, { source: "suggested videos", views: 20, engagedViews: 15 }];
+  assert.equal(topTraffic(traffic), "suggested videos (75%)");
+  assert.equal(topTraffic([{ source: "home", views: 3 }, { source: "search", views: 1 }]), "home (75%)");
+  assert.equal(topTraffic([]), "?");
+});
+
+test("a diagram, chart or document with nothing to draw becomes a picture", () => {
+  const parties = [{ id: "fan" }, { id: "seller" }];
+  assert.ok(drawable({ type: "flow", flow: { parties, moves: [{ from: "fan", to: "seller" }] } }));
+  assert.ok(!drawable({ type: "flow", flow: null }));
+  assert.ok(!drawable({ type: "flow", flow: { parties, moves: [{ from: "fan", to: "nobody" }] } }));
+  assert.ok(drawable({ type: "chart", chart: { kind: "bar", points: [{}, {}] } }));
+  assert.ok(!drawable({ type: "chart", chart: { kind: "bar", points: [{}] } }));
+  assert.ok(drawable({ type: "chart", chart: { kind: "ladder", points: [{}] } }));
+  assert.ok(!drawable({ type: "document", document: null }));
+  assert.ok(drawable({ type: "stock" }));
+
+  const scene = { first: 3, last: 4, type: "chart", visual: "Bar chart of the gap", search: ["city budget"], chart: { kind: "bar", points: [] } };
+  asPicture(scene, { visual: "Chicago City Hall", search: ["chicago street"] }, "The gap grew.");
+  assert.deepEqual(scene, { first: 3, last: 4, type: "image", visual: "Chicago City Hall", search: ["chicago street"], flow: null, chart: null, document: null });
+  // No picture came back for it: the narration says what to look for.
+  const left = asPicture({ type: "flow", visual: "A diagram", search: ["office"], flow: null }, undefined, "The city sued.");
+  assert.equal(left.type, "image");
+  assert.match(left.visual, /The city sued\./);
+  assert.deepEqual(left.search, ["office"]);
+});
+
+test("a photo sequence credits only the photo on screen; prints keep theirs", () => {
+  const shots = [{ at: 0, credit: "A" }, { at: 60, credit: "B" }, { at: 120, credit: null }];
+  assert.deepEqual(creditsAt(shots, "sequence", 30), ["A"]);
+  assert.deepEqual(creditsAt(shots, "sequence", 60), ["B"]);
+  assert.deepEqual(creditsAt(shots, "sequence", 130), []);
+  assert.deepEqual(creditsAt(shots, "prints", 130), ["A", "B"]);
+  assert.deepEqual(creditsAt([{ at: 0, credit: "A" }, { at: 9, credit: "A" }], "pair", 10), ["A"]);
 });
 
 test("reach days count the video's full Pacific days the reports cover", () => {

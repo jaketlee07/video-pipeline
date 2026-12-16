@@ -1,4 +1,5 @@
 import { AbsoluteFill, Img, interpolate, spring, staticFile, useCurrentFrame, useVideoConfig } from "remotion";
+import { creditsAt } from "../photoCredits.js";
 import { BOTTOM_SPACE, colors, fonts, graded, lookStyle } from "../theme.js";
 import { YearTag } from "./YearTag.jsx";
 
@@ -53,7 +54,7 @@ export function Photos({ photos, seed = 0 }) {
       {body}
       {/* Darkens the bottom edge so photo credits stay readable. */}
       <AbsoluteFill style={{ background: "linear-gradient(to top, rgba(8, 12, 20, 0.55) 0%, rgba(8, 12, 20, 0) 14%)" }} />
-      <Credits shots={shots} />
+      <Credits shots={shots} layout={layout} />
       <ShotYear shots={layout === "pair" || layout === "sequence" || layout === "person" ? shots : shots.slice(0, 3)} />
     </AbsoluteFill>
   );
@@ -247,10 +248,10 @@ function Person({ shot }) {
   );
 }
 
-// The credits a free license asks for, for the photos on screen so far.
-function Credits({ shots }) {
+// The credits a free license asks for, for the photos on screen.
+function Credits({ shots, layout }) {
   const frame = useCurrentFrame();
-  const shown = [...new Set(shots.filter((s) => s.credit && frame >= s.at).map((s) => s.credit))];
+  const shown = creditsAt(shots, layout, frame);
   if (!shown.length) return null;
   return (
     <div

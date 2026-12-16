@@ -30,8 +30,8 @@ Footage picks read no lessons, so a rule they must follow also needs `src/prompt
 
 As of the 2026-12-16 snapshot. Amazon and Buc-ee's have too few viewers for a curve, and Six Flags (up 2026-12-15) has no numbers yet. Exact figures stay in `media/channel/performance/`, out of git, since this repo is public.
 
-- **A view isn't a viewer.** YouTube counts a view the moment a video starts to play, and works out average view time only from people who stayed past the first seconds ([its help page](https://support.google.com/youtube/answer/12220281)). On our home-feed-heavy videos, most views never got that far (inferred from minutes watched against the average).
-  - So compare minutes watched, launch-day clicks and curves, never views.
+- **A view isn't a viewer.** YouTube counts a view the moment a video starts to play, and works out average view time only from people who stayed past the first seconds ([its help page](https://support.google.com/youtube/answer/12220281)). On the mall and Buc-ee's, most views never got that far. **Measured.**
+  - So compare engaged views, minutes watched, launch-day clicks and curves, never views.
   - This corrects the 2026-12-12 review: the mall has the most views, but the data center video and Chicago have the most watch time.
   - Buc-ee's long average view rests on a handful of people.
 - **The opening holds, then a fifth to half leave by 0:30.** **Measured, on all four curves.**
@@ -222,4 +222,4 @@ The script adds no number, cause, comparison, conversion or role the brief doesn
 - **The second waves:** whether the data center video and Chicago keep getting suggested, and whether the mall, also a feed story, gets one.
 - **28-day grades:** Amazon's hook (Dec 28), the data center's clips (Dec 30), the mall's silent takeaway (Jan 5), Buc-ee's lineup and drum-free music (Jan 8).
 - **The voice:** if the early-question videos still lose a third or more by 0:30, the narrator becomes the leading suspect. First have three to five people who don't know the channel watch a first minute; only then test the voice's settings on one video.
-- **Measurement:** the report should ask YouTube for engaged views, say how many viewers each curve rests on, leave rewatch blips out of its drops, show minutes watched and views per traffic source, and name the videos that suggested ours. The review's main-place measure should read `main-place.txt`.
+- **Measurement:** the report has engaged views and minutes watched since 2026-12-16. It should still leave rewatch blips out of its drops and name the videos that suggested ours. The review's main-place measure should read `main-place.txt`.
