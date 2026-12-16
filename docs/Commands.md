@@ -169,7 +169,8 @@ A YouTube Short with its own script, in `media/<video>/shorts/<name>/`. It isn't
 - `--stills` renders two frames of each shot onto one sheet (`--at=3.2,8` for those seconds instead).
 - With no option, it renders `short.mp4` at 1080×1920 (about 40 seconds) and stops if the sound isn't near YouTube's level.
 - `--check` has Gemini watch it with its sound (about $0.06), into `check.md`.
-- `--package` makes `package/`, the folder to upload from: `video.mp4`, `captions.srt`, `sources.txt`, and `upload.txt` with every field YouTube Studio asks for, the credits its pictures need and the full video to link.
+- `--thumbnail` draws `thumbnail.json`, one shot with no voice, at YouTube's 2160×3840 (free). It refuses share-alike photos.
+- `--package` makes `package/`, the folder to upload from: `video.mp4`, `thumbnail.jpg`, `captions.srt`, `sources.txt`, and `upload.txt` with every field YouTube Studio asks for, the credits its pictures need and the full video to link.
 - `--up=<link>` notes where it went up, so `npm run status` and `npm run performance` know it.
 
 `shots.json` names the pictures, each starting on a word of the script. The ready-made shots are in `src/short-plan.mjs` (`KINDS`): a full picture, a card, a circle, two side by side, a board of circles, a list of steps, lines lifted from a document, a percentage as coins out of 100, and a figure counting up. `remotion/VerticalShort.jsx` draws them, clear of the Shorts buttons.

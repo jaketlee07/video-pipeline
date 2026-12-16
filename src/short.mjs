@@ -10,6 +10,8 @@
 //                                             (--at=3.2,8 for those seconds instead)
 //   npm run short -- <video> <name>           render it (about 40 s, no credits)
 //   npm run short -- <video> <name> --check   Gemini watches it with its sound (about $0.06)
+//   npm run short -- <video> <name> --thumbnail  draw its thumbnail from thumbnail.json, one
+//                                             shot with no voice, at YouTube's 2160 x 3840
 //   npm run short -- <video> <name> --package the folder to upload from
 //   npm run short -- <video> <name> --up=<link>  note where it went up
 //
@@ -32,7 +34,7 @@ import { forget, listen, upload, videoForGemini } from "./gemini.mjs";
 import { publishedVideos } from "./notion.mjs";
 import { keepEarlier, videoDir } from "./paths.mjs";
 import { snapshots, videoIdOf } from "./performance.mjs";
-import { ffmpeg, loudness, planOf, stage } from "./short-build.mjs";
+import { ffmpeg, loudness, planOf, stage, thumbnailOf } from "./short-build.mjs";
 import { planSheet, srtOf } from "./short-plan.mjs";
 
 const ROOT = fileURLToPath(new URL("../", import.meta.url));
@@ -160,6 +162,22 @@ async function stills(dir, { composition, serveUrl, props }) {
   console.log(`${files.length} stills, all on ${join(out, "sheet.jpg")}`);
 }
 
+async function thumbnail(dir, base) {
+  const made = await thumbnailOf(dir, base);
+  if (!made) throw new Error(`No thumbnail.json at ${dir}/: one shot as in shots.json, with no cues.`);
+  const { pub, props } = stage(dir, base, made, { note: false });
+  try {
+    const serveUrl = await bundle({ entryPoint: join(ROOT, "remotion/index.jsx"), publicDir: pub });
+    const composition = await selectComposition({ serveUrl, id: "VerticalShort", inputProps: props });
+    const file = join(dir, "thumbnail.jpg");
+    keepEarlier(file);
+    await renderStill({ composition, serveUrl, frame: 0, output: file, inputProps: props, scale: 2, imageFormat: "jpeg", jpegQuality: 92 });
+    console.log(`Drew ${file}`);
+  } finally {
+    rmSync(pub, { recursive: true, force: true });
+  }
+}
+
 // ---- Gemini watches it ----
 
 const text = (description) => ({ type: "string", ...(description && { description }) });
@@ -224,7 +242,9 @@ async function pack(dir, base, slug) {
   const { words, files, records, plan } = await planOf(dir, base);
   const missing = files.filter((f) => !records.has(f));
   if (missing.length) throw new Error(`No record of where these came from, so they can't be credited: ${missing.join(", ")}`);
-  const pictures = files.map((f) => records.get(f));
+  const cover = existsSync(join(dir, "thumbnail.jpg")) ? await thumbnailOf(dir, base) : null;
+  if (cover && mtime(join(dir, "thumbnail.json")) > mtime(join(dir, "thumbnail.jpg"))) throw new Error("thumbnail.json changed after the thumbnail was drawn. Draw it again first (--thumbnail).");
+  const pictures = [...new Map([...files.map((f) => [f, records.get(f)]), ...(cover ? cover.files.map((f, i) => [f, cover.pictures[i]]) : [])]).values()];
   const credits = [...(await creditsForPictures(pictures)), ...(about.credits ?? [])];
   const full = await longVideo(slug);
   const rule = "-".repeat(60);
@@ -235,6 +255,8 @@ async function pack(dir, base, slug) {
   const out = join(dir, "package");
   mkdirSync(out, { recursive: true });
   for (const f of ["upload.txt", "sources.txt", "captions.srt"]) keepEarlier(join(out, f));
+  rmSync(join(out, "thumbnail.jpg"), { force: true });
+  if (cover) linkSync(join(dir, "thumbnail.jpg"), join(out, "thumbnail.jpg"));
   rmSync(join(out, "video.mp4"), { force: true });
   linkSync(short, join(out, "video.mp4"));
   writeFileSync(join(out, "captions.srt"), srtOf(words));
@@ -252,11 +274,12 @@ async function pack(dir, base, slug) {
       "5. AUDIENCE\nNo, it's not made for kids.",
       `6. ALTERED CONTENT (under Show more)\nYes. The narration is an AI voice${plan.music ? " and the background music is composed by AI" : ""} (ElevenLabs).`,
       "7. LANGUAGE, CAPTIONS AND CATEGORY (under Show more)\nEnglish. Category: Education. Captions: upload captions.srt, with timing.",
-      ...(about.pinned ? [`8. PINNED COMMENT (after it's public)\n${about.pinned}`] : []),
+      ...(cover ? ["8. THUMBNAIL (once it's uploaded, on a computer)\nStudio > Content > Shorts, the pencil on this Short, then Thumbnail > Upload file: thumbnail.jpg. Save."] : []),
+      ...(about.pinned ? [`${cover ? 9 : 8}. PINNED COMMENT (after it's public)\n${about.pinned}`] : []),
       `Then send Claude the link.`,
     ].join("\n\n")}\n`,
   );
-  console.log(`Ready to upload: ${out}\n  video.mp4, upload.txt, captions.srt, sources.txt${full ? "" : "\n  The full video has no link in Notion yet, so upload.txt leaves a gap for it."}`);
+  console.log(`Ready to upload: ${out}\n  video.mp4, ${cover ? "thumbnail.jpg, " : ""}upload.txt, captions.srt, sources.txt${full ? "" : "\n  The full video has no link in Notion yet, so upload.txt leaves a gap for it."}`);
 }
 
 async function main() {
@@ -268,6 +291,7 @@ async function main() {
   if (flag("voice")) return voice(dir);
   if (flag("plan")) return showPlan(dir, await planOf(dir, base));
   if (flag("check")) return check(dir);
+  if (flag("thumbnail")) return thumbnail(dir, base);
   if (flag("package")) return pack(dir, base, slug);
   if (value("up")) {
     const id = videoIdOf(value("up"));

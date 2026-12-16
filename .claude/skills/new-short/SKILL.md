@@ -71,6 +71,13 @@ You can't hear it. List the times for the owner to listen to: names that sound a
 
 Write `upload.json`: `title` (four to eight words, as true as the script), `otherTitles`, `description` (two or three sentences that also say how the story stands now), and `sources` (what each line rests on, with links). `credits` adds lines, such as a photographer named in a caption. `pinned` is a comment to pin.
 
+Write `thumbnail.json`: one shot as `props.json` writes them (`file`, `from`, `to`, `parts`), with no cues. Then `npm run short -- <slug> <name> --thumbnail` draws it. It shows on the channel's Shorts tab and in search, small, so:
+
+- One bright, recognizable picture, two to six big words, and one stamp or label. Say something the title doesn't.
+- Keep the words and stamps between 285 and 1635 down the 1920: YouTube can crop to 4:5.
+- Read the words alone, small, as a stranger. "WALMART GONE IN 20 MONTHS" sounds like the whole company.
+- No share-alike photos (the step refuses them), and a company's logo needs the owner's yes.
+
 Then `npm run short -- <slug> <name> --package`. The folder to upload from is `shorts/<name>/package/`. Read its `upload.txt` before handing it over.
 
 ## 6. After the upload

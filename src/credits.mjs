@@ -61,7 +61,7 @@ export function pictureRecords(dir) {
   const read = (name) => (existsSync(join(dir, name)) ? JSON.parse(readFileSync(join(dir, name), "utf8")) : null);
   const records = new Map();
   for (const e of read("footage.json")?.scenes ?? []) {
-    for (const p of [e.pick, e.then, e.standIn].filter(Boolean).flatMap((x) => (x.kind === "set" ? x.shots : [x]))) if (p.file) records.set(p.file, p);
+    for (const p of [e.pick, e.then, e.standIn].filter(Boolean).flatMap((x) => (x.kind === "set" ? x.shots : [x]))) for (const { file } of [p, ...(p.levels ?? [])]) if (file) records.set(file, p);
   }
   for (const r of read("photos/library.json") ?? []) if (r.file) records.set(r.file, r);
   return records;
@@ -90,8 +90,8 @@ export async function creditsForPictures(records) {
     else if (r.kind === "logo") sources.add(r.brand ?? r.source);
     else if (!r.license && namedSource(r)) sources.add(namedSource(r));
   }
-  const aerial = records.some((r) => ["aerial", "change"].includes(r.kind));
-  return [...new Set(lines), ...(sources.size ? [`Pictures shown from: ${[...sources].join(", ")}`] : []), ...(aerial ? ["Aerial imagery: USDA NAIP, via USGS The National Map (public domain)"] : [])];
+  const has = (kind) => records.some((r) => r.kind === kind);
+  return [...new Set(lines), ...(sources.size ? [`Pictures shown from: ${[...sources].join(", ")}`] : []), ...(has("aerial") ? ["Aerial imagery: USDA NAIP, via USGS The National Map (public domain)"] : []), ...(has("change") ? ["Before-and-after aerial photos: USDA NAIP, via Microsoft Planetary Computer (public domain)"] : [])];
 }
 
 // The credit lines for the scenes in `sceneIds` (all of them when it's null), plus

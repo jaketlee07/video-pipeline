@@ -91,8 +91,8 @@ function Words({ part, p }) {
   );
 }
 
-function Stamp({ part, t }) {
-  const p = interpolate(t - part.at, [0, 0.14], [0, 1], { ...OUT, easing: Easing.in(Easing.quad) });
+function Stamp({ part, t, still }) {
+  const p = still && part.at <= 0.001 ? 1 : interpolate(t - part.at, [0, 0.14], [0, 1], { ...OUT, easing: Easing.in(Easing.quad) });
   return (
     <div style={{ position: "absolute", left: part.box[0], top: part.box[1], transform: `translate(-50%, -50%) rotate(${part.rotate ?? -10}deg) scale(${2.4 - 1.4 * p})`, opacity: p }}>
       <div style={{ ...headline, whiteSpace: "nowrap", fontSize: part.size ?? 170, color: "#fff", background: colors.danger, border: "10px solid #fff", borderRadius: 18, padding: "8px 40px 16px", boxShadow: "0 18px 50px rgba(0,0,0,0.5)" }}>{part.text}</div>
@@ -130,11 +130,13 @@ function Marker({ part, t }) {
 function Count({ part, t }) {
   const p = interpolate(t - part.at, [0, part.seconds ?? 1.1], [0, 1], { ...OUT, easing: Easing.out(Easing.cubic) });
   // Counted in steps that suit its size, so the last figures don't flicker; exact at the end.
-  const step = 10 ** Math.max(0, Math.floor(Math.log10(Math.abs(part.value) || 1)) - 2);
+  // A figure with decimals keeps as many of them all the way up.
+  const places = (String(part.value).split(".")[1] ?? "").length;
+  const step = places ? 10 ** -places : 10 ** Math.max(0, Math.floor(Math.log10(Math.abs(part.value) || 1)) - 2);
   const value = p >= 1 ? part.value : Math.round((part.value * p) / step) * step;
   return (
     <div style={{ position: "absolute", left: 0, width: W, top: part.y, textAlign: "center", transform: `translateY(-50%) scale(${1 + 0.06 * Math.sin(Math.PI * Math.min(1, Math.max(0, (t - part.at - (part.seconds ?? 1.1)) / 0.25)))})` }}>
-      <span style={{ ...headline, ...OUTLINE, fontFamily: fonts.figure ?? fonts.display, fontSize: part.size ?? 270, color: colors.accent, fontVariantNumeric: "tabular-nums" }}>{`${part.prefix ?? "$"}${value.toLocaleString("en-US")}${part.suffix ?? ""}`}</span>
+      <span style={{ ...headline, ...OUTLINE, fontFamily: fonts.figure ?? fonts.display, fontSize: part.size ?? 270, color: colors.accent, fontVariantNumeric: "tabular-nums" }}>{`${part.prefix ?? "$"}${value.toLocaleString("en-US", { minimumFractionDigits: places, maximumFractionDigits: places })}${part.suffix ?? ""}`}</span>
     </div>
   );
 }
@@ -185,8 +187,10 @@ function Shot({ shot }) {
           if (t < part.at || (raw.untilAt != null && t >= raw.untilAt - shot.at)) return null;
           const Kind = KINDS[part.type];
           // What's there as the shot starts is already in place, so the cut lands on it.
-          const p = part.at <= 0.001 && !part.enter ? 1 : spring({ frame: frame - part.at * fps, fps, config: { damping: 14, stiffness: 210, mass: 0.7 } });
-          return <Kind key={i} part={part} p={p} t={t} />;
+          // On the Short's first shot nothing slides in either: its first frame has to
+          // hold the whole picture.
+          const p = part.at <= 0.001 && (!part.enter || shot.still) ? 1 : spring({ frame: frame - part.at * fps, fps, config: { damping: 14, stiffness: 210, mass: 0.7 } });
+          return <Kind key={i} part={part} p={p} t={t} still={shot.still} />;
         })}
       </AbsoluteFill>
       {shot.credit && <div style={{ position: "absolute", left: 40, top: 1500, maxWidth: 860, fontFamily: fonts.body, fontWeight: 600, fontSize: 23, color: colors.overlay, background: "rgba(8,12,20,0.62)", padding: "5px 12px", borderRadius: 8 }}>{shot.credit}</div>}

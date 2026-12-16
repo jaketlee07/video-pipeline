@@ -1,8 +1,12 @@
 // A Short's plan: words to times, ready-made shots to what's drawn, and the checks
 // made before rendering (src/short-plan.mjs).
 import assert from "node:assert/strict";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { test } from "node:test";
 import { isShort, reportMarkdown } from "../src/performance.mjs";
+import { ffmpeg, thumbnailOf } from "../src/short-build.mjs";
 import { KINDS, buildShot, captionsOf, cropRound, cueAt, filesOf, problemsOf, srtOf, timeShots, viewsOf, wantsOf } from "../src/short-plan.mjs";
 import { boxFrom } from "../src/subjects.mjs";
 
@@ -52,6 +56,26 @@ test("a full picture never shows past its photo, whichever way it moves", () => 
         assert.ok(cy - tall / 2 >= area[1] - 0.001 && cy + tall / 2 <= area[3] + 0.001, `${move} down`);
       }
     }
+  }
+});
+
+test("a thumbnail is everything at once, with no voice, and takes no share-alike photo", async () => {
+  const base = mkdtempSync(join(tmpdir(), "short-thumb-"));
+  try {
+    const dir = join(base, "shorts/one");
+    for (const d of [dir, join(base, "photos")]) mkdirSync(d, { recursive: true });
+    ffmpeg("-f", "lavfi", "-i", "color=gray:s=400x800", "-frames:v", "1", join(base, "photos/a.jpg"));
+    const photo = (license) => writeFileSync(join(base, "photos/library.json"), JSON.stringify([{ file: "photos/a.jpg", author: "Someone", license, source: "https://example.com" }]));
+    writeFileSync(join(dir, "thumbnail.json"), JSON.stringify({ file: "photos/a.jpg", from: [0.5, 0.5, 1], to: [0.5, 0.5, 1], parts: [{ type: "stamp", text: "SUED", box: [540, 900] }] }));
+    photo("CC BY 2.0");
+    const { timed, files, pictures } = await thumbnailOf(dir, base);
+    assert.deepEqual([timed.shots.length, timed.sfx, files, pictures.length], [1, [], ["photos/a.jpg"], 1]);
+    assert.equal(timed.shots[0].still, true);
+    assert.equal(timed.shots[0].parts[0].at, 0);
+    photo("CC BY-SA 4.0");
+    await assert.rejects(thumbnailOf(dir, base), /CC BY-SA 4.0/);
+  } finally {
+    rmSync(base, { recursive: true, force: true });
   }
 });
 
@@ -130,4 +154,13 @@ test("the performance report lists Shorts apart from the videos", () => {
   assert.ok(videos.includes("A Full Video") && !videos.includes("A Short"));
   assert.match(shorts, /\| \[A Short\].*the-video.*\| 1,000 \| 700 \(70%\) \| 0:30 \(60%\)/);
   assert.ok(!reportMarkdown({ ...snapshot, shorts: undefined }, []).includes("## Shorts"));
+});
+
+test("a figure starts counting ahead of its word, but never ahead of its shot", () => {
+  const words = say("zero one two three four");
+  const number = (cue, counts) => buildShot({ kind: "number", cue, picture: "photos/a.jpg", of: "the sign", value: 11, counts }, 1, tools);
+  const late = timeShots([{ parts: [] }, number("one", "four")], { words, duration: 2.5 }).shots[1];
+  near(late.parts[0].at, cueAt(words, "four") - 0.4, 0.01);
+  const early = timeShots([{ parts: [] }, number("one", "one")], { words, duration: 2.5 }).shots[1];
+  assert.equal(early.parts[0].at, early.at);
 });

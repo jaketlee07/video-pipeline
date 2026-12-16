@@ -300,7 +300,7 @@ export function buildShot(shot, i, { find, sizeOf, isLogo = () => false, isPage 
       const text = `${shot.prefix ?? ""}${Number(shot.value).toLocaleString("en-US")}${shot.suffix ?? ""}`;
       return {
         file: shot.picture, from, to, dim: shot.dim ?? 0.45,
-        parts: [{ type: "count", value: shot.value, prefix: shot.prefix ?? "", suffix: shot.suffix ?? "", y: 560, size: fit(text, 280, 960), cue: shot.counts, ...sound("tick") }, ...title(), ...label(790).map((l) => ({ ...l, ...(l.cue && sound("stamp")) }))],
+        parts: [{ type: "count", value: shot.value, prefix: shot.prefix ?? "", suffix: shot.suffix ?? "", y: 560, size: fit(text, 280, 960), cue: shot.counts, lead: 0.4, seconds: 0.6, ...sound("tick") }, ...title(), ...label(790).map((l) => ({ ...l, ...(l.cue && sound("stamp")) }))],
       };
     },
   }[shot.kind]();
@@ -331,7 +331,8 @@ export function timeShots(built, { words, duration }) {
     const at = i === 0 ? 0 : round(cueAt(words, s.cue, after) - 0.07);
     if (i && at < after + 0.05) throw new Error(`shots.json: shot ${i + 1} ("${s.cue}") starts before the one ahead of it.`);
     after = at;
-    const parts = (s.parts ?? []).map((p) => ({ ...p, at: p.cue ? cueAt(words, p.cue, at) : at, outAt: p.out ? cueAt(words, p.out, at) : null, untilAt: p.until ? cueAt(words, p.until, at) : null, ...(p.litCue && { litAt: cueAt(words, p.litCue, at) }) }));
+    // `lead`: so much ahead of its word, for a figure to count up and land as it's said.
+    const parts = (s.parts ?? []).map((p) => ({ ...p, at: p.cue ? Math.max(at, round(cueAt(words, p.cue, at) - (p.lead ?? 0))) : at, outAt: p.out ? cueAt(words, p.out, at) : null, untilAt: p.until ? cueAt(words, p.until, at) : null, ...(p.litCue && { litAt: cueAt(words, p.litCue, at) }) }));
     return { ...s, at, parts };
   });
   for (const [i, s] of shots.entries()) s.end = shots[i + 1]?.at ?? duration;

@@ -36,6 +36,32 @@ const sizeIn = (base) => {
   };
 };
 
+const withSizes = (sizeOf) => {
+  const sized = (o) => (Array.isArray(o) ? o.map(sized) : o && typeof o === "object" ? { ...Object.fromEntries(Object.entries(o).map(([k, v]) => [k, sized(v)])), ...(o.file && sizeOf(o.file)) } : o);
+  return sized;
+};
+
+// The thumbnail: one shot with no voice, from thumbnail.json, drawn as the Short's own
+// pictures are. No credit is written on it, so each picture has to be one a thumbnail may
+// adapt (no share-alike), with a record for the description's credits.
+export async function thumbnailOf(dir, base) {
+  const shot = readJson(join(dir, "thumbnail.json"));
+  if (!shot) return null;
+  const records = pictureRecords(base);
+  const files = filesOf(shot);
+  for (const f of files) {
+    const r = records.get(f);
+    if (!r) throw new Error(`thumbnail.json: ${f} has no record of where it came from, so it can't be credited.`);
+    if (/\b(SA|NC|ND)\b/i.test(r.license ?? "")) throw new Error(`thumbnail.json: ${f} is ${r.license}, which a thumbnail can't use. Pick another picture.`);
+  }
+  const sizeOf = sizeIn(base);
+  const isPage = (file) => records.get(file)?.kind === "clipping";
+  const find = await findSubjects(base, wantsOf([shot], isPage));
+  const built = buildShot(shot, 0, { find, sizeOf, isLogo: (f) => records.get(f)?.kind === "logo", isPage });
+  const timed = timeShots(withSizes(sizeOf)([{ still: true, ...built, credit: undefined }]), { words: [], duration: 1 });
+  return { timed: { ...timed, sfx: [] }, files, pictures: files.map((f) => records.get(f)) };
+}
+
 // Every shot written out, with its times, its pictures' sizes and what looks wrong.
 export async function planOf(dir, base) {
   const timing = readJson(join(dir, "timing.json"));
@@ -52,15 +78,14 @@ export async function planOf(dir, base) {
   const isPage = (file) => records.get(file)?.kind === "clipping";
   const find = await findSubjects(base, wantsOf(plan.shots, isPage));
   const creditOf = (shot) => [...new Set(filesOf(shot).map((f) => onScreenCredit(records.get(f))).filter(Boolean))].join(" · ") || undefined;
-  const sized = (o) => (Array.isArray(o) ? o.map(sized) : o && typeof o === "object" ? { ...Object.fromEntries(Object.entries(o).map(([k, v]) => [k, sized(v)])), ...(o.file && sizeOf(o.file)) } : o);
-  const timed = timeShots(sized(plan.shots.map((s, i) => buildShot(s, i, { find, sizeOf, isLogo, isPage, creditOf }))), timing);
+  const timed = timeShots(withSizes(sizeOf)(plan.shots.map((s, i) => buildShot(s, i, { find, sizeOf, isLogo, isPage, creditOf }))), timing);
   const files = filesOf(timed.shots);
   const problems = [...problemsOf(timed), ...files.filter((f) => !records.has(f)).map((f) => `${f} has no record of where it came from, so it can't be credited.`)];
   return { plan, timed, words: timing.words, files, records, problems };
 }
 
 // What the render needs in one folder, and the props that name it there.
-export function stage(dir, base, { plan, timed }) {
+export function stage(dir, base, { plan = {}, timed }, { note = true } = {}) {
   const pub = join(dir, ".public");
   rmSync(pub, { recursive: true, force: true });
   mkdirSync(join(pub, "sfx"), { recursive: true });
@@ -83,6 +108,6 @@ export function stage(dir, base, { plan, timed }) {
     const gain = -23 - loudness(track) - 14;
     ffmpeg("-ss", String(plan.music.from ?? 0), "-t", String(timed.duration), "-i", track, "-af", `volume=${gain.toFixed(1)}dB,afade=t=out:st=${(timed.duration - 0.6).toFixed(2)}:d=0.6`, "-ar", "44100", "-ac", "2", join(pub, "music.wav"));
   }
-  writeFileSync(join(dir, "props.json"), `${JSON.stringify(props, null, 1)}\n`);
+  if (note) writeFileSync(join(dir, "props.json"), `${JSON.stringify(props, null, 1)}\n`);
   return { pub, props };
 }
