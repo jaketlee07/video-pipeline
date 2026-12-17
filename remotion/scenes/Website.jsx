@@ -142,7 +142,7 @@ export function Website({ website }) {
   const paper = Boolean(w.paper);
   // A paper trail shows on its own a moment before the page lands on it.
   const trail = paper && w.trail?.length ? w.trail : null;
-  const delay = trail ? 0.6 * fps : 0;
+  const delay = trail ? Math.max(0.6 * fps, Math.min(1.5 * fps, durationInFrames * 0.2)) : 0;
   const enter = spring({ frame: frame - delay, fps, config: { damping: 18, mass: 0.8 } });
   const top = paper ? PAPER.top : WINDOW.top;
   const width = paper ? PAPER.width : WINDOW.width;
@@ -166,7 +166,8 @@ export function Website({ website }) {
   const scroll = interpolate(frame, [scrollStart, scrollEnd], [0, target], { ...clamp, easing: ease });
 
   // The push in: enough to make body text readable, less for a headline.
-  const zoomTo = focus ? Math.min(w.mark === "underline" ? 1.2 : 1.45, Math.max(1, 1150 / (focus.width * scale))) : 1;
+  // `zoom` on the pick (set by hand) goes closer, for small type on a wide page.
+  const zoomTo = w.zoom ? w.zoom : focus ? Math.min(w.mark === "underline" ? 1.2 : 1.45, Math.max(1, 1150 / (focus.width * scale))) : 1;
   const zoom = interpolate(frame, [scrollEnd, scrollEnd + 1.1 * fps], [0, 1], { ...clamp, easing: ease });
   const fx = (1920 - width) / 2 + (focus ? (focus.x + focus.width / 2) * scale : width / 2);
   const fy = top + bar + (focus ? (focus.y + focus.height / 2) * scale - target : viewHeight / 2);

@@ -250,11 +250,13 @@ function locateInPage({ fragments, highlight, headline }) {
   // Whether something sits on top of the words (a pop-up, a paywall).
   const covered = (found) => {
     const r = found.rects[0];
-    window.scrollTo(0, Math.max(0, r.y - innerHeight / 2));
+    // At once: on a page that scrolls smoothly the words weren't in view yet, so they
+    // counted as covered and went unmarked (Simple Flying, 2026-12-16).
+    window.scrollTo({ left: 0, top: Math.max(0, r.y - innerHeight / 2), behavior: "instant" });
     const hit = document.elementFromPoint(r.x - scrollX + Math.min(r.width / 2, 24), r.y - scrollY + r.height / 2);
     const own = found.range.commonAncestorContainer;
     const element = own.nodeType === 1 ? own : own.parentElement;
-    window.scrollTo(0, 0);
+    window.scrollTo({ left: 0, top: 0, behavior: "instant" });
     return !(hit && (element.contains(hit) || hit.contains(element)));
   };
 
@@ -578,7 +580,9 @@ async function shoot(page, path, found, wanted) {
       if ((await settled()) || tries === 2) {
         await stitch(page, path, parts);
         if (focus && !(await sameWords(page, path, focus, focus, shift))) return { error: "the page moved while it was being captured" };
-        return { height: shown, focus, marks };
+        // A page shorter than the screen still fills one in its picture; its own height
+        // squashed it, and the highlight landed on the wrong line (Spirit, 2026-12-16).
+        return { height: Math.max(shown, screen), focus, marks };
       }
     }
   }
@@ -765,6 +769,13 @@ function hideClutter() {
   const SIZES = [[300, 250], [728, 90], [970, 250], [970, 90], [300, 600], [320, 50], [160, 600], [336, 280], [468, 60]];
   const hide = (el) => el.style.setProperty("visibility", "hidden", "important");
   const small = (el) => el.getBoundingClientRect().height < 700 && !el.matches("html, body, main, article");
+  // A cookie banner kept in a box of its own, of no size and outside the body, which
+  // the rules below can't see into (Aviation Week, 2026-12-16), and an accessibility
+  // button kept the same way. Hidden, never accepted.
+  const CONSENT = /access-widget|transcend-consent|consent-(manager|banner)|cookie-(banner|consent|notice|law)|onetrust|cookiebot|didomi|usercentrics|osano|truste|qc-cmp|sp_message/i;
+  for (const el of document.querySelectorAll("html > :not(head):not(body), body > *")) {
+    if (CONSENT.test(`${el.id} ${typeof el.className === "string" ? el.className : ""} ${el.tagName}`) && !el.querySelector("h1, article, main")) el.style.setProperty("display", "none", "important");
+  }
   for (const el of document.querySelectorAll("iframe")) {
     const r = el.getBoundingClientRect();
     const sized = SIZES.some(([w, h]) => Math.abs(r.width - w) < 6 && Math.abs(r.height - h) < 6);

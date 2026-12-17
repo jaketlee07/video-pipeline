@@ -340,12 +340,12 @@ function trailBefore(scenes, s, picks) {
 // says the date the brief gives the source, when it has one, and your own
 // screenshot when it was taken. A page over time has a picture for each date.
 function websiteFor(pick, doc = null) {
-  const { file, url, archived, width, height, box, focus, marks, mark, canvas = null } = pick;
+  const { file, url, archived, width, height, box, focus, marks, mark, zoom = null, canvas = null } = pick;
   const date = doc && /\b(19|20)\d{2}\b/.test(doc.date) && !/^(about|around|current)/i.test(doc.date) ? doc.date : (pick.taken ?? null);
   const versions = pick.versions?.map((v) => ({ src: v.file, archived: v.archived })) ?? null;
   // A source a document scene cites is shown printed on paper; a PDF keeps its viewer.
   const paper = Boolean(doc) && !canvas && !versions;
-  return { src: file, url, archived, width, height, focus: focus ?? box ?? null, marks: marks ?? (box ? [box] : []), mark: mark ?? "circle", date, canvas, versions, paper };
+  return { src: file, url, archived, width, height, focus: focus ?? box ?? null, marks: marks ?? (box ? [box] : []), mark: mark ?? "circle", zoom, date, canvas, versions, paper };
 }
 
 // Each scene starts halfway through the pause before its first sentence (as
@@ -744,7 +744,7 @@ Done: the music for "${video.title}" is in media/${video.slug}/music.wav (${musi
     console.log(`Storyboard for "${video.title}": bundling...`);
     const serveUrl = await bundle({ entryPoint: ENTRY, publicDir });
     try {
-      const page = await makeStoryboard({ title: video.title, dir, plan, timing, props, serveUrl, fps: FPS });
+      const page = await makeStoryboard({ title: video.title, dir, plan, timing, props, serveUrl, fps: FPS, only: args.find((a) => a.startsWith("--scenes="))?.slice(9).split(",").map(Number) ?? null });
       console.log(`
 Done: media/${video.slug}/render/storyboard/index.html
   Claude cost: about $${totalSpent().toFixed(2)}
