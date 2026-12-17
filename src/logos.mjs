@@ -5,7 +5,7 @@
 import { execFileSync } from "node:child_process";
 import { existsSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { USER_AGENT } from "./commons.mjs";
+import { politeFetch, USER_AGENT } from "./commons.mjs";
 
 // Wikidata properties: logo image, then seal image.
 const IMAGES = [
@@ -18,7 +18,7 @@ const RECHECK_MS = 30 * 24 * 60 * 60 * 1000;
 const SMALL_WORDS = new Set(["of", "the", "and", "for", "in", "on", "at", "a", "an"]);
 
 async function json(url) {
-  const res = await fetch(url, { headers: { "User-Agent": USER_AGENT }, signal: AbortSignal.timeout(30000) });
+  const res = await politeFetch(url);
   if (!res.ok) throw new Error(`${new URL(url).hostname} answered ${res.status}`);
   return res.json();
 }
@@ -113,7 +113,10 @@ export async function prepareLogos(dir, flowScenes, previous = []) {
   const logos = [];
   for (const [brand, labels] of brands) {
     const old = previous.find((l) => l.brand === brand);
-    const fresh = old && (old.file ? existsSync(join(dir, old.file)) : Date.now() - Date.parse(old.checkedAt) < RECHECK_MS);
+    // A lookup that failed (a site too busy to answer) isn't a party without a logo:
+    // it's asked again on the next run (Frontier's, 2026-12-16).
+    const failed = /answered \d+|fetch failed|timeout/i.test(old?.reason ?? "");
+    const fresh = old && (old.file ? existsSync(join(dir, old.file)) : !failed && Date.now() - Date.parse(old.checkedAt) < RECHECK_MS);
     if (fresh) {
       logos.push(old);
       continue;

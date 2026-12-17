@@ -21,8 +21,9 @@ export async function shortLink(url) {
   // The shortener takes about ten links every two minutes, so it waits and tries again.
   for (let attempt = 0; attempt < 12; attempt++) {
     let reply;
+    let res;
     try {
-      const res = await fetch("https://meta.wikimedia.org/w/api.php", {
+      res = await fetch("https://meta.wikimedia.org/w/api.php", {
         method: "POST",
         headers: { "User-Agent": USER_AGENT, "Content-Type": "application/x-www-form-urlencoded" },
         body: new URLSearchParams({ action: "shortenurl", format: "json", url }),
@@ -30,7 +31,9 @@ export async function shortLink(url) {
       });
       reply = await res.json();
     } catch {
-      return url;
+      // Past its limit it can also answer 429 with a page instead of JSON.
+      if (res?.status !== 429) return url;
+      reply = { error: { code: "urlshortener-ratelimit" } };
     }
     const short = reply.shortenurl?.shorturl;
     if (short) {
@@ -49,9 +52,31 @@ export async function shortLink(url) {
 // Wikimedia Commons is the default source, so only other sources are named. A
 // long aside in brackets after the name ("Mr. Matté (if there is an issue with this
 // image, contact me…)") is dropped, since cutting it at 60 characters left half of it.
-const authorName = (author) => (author ?? "unknown").replace(/\s*\([^)]{20,}(\)|$).*$/s, "").slice(0, 60);
+const authorName = (author) => (author ?? "unknown").replace(/\s*\([^)]{20,}(\)|$).*$/s, "").slice(0, 60).replace(/[\s;,]+$/, "");
 const creditLine = async (what, c) =>
   `${what}: ${authorName(c.author)}, ${c.license}${c.source === "Wikimedia Commons" ? "" : `, ${c.source}`}: ${await shortLink(c.pageURL)}`;
+
+/**
+ * Credit lines with the same kind, author and license joined into one ("Photos: Name,
+ * CC BY 4.0: link, link (cropped)"), each link once with what was changed. A video
+ * with sixty photos otherwise runs past YouTube's 5,000 characters on credits alone.
+ */
+export function joinCredits(lines) {
+  const groups = new Map();
+  for (const line of lines) {
+    const [, what, who, change, link] = line.match(/^(Photo|Video|Logo|Seal): (.+?)(?: \(((?:cropped|sky extended)[^()]*)\))?: (https?:\/\/\S+)$/) ?? [];
+    const key = what ? `${what}|${who}` : line;
+    const group = groups.get(key) ?? { what, who, line, links: new Map() };
+    groups.set(key, group);
+    if (!what) continue;
+    const changes = group.links.get(link) ?? new Set();
+    if (change) changes.add(change);
+    group.links.set(link, changes);
+  }
+  return [...groups.values()].map(({ what, who, line, links }) =>
+    what ? `${what}${links.size > 1 ? "s" : ""}: ${who}: ${[...links].map(([link, changes]) => `${link}${changes.size ? ` (${[...changes].join(", ")})` : ""}`).join(", ")}` : line,
+  );
+}
 
 /**
  * Where each picture of a video came from, by its file (relative to media/<slug>/):
@@ -126,7 +151,7 @@ export async function creditsFor({ dir, plan, footage, sceneIds = null, extraPic
     if (!shown(scene) || !NEEDS_CREDIT(logo.license) || credited.has(logo.file)) continue;
     credited.set(logo.file, await creditLine(logo.kind === "seal" ? "Seal" : "Logo", logo));
   }
-  const credits = [...credited.values()];
+  const credits = joinCredits(credited.values());
   // Clips and stills from official meeting recordings, credited to whoever posted
   // them, with the meetings' dates; and news photos shown inside their articles,
   // credited to the outlet. Neither has a license line, but both are named.

@@ -27,9 +27,10 @@
 // alternates into its "pick" and run this again; to re-pick from scratch, delete the
 // scene's entry.
 import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { extname, join } from "node:path";
+import { dirname, extname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { betaZodOutputFormat } from "@anthropic-ai/sdk/helpers/beta/zod";
 import { z } from "zod";
@@ -505,9 +506,44 @@ const sceneList = (scenes, tried = new Map()) =>
     })
     .join("\n\n");
 
+// The search plans paid for so far in this run, kept in footage/searches.json until
+// the picks are made: a run that stops while searching (Wikimedia Commons too busy,
+// 2026-12-16) then picks up with the same plans, whose finished searches are cached,
+// instead of paying for new ones.
+let plansPath = null;
+async function planned(request) {
+  const key = createHash("sha256").update(`${request.label}\n${request.user}`).digest("hex").slice(0, 16);
+  const plans = plansPath && existsSync(plansPath) ? JSON.parse(readFileSync(plansPath, "utf8")) : {};
+  if (plans[key]) {
+    console.log(`   ${request.label}: kept from the run that stopped`);
+    return plans[key];
+  }
+  const reply = await ask(request);
+  if (plansPath) {
+    mkdirSync(dirname(plansPath), { recursive: true });
+    writeFileSync(plansPath, JSON.stringify({ ...plans, [key]: reply }));
+  }
+  return reply;
+}
+
+// Wikimedia Commons searches. While nothing but search plans has been paid for, one
+// that's refused stops the run (it picks up later with the same plans). Once Claude
+// has picked footage, which isn't saved until every pick is in, the run goes on
+// without Commons instead of losing the picks.
+const commons = { optional: false, down: false };
+async function fromCommonsSearch(search, q) {
+  if (commons.down) return [];
+  return search(q).catch((err) => {
+    if (!commons.optional) throw err;
+    commons.down = true;
+    console.log(`  ${err.message} Searching the other sources only, so the picks so far are kept.`);
+    return [];
+  });
+}
+
 // Asks Claude for searches, scene by scene. Returns scene ID → queries.
 async function suggestSearches(label, promptName, title, scenes, tried = new Map()) {
-  const reply = await ask({
+  const reply = await planned({
     label,
     effort: "medium",
     maxTokens: 16000,
@@ -521,7 +557,7 @@ async function suggestSearches(label, promptName, title, scenes, tried = new Map
 // Newspaper searches for the scenes about a dated event before 1964. Returns scene
 // ID → { query, from, to }.
 async function planNewspapers(title, scenes) {
-  const reply = await ask({
+  const reply = await planned({
     label: "newspaper searches",
     effort: "medium",
     maxTokens: 8000,
@@ -540,7 +576,7 @@ async function planNewspapers(title, scenes) {
 // Commons searches scene by scene and, when the video is about a company, searches
 // for that company's own recognizable things and which scenes are about it.
 async function planCommons(title, scenes) {
-  const reply = await ask({
+  const reply = await planned({
     label: "commons searches",
     effort: "medium",
     maxTokens: 16000,
@@ -679,6 +715,7 @@ async function main() {
   const footageDir = join(dir, "footage");
   mkdirSync(footageDir, { recursive: true });
   const footagePath = join(dir, "footage.json");
+  plansPath = join(dir, "footage", "searches.json");
   const before = existsSync(footagePath) ? JSON.parse(readFileSync(footagePath, "utf8")) : {};
   const previous = before.scenes ?? [];
 
@@ -758,13 +795,13 @@ async function main() {
       }
     }
     for (const q of commonsQueries) {
-      const photos = (await searchCommons(q)).filter((p) => allowed(scene, p.title, "commons") && photoLike(scene, p.title));
+      const photos = (await fromCommonsSearch(searchCommons, q)).filter((p) => allowed(scene, p.title, "commons") && photoLike(scene, p.title));
       take("commons", commonsLimit, photos.map((p) => fromCommons(p, q)));
     }
     if (scene.type !== "aerial") {
       for (const q of commonsQueries) {
         // Stock scenes need sharp footage; real footage of a named place can be older.
-        const videos = (await searchCommonsVideos(q)).filter(
+        const videos = (await fromCommonsSearch(searchCommonsVideos, q)).filter(
           (v) => (scene.type !== "stock" || v.width >= 1280) && v.duration >= scene.seconds * MIN_LENGTH_SHARE && !VIDEO_JUNK.test(v.title) && allowed(scene, v.title, "commons"),
         );
         take("commonsVideo", PER_SCENE.commonsVideo, videos.map((v) => fromCommonsVideo(v, q)));
@@ -829,7 +866,7 @@ async function main() {
     // The library photo that best fits this shot, leaving the others for the set's other shots.
     for (const c of libraryFor(shot).filter((c) => !taken.has(c.id)).slice(0, 1)) add(c);
     for (const q of commonsQueries) {
-      const photos = (await searchCommons(q)).filter((p) => allowed(shot, p.title, "commons") && photoLike(shot, p.title));
+      const photos = (await fromCommonsSearch(searchCommons, q)).filter((p) => allowed(shot, p.title, "commons") && photoLike(shot, p.title));
       for (const p of photos.slice(0, PER_QUERY)) add(fromCommons(p, q));
     }
     return list;
@@ -873,6 +910,7 @@ async function main() {
 
   // Where nothing fit, search again with simpler words, as an editor would.
   const retry = searching.filter((s) => !chosen.get(s.id) && !s.person);
+  commons.optional = true;
   if (retry.length) {
     console.log(`Nothing fit for ${retry.length} scenes; searching again with simpler words...`);
     const tried = new Map(retry.map((s) => [s.id, [...new Set([...s.search, ...candidates.get(s.id).map((c) => c.query)])]]));
@@ -1034,6 +1072,7 @@ async function main() {
     return { all, sets, picks, credits };
   };
   save();
+  rmSync(plansPath, { force: true });
   const downloads = toFetch.filter(({ pick }) => !pick.local && !existsSync(join(dir, pick.file)));
   let bytes = 0;
   if (downloads.length) console.log(`Downloading ${downloads.length} files...`);
