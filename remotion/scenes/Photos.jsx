@@ -142,6 +142,12 @@ function Prints({ shots, seed }) {
   );
 }
 
+const PRINT = (width, height) => [width * 0.8, height * 0.72];
+
+// Whether a photo comes into a panel as a print: a tall portrait, or a small photo
+// (a 400-pixel portrait) that would blur if blown up to fill it.
+const asPrint = (shot, width, height) => (shot.width || 4) / (shot.height || 3) < (width / height) * 0.75 || (shot.width || width) < width * 0.7;
+
 // A photo filling a panel: covered when it's wide, or fitted as a print over a
 // blurred copy of itself when it's a tall portrait that cover would crop to a face.
 function Fill({ shot, width, height, zoomIn = true }) {
@@ -149,13 +155,9 @@ function Fill({ shot, width, height, zoomIn = true }) {
   const { durationInFrames } = useVideoConfig();
   const t = interpolate(frame, [shot.at, durationInFrames], [0, 1], clamp);
   const scale = zoomIn ? 1.04 + 0.08 * t : 1.12 - 0.08 * t;
-  const ratio = (shot.width || 4) / (shot.height || 3);
-  // A small photo (a 400-pixel portrait) would blur if blown up to fill the
-  // panel, so it comes in as a print instead.
-  const small = (shot.width || width) < width * 0.7;
-  if (ratio >= (width / height) * 0.75 && !small)
+  if (!asPrint(shot, width, height))
     return <Img src={staticFile(shot.src)} style={{ position: "absolute", width, height, objectFit: "cover", transform: `scale(${scale})`, filter: graded() }} />;
-  const [w, h] = fit(shot, [width * 0.8, height * 0.72]);
+  const [w, h] = fit(shot, PRINT(width, height));
   return (
     <div style={{ position: "absolute", width, height, overflow: "hidden" }}>
       <Img src={staticFile(shot.src)} style={{ position: "absolute", width, height, objectFit: "cover", transform: "scale(1.2)", filter: graded("blur(26px) brightness(0.45)") }} />
@@ -166,12 +168,19 @@ function Fill({ shot, width, height, zoomIn = true }) {
   );
 }
 
-function PanelLabel({ shot, opacity = 1 }) {
+// Where a print in a panel ends, for its label.
+function printEdges(shot, width, height) {
+  const [w, h] = fit(shot, PRINT(width, height));
+  return { left: (width - w) / 2 - BORDER, bottom: (height + h) / 2 + BORDER - 30 };
+}
+
+// `under` is the print a label belongs to: it sits below its edge, not across it.
+function PanelLabel({ shot, opacity = 1, under = null }) {
   if (!shot.person && !shot.label) return null;
   return (
     <>
       <AbsoluteFill style={{ background: `linear-gradient(transparent 55%, ${colors.background}E8 100%)`, opacity }} />
-      <div style={{ position: "absolute", left: 48, right: 48, bottom: BOTTOM_SPACE + 24, opacity }}>
+      <div style={{ position: "absolute", left: under?.left ?? 48, right: 48, ...(under ? { top: under.bottom + 18 } : { bottom: BOTTOM_SPACE + 24 }), opacity }}>
         <div style={{ fontFamily: fonts.display, fontWeight: 800, fontSize: 52, lineHeight: 1.05, letterSpacing: 1.5, color: colors.text, textTransform: lookStyle.caps }}>{shot.person ?? shot.label}</div>
         {shot.person && shot.role && <div style={{ marginTop: 6, fontFamily: fonts.body, fontWeight: 600, fontSize: 30, color: colors.accent }}>{shot.role}</div>}
       </div>
@@ -223,7 +232,7 @@ function Sequence({ shots, seed }) {
         return (
           <AbsoluteFill key={i} style={{ opacity, transform: `scale(${push})` }}>
             <Fill shot={shot} width={width} height={height} zoomIn={(seed + i) % 2 === 0} />
-            <PanelLabel shot={shot} opacity={labelIn} />
+            <PanelLabel shot={shot} opacity={labelIn} under={asPrint(shot, width, height) ? printEdges(shot, width, height) : null} />
           </AbsoluteFill>
         );
       })}

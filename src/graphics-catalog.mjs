@@ -110,12 +110,33 @@ export const GRAPHICS = {
     needs: ["items"],
     said: (g) => (g.items ?? []).flatMap((i) => [i.text, i.note]),
   },
+  manifest: {
+    what: "an inventory sheet of what something left behind (a bankruptcy, a breakup, a sell-off), each line's blank 'went to' column filling in with who or where it went; a line that isn't settled keeps an amber open circle. It can come back through the video, each time with the newly settled lines landing",
+    places: ["full", "side"],
+    fields: 'label (whose things, "WHAT IT LEFT BEHIND"), items: [{ name (the thing, a few words, with a number only when it\'s said in this shot), to (who or where it went, in the narration\'s own words; leave it out while the line is still blank), how (a few words: "AT AUCTION"), open (true when the narration says it isn\'t settled: won but not paid or delivered, no taker, no buyer known; then `to` is the narration\'s word for that), now (true on the lines settled in this shot; the ones settled earlier in the video show already filled in) }] (two to seven, the same lines in the same order each time), left and went (the two column headings, default "LEFT BEHIND" and "WENT TO"), note. Never fill a line before the narration says where it went',
+    needs: ["label", "items"],
+    said: (g) => (g.items ?? []).flatMap((i) => [i.name, i.to, i.how]),
+    names: (g) => (g.items ?? []).filter((i) => !i.open).map((i) => i.to),
+    // The same sheet is new again once more of it is filled in.
+    state: (g) => (g.items ?? []).map((i) => i.to || (i.open ? "open" : "")).join("|"),
+  },
+  queue: {
+    what: "a line of who's served first, front to back, each stepping into place; the ones who get paid lift with a tick, and the one that matters is circled. For a pecking order the narration states: creditors, refunds, claims, a waiting list",
+    places: ["full", "side"],
+    fields: 'label, items: [{ name (as the narration names them), icon (person, company, bank, investor, household, store or government), gets (a few words on what they get), served (true: they get theirs), key (true for the one that matters), gap (true when others the narration doesn\'t name stand before this one) }] (two to five, front to back, in the order the narration says), front and back (the words at each end, default "FRONT OF THE LINE" and "BACK"), note',
+    needs: ["items"],
+    said: (g) => (g.items ?? []).flatMap((i) => [i.name, i.gets]),
+    names: (g) => (g.items ?? []).map((i) => i.name),
+    state: (g) => (g.items ?? []).map((i) => `${i.name}${i.served ? "+" : ""}${i.key ? "*" : ""}${i.gets ?? ""}`).join("|"),
+  },
   quote: {
     what: "a quote on a paper card, its words coming in a line at a time and the key words highlighted",
     places: ["full", "side", "corner"],
     fields: 'quote (the words exactly as the narrator reads them, at most about 30 words), key (the words to highlight, copied from the quote), who, role, when',
     needs: ["quote", "who"],
     said: (g) => [g.role, g.when],
+    // Two cards with different words aren't a repeat.
+    state: (g) => plain(g.quote),
   },
   redact: {
     what: "a passage from a document with words blacked out; the bar slides off and the hidden words show, highlighted",
@@ -226,6 +247,8 @@ export function specProblem(kind, place, g) {
   if (kind === "ticket" && g.shape === "stack" && !numbersOf(g.value).length && !numbersOf(g.limit).length) return "a pile of tickets needs a value or a limit";
   if (kind === "ticket" && g.shape !== "stack" && !g.event) return "no event";
   if (kind === "ticket" && String(g.stamp ?? "").length > 14) return "a ticket's stamp is longer than 14 letters";
+  if (kind === "manifest" && g.items.some((i) => !i.name)) return "a line of the manifest has no name";
+  if (kind === "manifest" && g.items.some((i) => i.now && !i.to && !i.open)) return "a line lands with nowhere to have gone";
   if (kind === "dollar") {
     const cents = g.parts.reduce((s, p) => s + Number(p.share), 0);
     if (Math.abs(cents - 100) > 1) return `the dollar's parts add to ${cents} cents, not 100`;
@@ -252,7 +275,7 @@ export function truthProblem(kind, g, { numberSaid, yearSaid, named, text }) {
   for (const year of k.years?.(g) ?? []) {
     for (const n of yearsIn(year)) if (!yearSaid(n)) return `${year} isn't said in the video`;
   }
-  for (const name of k.names?.(g) ?? []) if (!named(name)) return `"${name}" isn't named in the narration`;
+  for (const name of (k.names?.(g) ?? []).filter(Boolean)) if (!named(name)) return `"${name}" isn't named in the narration`;
   const heard = plain(text);
   // What joins two names in a web ("owned by") is the narration's own words, not a guess.
   if (kind === "web") for (const it of g.items ?? []) if (it.link && !heard.includes(plain(it.link))) return `"${it.link}" isn't the narration's own words`;
@@ -300,4 +323,8 @@ export const SAMPLES = [
   { id: "gauge", what: "Gauge: a needle swinging to the level, a red mark at the limit", g: { kind: "gauge", place: "corner", value: "68 MW", of: 100, limit: 50, limitLabel: "Permit cap", label: "Power the campus draws", note: "Sample figures" } },
   { id: "checklist", what: "Checklist: promises ticked as kept or crossed as broken", g: { kind: "checklist", place: "side", label: "The 2009 agreement", seconds: 2.4, items: [{ text: "No likelihood of confusion", kept: true }, { text: "Either may expand anywhere", kept: true }, { text: "2017: Buc-ee's sues anyway", kept: false }] } },
   { id: "checklist-open", what: "Checklist, not confirmed: an amber open circle for a promise neither kept nor broken", g: { kind: "checklist", place: "side", label: "Promised, sample items", seconds: 2.4, items: [{ text: "One account per person", kept: true }, { text: "IDs for resale sellers", kept: false }, { text: "Broker tool shut down", kept: null }] } },
+  { id: "manifest", what: "Manifest: an inventory of what was left behind, each line tagged with where it went", g: { kind: "manifest", place: "full", label: "What the airline left, sample lines", items: [{ name: "Leased jets", to: "Back to their owners" }, { name: "Owned jets", to: "Its lenders", how: "At auction" }, { name: "Headquarters", to: "An investment firm", how: "At auction" }, { name: "Airport slots", to: "A rival airline" }, { name: "Emails and files", to: "Won, not delivered", open: true }, { name: "Loyalty points", to: "No taker", open: true }] } },
+  { id: "manifest-blank", what: "Manifest, first time: every line still blank", g: { kind: "manifest", place: "side", label: "What the airline left", items: [{ name: "Leased jets" }, { name: "Owned jets" }, { name: "Headquarters" }, { name: "Airport slots" }, { name: "Emails and files" }, { name: "Loyalty points" }], note: "Sample lines" } },
+  { id: "manifest-back", what: "Manifest, coming back: the earlier lines filled in, the new one landing", g: { kind: "manifest", place: "side", label: "What the airline left", items: [{ name: "Leased jets", to: "Back to their owners" }, { name: "Owned jets", to: "Its lenders" }, { name: "Headquarters", to: "An investment firm", now: true }, { name: "Airport slots" }, { name: "Emails and files" }, { name: "Loyalty points" }], note: "Sample lines" } },
+  { id: "queue", what: "Queue: who's served first, front to back, the one that matters circled at the back", g: { kind: "queue", place: "full", label: "Who gets paid first, sample line", items: [{ name: "Plane's owner", icon: "company", gets: "Takes it back", served: true }, { name: "Secured lender", icon: "bank", gets: "Paid when it sells", served: true }, { name: "Points holders", icon: "person", gets: "Nothing yet", key: true, gap: true }] } },
 ];

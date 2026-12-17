@@ -105,7 +105,10 @@ async function satellite(spec, found, dir) {
   if (span / stretch > SAT_MAX) return null;
   const startMpp = Math.max(span * 1.25, SAT_MIN * stretch) / 1920;
   // A view made wide by its nearby cities closes in on the places as it goes.
-  const endMpp = startMpp * (span * 1.25 > SAT_MIN * stretch * 1.5 ? 0.5 : 0.78);
+  // But never so close that the places themselves leave the frame (Spirit's hook map
+  // ended on the desert between its two airports, 2026-12-16).
+  const holds = (2 * Math.max(...placed.map(reach)) * stretch * 1.12) / 1920;
+  const endMpp = Math.min(startMpp * 0.95, Math.max(holds, startMpp * (span * 1.25 > SAT_MIN * stretch * 1.5 ? 0.5 : 0.78)));
   // Wider than the frame, so the view can tilt without showing an edge.
   const levels = await fetchLevels(dir, `map${spec.scene}`, { center, startMpp: startMpp * 2.6, endMpp });
   const rel = ([x, y]) => ({ x: Math.round(x - center[0]), y: Math.round(y - center[1]) });

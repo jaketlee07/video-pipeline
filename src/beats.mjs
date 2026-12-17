@@ -72,10 +72,12 @@ const GRAPHIC_TAIL = 2;
  * that would leave just before the shot ends holds to the cut (a little past it,
  * so its fade never shows the shot underneath).
  */
-export function graphicSpan({ at, place }, length, lineAt = Infinity) {
+export function graphicSpan({ at, place, lastSaid = null }, length, lineAt = Infinity) {
   const end = Math.min(length, lineAt - 0.1);
   const from = place === "full" && at < GRAPHIC_LEAD ? 0 : at;
-  let until = Math.min(from + GRAPHIC_SECONDS, end);
+  // Up until its last number has been said, when that's later (Spirit's "1.9 billion
+  // emails" left while its files were still being counted, 2026-12-16).
+  let until = Math.min(Math.max(from + GRAPHIC_SECONDS, lastSaid == null ? 0 : lastSaid + 1.5), end);
   if (end - until < GRAPHIC_TAIL) until = end === length ? length + 0.25 : end;
   return { at: from, until };
 }
@@ -318,9 +320,12 @@ const groundOf = (scene) => scene.map?.sat ?? (scene.kind === "footage" && scene
  * `until` in seconds from the shot's start; `shot` its map or aerial (`ground`),
  * its before-and-after (`change`), its length in frames, whether it's a flyover
  * (`high`) and what sits in the top corners already (a place's name or a label
- * at the top left, true or the second it leaves; a logo at the top right).
+ * at the top left, true or the second it leaves; a logo at the top right), and
+ * whether it's a set of prints with names under them (`captions`).
  */
-export function tagPlace(tag, { ground, change = null, frames, high = false, topLeft = false, topRight = false }) {
+export function tagPlace(tag, { ground, change = null, frames, high = false, topLeft = false, topRight = false, captions = false }) {
+  // Two or three prints carry their names under them, where a tag would sit.
+  if (captions) return { place: "top" };
   if (!ground && !change) return { place: "bottom" };
   // The camera keeps moving, so check a few moments while the tag is up.
   const names = [0, 0.25, 0.5, 0.75, 1].flatMap((k) => {
@@ -410,7 +415,7 @@ export async function planBeats({ video, dir, plan, timing, scenes, pickOf, cut 
       const changeLabel = !change ? false : change.intro !== false ? true : change.elapsed != null ? Math.max(0, (change.wipeAt + 4.1 * FPS - change.elapsed) / FPS) || false : false;
       // What a page or document already says in words on screen.
       const page = ["document", "website"].includes(s.kind) ? [p.website?.highlight, p.document?.highlight, p.document?.quote, p.document?.heading].filter(Boolean).join(" ") : "";
-      return { id: s.id, start, end, part: p.part, narration: p.narration, line: s.line, ground, change, frames: s.frames, high: Boolean(s.media?.earth), placeLabel: placeLabel || changeLabel, page, ...told(describe(s, pickOf(s.id)), s.media?.then ? s.media.then.at / FPS : null), splitAt: s.media?.then ? s.media.then.at / FPS : null };
+      return { id: s.id, start, end, part: p.part, narration: p.narration, line: s.line, ground, change, captions: s.kind === "photos" && s.photos.layout === "prints" && s.photos.shots.length > 1 && s.photos.shots.some((x) => x.label || x.person), frames: s.frames, high: Boolean(s.media?.earth), placeLabel: placeLabel || changeLabel, page, ...told(describe(s, pickOf(s.id)), s.media?.then ? s.media.then.at / FPS : null), splitAt: s.media?.then ? s.media.then.at / FPS : null };
     });
   if (!shots.length) return new Map();
 
@@ -566,7 +571,8 @@ export async function planBeats({ video, dir, plan, timing, scenes, pickOf, cut 
     const lineAt = shot.line ? shot.line.at / FPS : Infinity;
     // One graphic a shot, with time to play before the shot's end or key line;
     // while it's up no other beat comes in.
-    const sameAs = (b) => `${b.graphic}|${String(b.g.value ?? b.g.label ?? "").toUpperCase()}`;
+    // A manifest or a queue may come back once something on it has changed.
+    const sameAs = (b) => `${b.graphic}|${String(b.g.value ?? b.g.label ?? "").toUpperCase()}|${GRAPHICS[b.graphic]?.state?.(b.g) ?? ""}`;
     const fits = (b) => length - b.at >= GRAPHIC_MIN && lineAt - b.at >= GRAPHIC_MIN;
     const fresh = (b) => b.graphic !== lastGraphic && !graphicsShown.has(sameAs(b));
     const graphic = list.find((b) => b.kind === "graphic" && fits(b) && fresh(b)) ?? null;
@@ -575,7 +581,15 @@ export async function planBeats({ video, dir, plan, timing, scenes, pickOf, cut 
       lastGraphic = graphic.graphic;
       graphicsShown.add(sameAs(graphic));
     }
-    if (graphic) Object.assign(graphic, graphicSpan({ at: graphic.at, place: graphic.g?.place ?? graphic.place }, length, lineAt));
+    if (graphic) {
+      // The last shot runs on after its last word, and its graphic with it.
+      // `hold` (set by hand) keeps one up to the end of any shot.
+      const onScreen = Math.max(length, (shot.frames ?? 0) / FPS);
+      const said = spokenIn(timing.words, shot.start, shot.end);
+      const numbers = (GRAPHICS[graphic.graphic].said(graphic.g) ?? []).flatMap((t) => String(t ?? "").match(/\d[\d,]*(\.\d+)?/g) ?? []).concat(String(graphic.g.note ?? "").match(/\d[\d,]*(\.\d+)?/g) ?? []);
+      const times = numbers.map((n) => numberAt(said, Number(n.replace(/,/g, "")))).filter((t) => t != null);
+      Object.assign(graphic, graphicSpan({ at: graphic.at, place: graphic.g?.place ?? graphic.place, lastSaid: graphic.g.hold ? onScreen : times.length ? Math.max(...times) : null }, onScreen, lineAt));
+    }
     list = list.filter((b) => {
       if (b.kind === "graphic") return false;
       if (graphic && b.at >= graphic.at - 0.3 && b.at <= graphic.until) {

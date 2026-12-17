@@ -5,6 +5,9 @@
 // of the render's 20 to 30, so the owner can see the plan and change it first.
 //
 //   npm run storyboard -- "<title words>"     (src/render.mjs --storyboard)
+//   npm run storyboard -- "<title words>" --scenes=15,42
+//                                           those scenes instead, early and late in each,
+//                                           to check a fix without a render (storyboard/check/)
 //
 // Picked: the first frame, the hook's shots, the first shot of each part, each
 // meeting clip, each kind of graphic the first time it appears, the tags with a
@@ -76,6 +79,14 @@ export function keyFrames({ scenes, plan, clips = [], fps = 30, most = MOST, gap
   return kept.sort((a, b) => a.frame - b.frame).map(({ rank, ...k }, i) => ({ n: i + 1, ...k, seconds: k.frame / fps }));
 }
 
+// Two moments of each scene in `only` (ids): a third of the way in, and just before
+// it ends, when its graphic, tag or mark is up.
+export const sceneFrames = (scenes, only, fps = 30) =>
+  scenes
+    .filter((s) => only.includes(s.id) && s.frames > 0)
+    .flatMap((s) => [0.35, 0.88].map((share) => ({ frame: s.from + Math.round(s.frames * share), why: `Scene ${s.id}`, scene: s.id, kind: s.kind })))
+    .map((f, i) => ({ n: i + 1, ...f, seconds: f.frame / fps }));
+
 // The sentence being said at `seconds` (or the last one before it), from the
 // plan's sentences and their voiced times.
 export function saidAt(plan, timing, seconds) {
@@ -120,8 +131,8 @@ const page = (title, frames) => `<!doctype html><html><head><meta charset="utf-8
  * Renders the key frames of `props` (the LongForm composition's, as src/render.mjs
  * builds them) from a bundle at `serveUrl`, and writes the page. Returns its path.
  */
-export async function makeStoryboard({ title, dir, plan, timing, props, serveUrl, fps }) {
-  const out = join(dir, "render", "storyboard");
+export async function makeStoryboard({ title, dir, plan, timing, props, serveUrl, fps, only = null }) {
+  const out = only ? join(dir, "render", "storyboard", "check") : join(dir, "render", "storyboard");
   // The storyboard before moves to earlier/, whole.
   if (existsSync(join(out, "index.html"))) {
     const stamp = new Date().toISOString().replace(/[:.]/g, "-").slice(0, 19);
@@ -130,7 +141,7 @@ export async function makeStoryboard({ title, dir, plan, timing, props, serveUrl
     for (const f of readdirSync(out)) if (["index.html", "frames.json"].includes(f) || /^\d+\.jpg$/.test(f)) renameSync(join(out, f), join(earlier, f));
   }
   mkdirSync(out, { recursive: true });
-  const frames = keyFrames({ scenes: props.scenes, plan, clips: props.clips, fps });
+  const frames = only ? sceneFrames(props.scenes, only, fps) : keyFrames({ scenes: props.scenes, plan, clips: props.clips, fps });
   const composition = await selectComposition({ serveUrl, id: "LongForm", inputProps: props });
   for (const f of frames) {
     await renderStill({ serveUrl, composition, inputProps: props, frame: f.frame, output: join(out, `${String(f.n).padStart(2, "0")}.jpg`), imageFormat: "jpeg", jpegQuality: 82, scale: 0.5, timeoutInMilliseconds: 180000 });

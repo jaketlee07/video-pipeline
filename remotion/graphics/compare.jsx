@@ -183,8 +183,8 @@ export function Checklist({ g, move, box, size }) {
             </svg>
             <div>
               <div style={{ fontFamily: fonts.body, fontWeight: 600, fontSize: 30 * k, lineHeight: 1.2, color: colors.text, textDecoration: !open && !it.kept && p > 0.9 ? `line-through ${RED}` : "none" }}>{it.text}</div>
-              {open && (
-                <div style={{ display: "inline-block", marginTop: 4 * k, padding: `${2 * k}px ${10 * k}px`, border: `${2 * k}px solid ${colors.accent}`, borderRadius: 4 * k, fontFamily: fonts.mono, fontWeight: 700, fontSize: 20 * k, letterSpacing: 1.5, color: colors.accent, whiteSpace: "nowrap", opacity: interpolate(p, [0.55, 1], [0, 1], clamp) }}>
+              {(open || (it.note && !it.kept)) && (
+                <div style={{ display: "inline-block", marginTop: 4 * k, padding: `${2 * k}px ${10 * k}px`, border: `${2 * k}px solid ${mark}`, borderRadius: 4 * k, fontFamily: fonts.mono, fontWeight: 700, fontSize: 20 * k, letterSpacing: 1.5, color: colors.accent, whiteSpace: "nowrap", opacity: interpolate(p, [0.55, 1], [0, 1], clamp) }}>
                   {String(it.note ?? "NOT CONFIRMED").toUpperCase()}
                 </div>
               )}

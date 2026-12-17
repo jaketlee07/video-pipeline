@@ -6,20 +6,32 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-// Wikimedia asks API clients to identify themselves. Other sites get a plain name.
-export const USER_AGENT = "video-pipeline/0.1 (https://github.com/jaketlee07)";
+// The name requests go out under, with nothing personal in it. Wikimedia would like
+// a contact as well: if it ever insists, give USER_AGENT a page of the channel's.
 export const AGENT = "video-pipeline/0.1";
+export const USER_AGENT = AGENT;
 export const agentFor = (url) => (new URL(url).hostname.endsWith("wikimedia.org") ? USER_AGENT : AGENT);
 const CACHE_DIR = fileURLToPath(new URL("../media/.cache/commons/", import.meta.url));
 const DAY_MS = 24 * 60 * 60 * 1000;
 // Public domain, CC0, CC BY and CC BY-SA: free to use in a monetized video with a credit.
 const FREE_LICENSE = /^(pd|cc0|cc-by-\d|cc-by-sa-\d)/i;
 
+// Wikimedia's turns: its requests start two seconds apart, however many are asked for
+// at once. Four large photos at a time got a refusal after every few (Spirit, 2026-12-16).
+const GAP_MS = 2000;
+let nextTurn = 0;
+function turn() {
+  const at = Math.max(Date.now(), nextTurn);
+  nextTurn = at + GAP_MS;
+  return new Promise((r) => setTimeout(r, at - Date.now()));
+}
+
 // A fetch that waits and tries again when the server says it's busy (429, 503):
 // Wikimedia rate-limits a burst of downloads. It waits as long as Retry-After
 // asks (at most a minute), or 5, 10, 20 and 40 seconds, then gives up.
 export async function politeFetch(url, init = {}) {
   for (let attempt = 0; ; attempt++) {
+    if (new URL(url).hostname.endsWith("wikimedia.org")) await turn();
     const res = await fetch(url, { ...init, headers: { "User-Agent": agentFor(url), ...init.headers } });
     if (![429, 503].includes(res.status) || attempt === 4) return res;
     const asked = Number(res.headers.get("retry-after"));
@@ -27,11 +39,21 @@ export async function politeFetch(url, init = {}) {
   }
 }
 
-async function api(params) {
+// Commons also refuses with an ordinary 200 and an error inside ("Search is
+// currently too busy"). Read as an answer, that's no photos found, kept in the
+// cache for a day (Spirit, 2026-12-16). So it waits `wait` seconds and asks again,
+// doubling up to a minute, and after six tries it stops the run instead.
+const BUSY = /too-busy|ratelimited|maxlag|readonly|timeout/i;
+export async function api(params, { wait = 5 } = {}) {
   const url = `https://commons.wikimedia.org/w/api.php?${new URLSearchParams({ action: "query", format: "json", formatversion: "2", ...params })}`;
-  const res = await politeFetch(url, { headers: { "User-Agent": USER_AGENT } });
-  if (!res.ok) throw new Error(`Wikimedia Commons ${res.status}: ${(await res.text()).slice(0, 200)}`);
-  return res.json();
+  for (let attempt = 0; ; attempt++) {
+    const res = await politeFetch(url, { headers: { "User-Agent": USER_AGENT } });
+    if (!res.ok) throw new Error(`Wikimedia Commons ${res.status}: ${(await res.text()).slice(0, 200)}`);
+    const data = await res.json();
+    if (!data.error) return data;
+    if (!BUSY.test(data.error.code ?? "") || attempt === 5) throw new Error(`Wikimedia Commons: ${data.error.info ?? data.error.code}`);
+    await new Promise((r) => setTimeout(r, 1000 * Math.min(60, wait * 2 ** attempt)));
+  }
 }
 
 const plainText = (html = "") => html.replace(/<[^>]+>/g, "").replace(/\s+/g, " ").trim();
@@ -171,10 +193,16 @@ export async function searchCommonsVideos(query) {
   return cache.save(videos);
 }
 
-// The URL of a version about 2,560 pixels wide (or the original, if smaller).
+// The URL of a copy to download: 3,840 pixels wide, or 1,920 when the photo is
+// narrower than that. These are sizes Wikimedia keeps ready; it refuses downloads of
+// originals in bulk (429, "use thumbnail images in sizes listed", 2026-12-16), so the
+// original is only for a photo under 1,920, which has no bigger copy.
 export async function photoURL(title) {
-  const data = await api({ titles: `File:${title}`, prop: "imageinfo", iiprop: "url", iiurlwidth: "2560" });
-  const info = data.query?.pages?.[0]?.imageinfo?.[0];
-  if (!info) throw new Error(`Wikimedia Commons has no file "${title}".`);
-  return info.thumburl ?? info.url;
+  for (const width of [3840, 1920]) {
+    const data = await api({ titles: `File:${title}`, prop: "imageinfo", iiprop: "url|size", iiurlwidth: String(width) });
+    const info = data.query?.pages?.[0]?.imageinfo?.[0];
+    if (!info) throw new Error(`Wikimedia Commons has no file "${title}".`);
+    if (info.width >= width) return info.thumburl ?? info.url;
+    if (width === 1920) return info.url;
+  }
 }

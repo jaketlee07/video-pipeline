@@ -78,7 +78,11 @@ export function Graphic({ g }) {
       <AbsoluteFill style={{ opacity: out * Math.min(1, pop * 2) }}>
         {/* A soft shade under the words, except for a stamp, which has its own ground. */}
         {g.kind !== "stamp" && <AbsoluteFill style={{ background: "radial-gradient(ellipse 70% 65% at 50% 48%, rgba(8, 12, 20, 0.6) 0%, rgba(8, 12, 20, 0.28) 100%)" }} />}
-        <Kind g={g} move={move} box={{ w: W, h: H }} size="over" />
+        {/* In a layer of its own: the shade is positioned, so it would paint over any
+            part of the graphic that isn't ("JETS" in "91 JETS", 2026-12-16). */}
+        <AbsoluteFill>
+          <Kind g={g} move={move} box={{ w: W, h: H }} size="over" />
+        </AbsoluteFill>
       </AbsoluteFill>
     );
   return (

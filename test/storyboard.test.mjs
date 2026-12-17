@@ -1,7 +1,7 @@
 // The storyboard's key frames: the moments that matter, spread out, in time order.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { keyFrames, saidAt } from "../src/storyboard.mjs";
+import { keyFrames, saidAt, sceneFrames } from "../src/storyboard.mjs";
 
 const fps = 30;
 const sec = (s) => s * fps;
@@ -38,4 +38,10 @@ test("what's said at a moment is the sentence under it", () => {
   // A quarter second before a sentence starts, it's the one coming.
   assert.equal(saidAt(plan, timing, 2.1), "Second.");
   assert.equal(saidAt(plan, timing, 1.9), "First.");
+});
+
+test("named scenes are drawn twice each, early and late, in order", () => {
+  const frames = sceneFrames(scenes, [3, 5], fps);
+  assert.deepEqual(frames.map((f) => f.scene), [3, 3, 5, 5]);
+  assert.ok(frames.every((f) => f.frame >= sec((f.scene - 1) * 5) && f.frame < sec(f.scene * 5)));
 });

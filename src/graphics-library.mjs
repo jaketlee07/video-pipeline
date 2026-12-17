@@ -16,7 +16,7 @@ import { fileURLToPath } from "node:url";
 import { bundle } from "@remotion/bundler";
 import { renderMedia, renderStill, selectComposition } from "@remotion/renderer";
 import sharp from "sharp";
-import { SAMPLES } from "./graphics-catalog.mjs";
+import { GRAPHICS, SAMPLES } from "./graphics-catalog.mjs";
 import { DEFAULT_LOOK, loadLook, lookProp } from "./looks.mjs";
 
 const MEDIA = fileURLToPath(new URL("../media/", import.meta.url));
@@ -26,7 +26,7 @@ const FPS = 30;
 const SECONDS = 4.5;
 
 
-// The places a graphic can go: its stills show it in the three it isn't playing in.
+// The places a graphic can go: its stills show it in up to three it isn't playing in.
 const PLACES = ["lower", "corner", "side", "full"];
 
 // The newest video's biggest wide photo (not a logo or a portrait), to play the graphics over.
@@ -60,7 +60,7 @@ function page(look, rows, photo) {
   .cap { color: #97a3b6; font-size: 12px; margin-top: 4px; }
   @media (max-width: 900px) { .row { grid-template-columns: 1fr 1fr; } }
 </style></head><body>
-<header><h1>Graphics library: ${rows.length} to choose from</h1><p>Each plays over a real photo in its usual place (left), with stills of it in the corner, as a side panel and full screen. Look: ${esc(look)}. Photo: ${esc(photo ?? "none")}. Figures marked "sample" are made up; the rest are from a published video. Say which to keep, change or drop by name.</p></header>
+<header><h1>Graphics library: ${rows.length} to choose from</h1><p>Each plays over a real photo in its usual place (left), with stills of it in the other places it can go. Look: ${esc(look)}. Photo: ${esc(photo ?? "none")}. Figures marked "sample" are made up; the rest are from a published video. Say which to keep, change or drop by name.</p></header>
 ${rows
   .map(
     (r) => `<section><h2>${esc(r.id)}<span>${esc(r.what)}</span></h2><div class="row">
@@ -98,7 +98,7 @@ async function main() {
       const composition = await selectComposition({ serveUrl, id: "Graphic", inputProps: props });
       await renderMedia({ composition, serveUrl, codec: "h264", inputProps: props, outputLocation: join(OUT, `${s.id}.mp4`), scale: 0.5, crf: 23, muted: true });
       const stills = [];
-      const places = s.g.kind === "stamp" ? ["over", "full"] : s.g.place === "over" ? ["corner", "side", "full"] : PLACES.filter((p) => p !== s.g.place).slice(0, 3);
+      const places = s.g.kind === "stamp" ? ["over", "full"] : s.g.place === "over" ? ["corner", "side", "full"] : PLACES.filter((p) => p !== s.g.place && GRAPHICS[s.g.kind].places.includes(p)).slice(0, 3);
       for (const place of places) {
         const file = `${s.id}-${place}.jpg`;
         const sp = { ...props, g: { ...g, place, until: undefined } };
