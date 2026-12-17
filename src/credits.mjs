@@ -80,7 +80,7 @@ export function joinCredits(lines) {
 
 /**
  * Where each picture of a video came from, by its file (relative to media/<slug>/):
- * the photo library's records, and the footage step's picks.
+ * the photo library's records, and the footage step's picks and logos.
  */
 export function pictureRecords(dir) {
   const read = (name) => (existsSync(join(dir, name)) ? JSON.parse(readFileSync(join(dir, name), "utf8")) : null);
@@ -88,6 +88,8 @@ export function pictureRecords(dir) {
   for (const e of read("footage.json")?.scenes ?? []) {
     for (const p of [e.pick, e.then, e.standIn].filter(Boolean).flatMap((x) => (x.kind === "set" ? x.shots : [x]))) for (const { file } of [p, ...(p.levels ?? [])]) if (file) records.set(file, p);
   }
+  // The companies' logos the footage step found (src/logos.mjs).
+  for (const l of read("footage.json")?.logos ?? []) if (l.file) records.set(l.file, { ...l, kind: l.kind ?? "logo" });
   for (const r of read("photos/library.json") ?? []) if (r.file) records.set(r.file, r);
   return records;
 }
