@@ -26,14 +26,16 @@ export function Counter({ g, move, size }) {
     <div style={{ height: "100%", display: "flex", flexDirection: "column", justifyContent: size === "lower" ? "flex-end" : "center", alignItems: size === "corner" || size === "lower" ? "flex-start" : "center" }}>
       <div style={{ display: "flex", alignItems: "flex-end", height: h, overflow: "hidden" }}>
         {digits.map((c, i) => {
-          if (!/\d/.test(c)) return <Figure key={i} size={h} style={{ opacity: Math.min(1, p * 3) }}>{c === " " ? " " : c}</Figure>;
+          if (!/\d/.test(c)) return <Figure key={i} size={h} style={{ height: h, opacity: Math.min(1, p * 3) }}>{c === " " ? " " : c}</Figure>;
           const order = place++;
           const share = interpolate(p, [(order / count) * 0.35, 0.6 + (order / count) * 0.4], [0, 1], { ...clamp, easing: Easing.out(Easing.cubic) });
           const target = Number(c) + 10;
           const at = target * share;
           return (
-            <div key={i} style={{ height: h, overflow: "hidden" }}>
-              <div style={{ transform: `translateY(${-(at % 20) * h}px)` }}>
+            // The column is as wide as the digit it lands on, so a narrow "1" leaves no gap.
+            <div key={i} style={{ position: "relative", height: h }}>
+              <Figure size={h} style={{ height: h, visibility: "hidden" }}>{c}</Figure>
+              <div style={{ position: "absolute", top: 0, left: "50%", textAlign: "center", transform: `translate(-50%, ${-(at % 20) * h}px)` }}>
                 {Array.from({ length: 20 }, (_, n) => (
                   <Figure key={n} size={h} style={{ height: h }}>
                     {n % 10}

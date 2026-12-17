@@ -126,7 +126,8 @@ export function Web({ g, move, box, size }) {
     const ry = (area.h - nodeH) / 2;
     at = items.map((_, i) => {
       if (i === 0) return [area.w / 2, head + area.h / 2];
-      const a = -Math.PI / 2 + ((i - 1) / (n - 1)) * Math.PI * 2;
+      // Two names sit either side of the middle, so it reads as a split; more go round from the top.
+      const a = (n === 3 ? Math.PI : -Math.PI / 2) + ((i - 1) / (n - 1)) * Math.PI * 2;
       return [area.w / 2 + Math.cos(a) * rx, head + area.h / 2 + Math.sin(a) * ry];
     });
   } else if (down) {

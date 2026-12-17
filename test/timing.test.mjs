@@ -143,6 +143,8 @@ test("a full graphic never leaves its shot showing for a split second", () => {
   assert.deepEqual(graphicSpan({ at: 0.6, place: "full" }, 12), { at: 0, until: 5.5 });
   // Room on both sides: as cued, for 5.5 s.
   assert.deepEqual(graphicSpan({ at: 3, place: "full" }, 14), { at: 3, until: 8.5 });
+  // Up until its last number has been said.
+  assert.deepEqual(graphicSpan({ at: 3, place: "full", lastSaid: 9 }, 14), { at: 3, until: 10.5 });
   // A side graphic keeps its cue (the shot shows beside it), and holds to a key line close after it.
   assert.deepEqual(graphicSpan({ at: 0.6, place: "side" }, 20, 7.5), { at: 0.6, until: 7.4 });
 });
@@ -246,6 +248,8 @@ test("a tag that would cover a name on the map moves to the top, or is left out"
   assert.deepEqual(tagPlace(tag, { ground: satMap({ y: -2400 }), frames, topLeft: true, topRight: true }), { place: null, covers: "Harwood Elementary" });
   // Not a map: nothing to cover.
   assert.deepEqual(tagPlace(tag, { ground: null, frames }), { place: "bottom" });
+  // Over named prints, whose names are along the bottom, it goes to the top.
+  assert.deepEqual(tagPlace(tag, { ground: null, frames, captions: true }), { place: "top" });
 });
 
 test("a building shown in 3D keeps tags off it once its outline is drawn", () => {

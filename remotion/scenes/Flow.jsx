@@ -3,8 +3,9 @@ import { colors, fonts, lookStyle } from "../theme.js";
 import { Backdrop } from "./Backdrop.jsx";
 
 // Simple line icons on a 64×64 grid, drawn in the card's text color. Functions,
-// since Remotion's bundle only provides React once rendering starts.
-const ICONS = {
+// since Remotion's bundle only provides React once rendering starts. The
+// library's queue (remotion/graphics/estate.jsx) draws them too.
+export const ICONS = {
   person: () => (
     <>
       <circle cx="32" cy="20" r="10" />

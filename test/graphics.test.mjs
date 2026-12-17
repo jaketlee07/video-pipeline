@@ -98,3 +98,22 @@ test("a redaction keeps the passage around its hidden words", () => {
   assert.match(specProblem("redact", "full", { text: "[[no likelihood of confusion will result]]" }), /passage around/);
   assert.equal(specProblem("redact", "full", { text: "The parties agree that [[no likelihood of confusion]] will result." }), null);
 });
+
+test("a manifest fills a line only with a name the narration has said, and keeps an unsettled one open", () => {
+  const check = (items) => truthProblem("manifest", { label: "What it left", items }, { numberSaid: () => false, yearSaid: () => false, named: (n) => /lenders|rival/i.test(n), text: "" });
+  assert.equal(check([{ name: "Owned jets", to: "Its lenders" }, { name: "Slots" }]), null);
+  assert.match(check([{ name: "Owned jets", to: "A hedge fund" }, { name: "Slots" }]), /isn't named/);
+  assert.equal(check([{ name: "Owned jets", to: "Its lenders" }, { name: "Points", to: "No taker", open: true }]), null);
+  assert.match(check([{ name: "48 owned jets" }, { name: "Slots" }]), /isn't said in the shot/);
+  assert.match(specProblem("manifest", "full", { label: "What it left", items: [{ name: "Jets", now: true }, { name: "Slots" }] }), /nowhere to have gone/);
+  assert.match(specProblem("manifest", "corner", { label: "What it left", items: [{ name: "Jets" }, { name: "Slots" }] }), /can't go corner/);
+});
+
+test("a manifest or a queue counts as new once something on it has changed", () => {
+  const { manifest, queue } = GRAPHICS;
+  const blank = { items: [{ name: "Jets" }, { name: "Slots" }] };
+  assert.equal(manifest.state(blank), manifest.state({ items: [{ name: "Jets" }, { name: "Slots" }] }));
+  assert.notEqual(manifest.state(blank), manifest.state({ items: [{ name: "Jets", to: "Their owners" }, { name: "Slots" }] }));
+  assert.notEqual(queue.state({ items: [{ name: "Lender" }, { name: "Points" }] }), queue.state({ items: [{ name: "Lender", served: true }, { name: "Points" }] }));
+  assert.notEqual(GRAPHICS.quote.state({ quote: "It is not for sale." }), GRAPHICS.quote.state({ quote: "It will not be shared." }));
+});
