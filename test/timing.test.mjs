@@ -8,6 +8,7 @@
 //
 // After a change to anything visual, also run npm run test:render (a 20-second
 // render compared frame by frame with a saved reference).
+import { respell } from "../src/say.mjs";
 import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -523,6 +524,29 @@ test("one picture never stays up much past 8 s: a second picture, a stand-in, or
   assert.equal(entries.get(1).then, undefined);
 });
 
+test("a second picture comes from the approved library only, never another scene's pick", () => {
+  // Every line of a story shares its name ("Girl Scout"), so another scene's photo
+  // always fit: a 2009 day camp went under 1948 and Navy sailors under a DC girl.
+  const exterior = { id: "wm-1", kind: "photo", file: "footage/1-wm.jpg", title: "Randall Park Mall, North Randall, Ohio, 2013", source: "Wikimedia Commons" };
+  const sign = { id: "wm-9", kind: "photo", file: "footage/9-wm.jpg", title: "The Randall Park Mall sign, North Randall, Ohio, 1976", source: "Wikimedia Commons" };
+  const interior = { id: "l-interior", kind: "photo", file: "photos/interior.jpg", title: "The interior of Randall Park Mall, North Randall, Ohio, 1976", local: true, source: "Wikimedia Commons" };
+  const scenes = [
+    { id: 1, type: "image", visual: "Randall Park Mall from outside", narration: "Randall Park Mall opened in 1976." },
+    { id: 9, type: "image", visual: "the mall's sign", narration: "The sign came down in 2015." },
+  ];
+  const fresh = () => new Map([
+    [1, { id: 1, type: "image", seconds: 10, pick: exterior }],
+    [9, { id: 9, type: "image", seconds: 5, pick: sign }],
+  ]);
+  const startOf = new Map([[1, 0], [9, 200]]);
+  const without = fresh();
+  assert.deepEqual(planSplits(scenes, without, startOf, []), []);
+  assert.equal(without.get(1).then, undefined);
+  const withLibrary = fresh();
+  planSplits(scenes, withLibrary, startOf, [interior]);
+  assert.equal(withLibrary.get(1).then.file, "photos/interior.jpg");
+});
+
 test("a library photo picked twice close together stays with the first", () => {
   const pick = { local: true, file: "photos/a.jpg" };
   const picks = [
@@ -532,4 +556,18 @@ test("a library photo picked twice close together stays with the first", () => {
     { id: 4, start: 80, pick },
   ];
   assert.deepEqual(repeatedLibrary(picks), [2]);
+});
+
+test("a word respelled for the voice keeps its real spelling and its time", () => {
+  const text = "Bakers in Louisville, Kentucky. Louisvillers too.";
+  const { sent, restore } = respell(text, { Louisville: "Looey-ville" });
+  assert.equal(sent, "Bakers in Looey-ville, Kentucky. Louisvillers too.");
+  const at = [...sent].map((_, i) => i / 10);
+  const back = restore({ characters: [...sent], character_start_times_seconds: at, character_end_times_seconds: at.map((t) => t + 0.1) });
+  assert.equal(back.characters.join(""), text);
+  const starts = back.character_start_times_seconds;
+  assert.ok(Math.abs(starts[text.indexOf("Louisville")] - 1) < 1e-9);
+  assert.ok(Math.abs(starts[text.indexOf(", Kentucky")] - sent.indexOf(", Kentucky") / 10) < 1e-9);
+  assert.ok(starts.every((t, i) => !i || t >= starts[i - 1]));
+  assert.equal(respell(text, {}).sent, text);
 });

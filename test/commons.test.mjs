@@ -28,6 +28,24 @@ test("a search that stays busy, or fails, stops the run rather than finding noth
   await assert.rejects(withReplies([{ error: { code: "badvalue", info: "Unrecognized value" } }], () => api({}, { wait: 0 })), /Unrecognized/);
 });
 
+test("searches go to Wikimedia one at a time, and one that fails doesn't hold up the next", async () => {
+  const real = globalThis.fetch;
+  let [open, most] = [0, 0];
+  globalThis.fetch = async (url) => {
+    most = Math.max(most, ++open);
+    await new Promise((r) => setTimeout(r, 2300));
+    open--;
+    return reply(url.includes("bad") ? { error: { code: "badvalue", info: "Unrecognized value" } } : { query: {} });
+  };
+  try {
+    const all = await Promise.allSettled([api({ q: "bad" }), api({ q: "a" })]);
+    assert.deepEqual(all.map((r) => r.status), ["rejected", "fulfilled"]);
+    assert.equal(most, 1);
+  } finally {
+    globalThis.fetch = real;
+  }
+});
+
 test("a photo is downloaded at a size Wikimedia keeps ready, not as the original", async () => {
   const photo = (width) => ({ query: { pages: [{ imageinfo: [{ width, url: "original", thumburl: "copy" }] }] } });
   assert.equal((await withReplies([photo(6000)], () => photoURL("Jet.jpg"))).result, "copy");
@@ -56,4 +74,12 @@ test("credits by the same author and license share a line, and say what was chan
       "Aerial imagery: USDA NAIP, via USGS The National Map (public domain)",
     ],
   );
+});
+
+test("an author's name from Commons comes without HTML", async () => {
+  const { decodeEntities, plainText } = await import("../src/commons.mjs");
+  assert.equal(decodeEntities("Peter &amp; Joyce Grace"), "Peter & Joyce Grace");
+  assert.equal(decodeEntities("O&#39;Brien &#x2014; &quot;Doc&quot;"), "O'Brien — \"Doc\"");
+  assert.equal(decodeEntities("AT&T &unknown;"), "AT&T &unknown;");
+  assert.equal(plainText('<a href="//x">Harris &amp; Ewing</a>, photographer'), "Harris & Ewing, photographer");
 });

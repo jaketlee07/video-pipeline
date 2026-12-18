@@ -20,6 +20,7 @@ Each pipeline file is rebuilt from something upstream, so a hand edit in the wro
 - Change it in three places: the Notion page's Script (`editMarkdown` in `src/notion.mjs`), `narration.txt`, and `scenes.json` (each affected scene's `narration` and `sentences`).
 - Then run `npm run voice`. Only changed paragraphs are paid for, and it refuses if `narration.txt` and `scenes.json` don't match.
 - One-off edit scripts go in `media/.cache/fix-narration-N.mjs`.
+- A word said wrong needs no new wording: respell it for the voice alone in `media/<slug>/say.json` (`{ "Louisville": "Louieville" }`), then `npm run voice`. Still credits, so ask.
 
 **Cutting a sentence without re-voicing:**
 - Add it to `edits.json`: `{ "cuts": [{ "from": "first words", "through": "last words" }] }`. The render splices it out of the voiced narration.

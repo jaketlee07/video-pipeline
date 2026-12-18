@@ -36,6 +36,7 @@ import { filesIn } from "./public-dir.mjs";
 import { keepEarlier, videoDir } from "./paths.mjs";
 import { SFX_DIR, kitReady, sfxEvents } from "./sfx.mjs";
 import { SPLIT_SECONDS } from "./splits.mjs";
+import { decodeEntities } from "./commons.mjs";
 import { makeStoryboard } from "./storyboard.mjs";
 
 const args = process.argv.slice(2);
@@ -256,7 +257,7 @@ function yearOf(pick) {
 function creditOf(pick) {
   if (pick.credit !== undefined) return pick.credit;
   return pick.source !== "Pixabay" && pick.license && !/^(CC0|public domain)/i.test(pick.license)
-    ? `${pick.kind === "video" ? "Video" : "Photo"}: ${pick.author.slice(0, 60)} · ${pick.license} · ${pick.source}`
+    ? `${pick.kind === "video" ? "Video" : "Photo"}: ${decodeEntities(pick.author).slice(0, 60)} · ${pick.license} · ${pick.source}`
     : null;
 }
 

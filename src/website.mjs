@@ -687,7 +687,22 @@ export function blackBoxes(png, width, height) {
   const w = 180;
   const k = width / w;
   const h = Math.max(1, Math.round(height / k));
-  const px = execFileSync("ffmpeg", ["-v", "error", "-i", "pipe:0", "-vf", `scale=${w}:${h},format=gray`, "-f", "rawvideo", "-"], { input: png, maxBuffer: 1 << 24 });
+  // Through a temp file: a tall page's screenshot piped into ffmpeg's stdin left it
+  // waiting for input, and the capture hung for minutes (2026-12-17).
+  const tmp = mkdtempSync(join(tmpdir(), "black-boxes-"));
+  let px;
+  try {
+    writeFileSync(join(tmp, "page.png"), png);
+    px = execFileSync("ffmpeg", ["-v", "error", "-nostdin", "-i", join(tmp, "page.png"), "-vf", `scale=${w}:${h},format=gray`, "-f", "rawvideo", "-"], {
+      maxBuffer: 1 << 24,
+      timeout: 60_000,
+      stdio: ["ignore", "pipe", "ignore"],
+    });
+  } catch {
+    return [];
+  } finally {
+    rmSync(tmp, { recursive: true, force: true });
+  }
   const dark = (i) => px[i] < 24;
   const seen = new Uint8Array(w * h);
   const boxes = [];

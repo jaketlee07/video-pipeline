@@ -66,7 +66,15 @@ const Graphics = z.object({
     z.object({
       scene: z.number().int(),
       style: z.enum(["pins", "route", "region"]),
-      places: z.array(z.object({ label: z.string(), query: z.string(), state: z.string(), county: z.string().nullable() })),
+      places: z.array(
+        z.object({
+          label: z.string(),
+          query: z.string(),
+          state: z.string(),
+          county: z.string().nullable(),
+          outline: z.boolean().nullable().describe("region only: true for a state or county the narration names around the highlighted one, drawn outlined and named but not filled; otherwise null"),
+        }),
+      ),
       context: z.array(z.object({ label: z.string(), query: z.string() })),
     }),
   ),
@@ -146,16 +154,18 @@ async function mapData(spec, dir) {
   const labels = [];
   const states = new Set();
   const counties = new Set();
+  const outlined = new Set();
   const boxes = [];
   for (const place of spec.places) {
     const { state, county } = findRegion(place);
     if (spec.style === "region") {
       const region = county ?? state;
       if (!region) continue;
-      (county ? counties : states).add(region.id);
-      boxes.push(planar.bounds(region));
+      (place.outline ? outlined : county ? counties : states).add(region.id);
+      const b = planar.bounds(region);
+      boxes.push(b);
       const [x, y] = planar.centroid(region);
-      labels.push({ label: place.label, x, y });
+      labels.push({ label: place.label, x, y, ...(place.outline ? {} : { across: Math.max(b[1][0] - b[0][0], b[1][1] - b[0][1]) }) });
       continue;
     }
     // A street address or business name can be too specific: drop the leading parts
@@ -192,10 +202,15 @@ async function mapData(spec, dir) {
   // Pad around the places, and never zoom in further than MIN_BOX.
   const pad = Math.max(MIN_BOX - (x1 - x0), MIN_BOX - (y1 - y0), 0) / 2 + Math.max(x1 - x0, y1 - y0) * 0.25;
   [x0, y0, x1, y1] = [x0 - pad, y0 - pad, x1 + pad, y1 + pad];
+  // A highlighted place too small to see at this zoom (DC among three states) gets a ring.
+  for (const l of labels) {
+    if (l.across != null && l.across < (x1 - x0) * 0.025) l.ring = true;
+    delete l.across;
+  }
   // Labels go on the left of a pin when another pin is close on its right.
   for (const p of points) p.labelLeft = points.some((q) => q !== p && q.x > p.x && q.x - p.x < (x1 - x0) * 0.3 && Math.abs(q.y - p.y) < (y1 - y0) * 0.08);
   const sat = spec.style === "pins" && found.length ? await satellite(spec, found, dir) : null;
-  return { style: spec.style, points, labels, states: [...states], counties: [...counties], box: [x0, y0, x1, y1], sat };
+  return { style: spec.style, points, labels, states: [...states], counties: [...counties], outlined: [...outlined], box: [x0, y0, x1, y1], sat };
 }
 
 // A US map with a dot for every place in a set (every local vote on one question,
@@ -400,7 +415,11 @@ export const DETAIL_MAPS = ["tally", "lines", "bars", "relief", "then", "sanborn
 // Returns scene ID → { number } | { title } | { map } for the scenes passed in.
 export async function prepareGraphics(video, dir, numberScenes, titleScenes, allMapScenes) {
   const detailed = allMapScenes.filter((s) => DETAIL_MAPS.includes(s.map?.style));
-  const mapScenes = allMapScenes.filter((s) => !detailed.includes(s));
+  // A pins, route or region map written into scenes.json by hand is drawn as it is,
+  // so a fix to a map's places survives the next run (the plan below is redone
+  // whenever the scenes it lists change).
+  const own = allMapScenes.filter((s) => ["pins", "route", "region"].includes(s.map?.style) && s.map.places?.length);
+  const mapScenes = allMapScenes.filter((s) => !detailed.includes(s) && !own.includes(s));
   // Scenes are labelled by the graphic they need: aerial scenes without a photo become maps.
   // Title scenes marked standIn are footage scenes where nothing fit.
   const describe = (s, kind) =>
@@ -443,6 +462,11 @@ export async function prepareGraphics(video, dir, numberScenes, titleScenes, all
     const map = await mapData(spec, dir);
     if (map) result.set(spec.scene, { map });
     else console.log(`  Couldn't find the places for map scene ${spec.scene}; it will continue the previous shot.`);
+  }
+  for (const s of own) {
+    const map = await mapData({ context: [], ...s.map, scene: s.id }, dir);
+    if (map) result.set(s.id, { map });
+    else console.log(`  Couldn't find the places for map scene ${s.id}; it will continue the previous shot.`);
   }
   for (const s of detailed) {
     const spec = { ...s.map, scene: s.id };

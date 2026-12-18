@@ -8,6 +8,7 @@ import { Streams, Web } from "./links.jsx";
 import { Dollar, Fees, Price, Quote, Redact, Sum } from "./cards.jsx";
 import { Ticket } from "./tickets.jsx";
 import { Manifest, Queue } from "./estate.jsx";
+import { Product } from "./product.jsx";
 
 export const KINDS = {
   counter: Counter,
@@ -28,6 +29,7 @@ export const KINDS = {
   fees: Fees,
   ticket: Ticket,
   dollar: Dollar,
+  product: Product,
   price: Price,
   arrow: Arrow,
   gauge: Gauge,

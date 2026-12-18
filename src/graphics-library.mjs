@@ -6,6 +6,8 @@
 //   npm run graphics -- --only=money,clock  just those
 //   npm run graphics -- --look=archive      in another look (looks/)
 //   npm run graphics -- --photo=media/<video>/photos/x.jpg
+//   npm run graphics -- --only=product --image=media/<video>/photos/x-front.png
+//                                           a real product instead of the drawn carton
 //
 // Writes media/channel/graphics/ (index.html, a clip and three stills a graphic)
 // and opens the page.
@@ -86,6 +88,11 @@ async function main() {
   mkdirSync(pub, { recursive: true });
   const photoName = photo ? `photo-${basename(photo)}` : null;
   if (photo) copyFileSync(photo, join(pub, photoName));
+  // A product photo for the graphics that draw one.
+  const image = args.find((a) => a.startsWith("--image="))?.slice(8);
+  const size = image ? await sharp(image).metadata() : null;
+  const pictured = image ? { image: `image-${basename(image)}`, ratio: size.width / size.height } : {};
+  if (image) copyFileSync(image, join(pub, pictured.image));
   console.log(`Graphics library: ${samples.length} graphics in the ${lookId} look. Bundling...`);
   const serveUrl = await bundle({ entryPoint: ENTRY, publicDir: pub });
   const look = lookProp(loadLook(lookId));
@@ -93,7 +100,7 @@ async function main() {
   try {
     for (const s of samples) {
       const frames = Math.round(SECONDS * FPS);
-      const g = { ...s.g, at: 0, until: frames - 2, ...(s.g.photo === "$PHOTO" ? { photo: photoName } : {}) };
+      const g = { ...s.g, at: 0, until: frames - 2, ...(s.g.photo === "$PHOTO" ? { photo: photoName } : {}), ...(GRAPHICS[s.g.kind].picture ? pictured : {}) };
       const props = { g, photo: photoName, frames, look };
       const composition = await selectComposition({ serveUrl, id: "Graphic", inputProps: props });
       await renderMedia({ composition, serveUrl, codec: "h264", inputProps: props, outputLocation: join(OUT, `${s.id}.mp4`), scale: 0.5, crf: 23, muted: true });

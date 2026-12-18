@@ -181,6 +181,19 @@ export const GRAPHICS = {
     needs: ["parts"],
     said: (g) => (g.parts ?? []).map((p) => `${p.share}`),
   },
+  product: {
+    what: "a real product (a photo of it, cut out) cut into slices, each as deep as its share of the price, sliding out with what it comes to and who gets it; a slice can stay dark under a question mark, and a share of nothing is an empty slot. Only for a video with a product photo. It can come back through a video, the next shot included, each time with more of it named",
+    places: ["full", "side"],
+    fields: 'label, total (the price, "$5", only when the shot says it), note, parts: [{ share (percent of the price, as the narration or its sources give it; 0 for a party that gets nothing), name (who gets it, as the narration names them), value ("$1.45", "≈ $1", "$0", as strong as it\'s said), cue (two to four words copied from the shot\'s narration where this slice is named, so it comes out then), key (true for the one that matters), open (true for a slice not explained yet: dark, with a question mark), now (true for the ones that land in this shot; their amounts must be said in it; the rest may have been said earlier) }] (two to six, top to bottom, adding up to 100; a part with only a share is left whole). Coming back, keep the same parts in the same order; still: true when nothing new lands, only a different key',
+    needs: ["parts"],
+    said: (g) => landingParts(g).map((p) => p.value),
+    // Said by now is enough for the price and the slices that were named before.
+    saidSoFar: (g) => [g.total, ...(g.parts ?? []).filter((p) => !landingParts(g).includes(p)).map((p) => p.value)],
+    // The same product is new again once more of it is named, even in the shot right after.
+    state: (g) => (g.parts ?? []).map((p) => `${p.share}${p.open ? "?" : ""}${p.name ?? ""}${p.value ?? ""}${p.key ? "*" : ""}`).join("|"),
+    follows: true,
+    picture: true,
+  },
   price: {
     what: "a price tag swinging in on its string, its price ticking from the old to the new",
     places: ["corner", "side", "full", "lower"],
@@ -197,6 +210,13 @@ export const GRAPHICS = {
   },
 };
 
+// A product's slices that land in this shot: the ones marked `now`, all of them when
+// none is, or none when it's only shown again (`still`).
+export function landingParts(g) {
+  const parts = (g.parts ?? []).filter((p) => p.open || p.value);
+  return g.still ? [] : parts.some((p) => p.now) ? parts.filter((p) => p.now) : parts;
+}
+
 // The graphics for a prompt: one line each, with places and fields.
 export function catalogText() {
   return Object.entries(GRAPHICS)
@@ -206,6 +226,14 @@ export function catalogText() {
 
 const NUMBER = /\d[\d,]*(\.\d+)?/g;
 const numbersOf = (text) => (String(text ?? "").match(NUMBER) ?? []).map((m) => Number(m.replace(/,/g, "")));
+// The first amount in a text at its scale, for sums: "200 MILLION" → 200,000,000,
+// "$1.2 BILLION" and "$1.2B" → 1,200,000,000, "$6" → 6. Read without the scale, a
+// right sum read as wrong: 200 MILLION × $6 = $1.2 BILLION (2026-12-17).
+const SCALE = { k: 1e3, thousand: 1e3, m: 1e6, million: 1e6, b: 1e9, bn: 1e9, billion: 1e9, t: 1e12, trillion: 1e12 };
+const amountOf = (text) => {
+  const m = String(text ?? "").match(/(\d[\d,]*(?:\.\d+)?)\s*(thousand|million|billion|trillion|bn|[kmbt])?(?![a-z])/i);
+  return m ? Number(m[1].replace(/,/g, "")) * (m[2] ? SCALE[m[2].toLowerCase()] : 1) : undefined;
+};
 // A year is four bare digits from 1800 to 2100, not money, a share or a count with a comma ("$2,000").
 const yearsIn = (text) => (String(text ?? "").match(/(?<![$\d,.])\b(1[89]\d\d|20\d\d|2100)\b(?![\d,.%])/g) ?? []).map(Number);
 const plain = (text) => String(text ?? "").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
@@ -229,14 +257,14 @@ export function specProblem(kind, place, g) {
   if (kind === "redact" && String(g.text).replace(/\[\[.+?\]\]/, "").trim().split(/\s+/).filter(Boolean).length < 4) return "a redaction needs the passage around its hidden words, not only them";
   if (kind === "icons" && !["person", "store", "house", "car", "dollar", "square"].includes(g.icon)) return `no icon called "${g.icon}"`;
   if (kind === "sum") {
-    const first = numbersOf(g.lines[0].value)[0];
+    const first = amountOf(g.lines[0].value);
     let total = first;
     for (const l of g.lines.slice(1)) {
-      const n = numbersOf(l.value)[0];
+      const n = amountOf(l.value);
       if (n == null || total == null) return "a line of the sum has no number";
       total = { "+": total + n, "-": total - n, "−": total - n, "×": total * n, x: total * n, "÷": total / n, "/": total / n }[String(l.op ?? "+").trim()] ?? NaN;
     }
-    const result = numbersOf(g.result.value)[0];
+    const result = amountOf(g.result.value);
     if (!(Math.abs(total - result) <= Math.max(0.5, Math.abs(result) * 0.01))) return `the sum doesn't add up (${total} shown as ${g.result.value})`;
   }
   if (kind === "fees" && g.total?.amount && g.lines.every((l) => numbersOf(l.amount).length)) {
@@ -249,6 +277,17 @@ export function specProblem(kind, place, g) {
   if (kind === "ticket" && String(g.stamp ?? "").length > 14) return "a ticket's stamp is longer than 14 letters";
   if (kind === "manifest" && g.items.some((i) => !i.name)) return "a line of the manifest has no name";
   if (kind === "manifest" && g.items.some((i) => i.now && !i.to && !i.open)) return "a line lands with nowhere to have gone";
+  if (kind === "product") {
+    if (g.parts.length > 6) return "more than six slices";
+    if (g.parts.some((p) => !(Number(p.share) >= 0))) return "a slice has no share";
+    if (g.parts.some((p) => !p.open && Boolean(p.name) !== Boolean(p.value))) return "a slice needs both who gets it and what it comes to";
+    const percent = g.parts.reduce((s, p) => s + Number(p.share), 0);
+    if (Math.abs(percent - 100) > 1) return `the slices add to ${percent} percent, not 100`;
+    // A slice's amount and its depth say the same thing.
+    const total = numbersOf(g.total)[0];
+    const off = total && g.parts.find((p) => p.value && numbersOf(p.value).length && Math.abs((numbersOf(p.value)[0] / total) * 100 - Number(p.share)) > 2);
+    if (off) return `${off.value} of ${g.total} isn't ${off.share} percent`;
+  }
   if (kind === "dollar") {
     const cents = g.parts.reduce((s, p) => s + Number(p.share), 0);
     if (Math.abs(cents - 100) > 1) return `the dollar's parts add to ${cents} cents, not 100`;
@@ -258,13 +297,14 @@ export function specProblem(kind, place, g) {
 
 /**
  * What a graphic shows that the narration hasn't said, or null. `numberSaid(n)`
- * tells whether a number is said in its shot, `yearSaid(n)` whether a year is
+ * tells whether a number is said in its shot (`numberSaidSoFar(n)`: by its shot's
+ * end, for what a graphic has shown before), `yearSaid(n)` whether a year is
  * said anywhere in the video, `named(name)` whether the narration has named a
  * name by the time it shows, and `text` is the words the viewer hears and sees
  * in the shot (its narration and any page it shows), which a quote or a
  * document's passage must come from.
  */
-export function truthProblem(kind, g, { numberSaid, yearSaid, named, text }) {
+export function truthProblem(kind, g, { numberSaid, numberSaidSoFar = () => false, yearSaid, named, text }) {
   const k = GRAPHICS[kind];
   // Its own numbers, and any in its caption and note.
   for (const shown of [...(k.said?.(g) ?? []), g.label, g.note].filter((x) => x != null)) {
@@ -276,6 +316,9 @@ export function truthProblem(kind, g, { numberSaid, yearSaid, named, text }) {
     for (const n of yearsIn(year)) if (!yearSaid(n)) return `${year} isn't said in the video`;
   }
   for (const name of (k.names?.(g) ?? []).filter(Boolean)) if (!named(name)) return `"${name}" isn't named in the narration`;
+  for (const shown of (k.saidSoFar?.(g) ?? []).filter((x) => x != null)) {
+    for (const n of numbersOf(shown)) if (!(numberSaid(n) || numberSaidSoFar(n))) return `"${shown}" isn't said by then`;
+  }
   const heard = plain(text);
   // What joins two names in a web ("owned by") is the narration's own words, not a guess.
   if (kind === "web") for (const it of g.items ?? []) if (it.link && !heard.includes(plain(it.link))) return `"${it.link}" isn't the narration's own words`;
@@ -313,6 +356,8 @@ export const SAMPLES = [
   { id: "ticket", what: "Ticket: one ticket, stamped, its price struck and the resale price tagged on", g: { kind: "ticket", place: "side", seconds: 3, event: "A sample tour", when: "Sample date", price: "$120", stamp: "SOLD OUT", resale: "$480", note: "Sample figures" } },
   { id: "ticket-stack", what: "Ticket pile: tickets dealt out to the count, the ones past the limit in red", g: { kind: "ticket", place: "full", shape: "stack", seconds: 3, value: "273 TICKETS", limit: 8, label: "One broker, one show, sample figures", note: "Sample figures" } },
   { id: "dollar", what: "Dollar split: a bill sliced into where it goes, one part lifting out", g: { kind: "dollar", place: "full", seconds: 2.4, label: "Where each dollar goes, sample figures", parts: [{ name: "Wages", share: 42 }, { name: "Goods", share: 31 }, { name: "Rent", share: 12 }, { name: "Other", share: 7 }, { name: "Profit", share: 8 }], note: "Profit: 8 cents of every dollar" } },
+  { id: "product", what: "Product split: a product cut into slices, each as deep as its share of the price, the key one in amber", g: { kind: "product", place: "full", total: "$10", label: "Where the price of a sample box goes", note: "Sample figures", parts: [{ name: "The seller", value: "$2", share: 20 }, { name: "The factory", value: "$3", share: 30 }, { name: "Head office", value: "$5", share: 50, key: true }, { name: "The inventor", value: "$0", share: 0 }] } },
+  { id: "product-open", what: "Product split, first time: one slice named, the rest dark", g: { kind: "product", place: "full", label: "Who gets the rest?", note: "Sample figures", parts: [{ name: "The seller", value: "≈ $2", share: 20, key: true, now: true }, { share: 80, open: true, now: true }] } },
   { id: "price", what: "Price tag: it swings in and the price ticks up (red) or down (green)", g: { kind: "price", place: "corner", from: "$3.49", value: "$5.69", label: "A gallon of gas", note: "Sample figures" } },
   { id: "arrow", what: "Arrow: a big stock-chart arrow drawing itself up or down, the change landing at its head", g: { kind: "arrow", place: "over", direction: "down", value: "-62%", label: "Mall visits since 2019", note: "Sample figures" } },
   { id: "counter-then", what: "Counter, then and now: an old sum, then the same in today's dollars", g: { kind: "counter", place: "side", value: "$4,000", then: "≈ $98,000 TODAY", label: "A sum from 1870", note: "Sample figures" } },
