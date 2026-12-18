@@ -123,7 +123,7 @@ export function StyledTag({ shown, text, note, pop, out = 1, high = false, top =
       };
   return (
     <AbsoluteFill style={{ opacity: out }}>
-      <AbsoluteFill style={{ background: `linear-gradient(to ${top ? "bottom" : "top"}, rgba(8, 12, 20, 0.55) 0%, rgba(8, 12, 20, 0) 40%)`, opacity: Math.min(1, pop * 1.5) }} />
+      <AbsoluteFill style={{ background: `linear-gradient(to ${top ? "bottom" : "top"}, rgba(8, 12, 20, 0.75) 0%, rgba(8, 12, 20, 0.4) 22%, rgba(8, 12, 20, 0) 46%)`, opacity: Math.min(1, pop * 1.5) }} />
       <AbsoluteFill style={place}>
         {receipt ? (
           <Receipt shown={shown} note={note} size={Math.round(TAG.size(text) * 0.62)} pop={pop} />

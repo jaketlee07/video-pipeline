@@ -26,7 +26,8 @@ export function Graphic({ g }) {
   if (!Kind || frame < 0) return null;
   const until = (g.until ?? Infinity) - (g.at ?? 0);
   if (frame > until) return null;
-  const pop = spring({ frame, fps, config: { damping: 15, mass: 0.7 } });
+  // One that carries on from the shot before (`held`, src/beats.mjs) is there already.
+  const pop = g.held ? 1 : spring({ frame, fps, config: { damping: 15, mass: 0.7 } });
   const out = until === Infinity ? 1 : interpolate(frame, [until - 6, until], [1, 0], clamp);
   // The graphic's own move starts as its card lands, and takes `g.seconds` (1.6 s by default).
   const move = { frame: frame - 6, fps, seconds: g.seconds ?? 1.6 };

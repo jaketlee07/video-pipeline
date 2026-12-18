@@ -159,11 +159,15 @@ export function Website({ website }) {
 
   // Down to the marked words, or a gentle way down the page.
   const target = versions ? 0 : focus ? Math.min(maxScroll, Math.max(0, (focus.y + focus.height / 2) * scale - viewHeight * 0.45)) : Math.min(maxScroll, viewHeight * 0.5);
+  // Marked words far down (a long report's later page) open about a screen above
+  // them, never on the cover: the move still reads as a scroll, without seconds of
+  // title page or blank paper first.
+  const from = focus ? Math.max(0, target - viewHeight * 1.1) : 0;
   const scrollStart = 0.9 * fps + delay;
   const scrollEnd = focus
-    ? scrollStart + Math.min(durationInFrames * 0.4, Math.max(0.6 * fps, (target / 900) * fps))
+    ? scrollStart + Math.min(durationInFrames * 0.4, Math.max(0.6 * fps, ((target - from) / 900) * fps))
     : Math.max(1.2 * fps, durationInFrames * 0.6);
-  const scroll = interpolate(frame, [scrollStart, scrollEnd], [0, target], { ...clamp, easing: ease });
+  const scroll = interpolate(frame, [scrollStart, scrollEnd], [from, target], { ...clamp, easing: ease });
 
   // The push in: enough to make body text readable, less for a headline.
   // `zoom` on the pick (set by hand) goes closer, for small type on a wide page.

@@ -193,6 +193,9 @@ function TallyMap({ map }) {
 
 const STATE_ABBR = { Alabama: "Ala.", Arizona: "Ariz.", Arkansas: "Ark.", California: "Calif.", Colorado: "Colo.", Connecticut: "Conn.", Delaware: "Del.", Florida: "Fla.", Georgia: "Ga.", Illinois: "Ill.", Indiana: "Ind.", Kansas: "Kan.", Kentucky: "Ky.", Louisiana: "La.", Maryland: "Md.", Massachusetts: "Mass.", Michigan: "Mich.", Minnesota: "Minn.", Mississippi: "Miss.", Missouri: "Mo.", Montana: "Mont.", Nebraska: "Neb.", Nevada: "Nev.", "New Hampshire": "N.H.", "New Jersey": "N.J.", "New Mexico": "N.M.", "New York": "N.Y.", "North Carolina": "N.C.", "North Dakota": "N.D.", Oklahoma: "Okla.", Oregon: "Ore.", Pennsylvania: "Pa.", "Rhode Island": "R.I.", "South Carolina": "S.C.", "South Dakota": "S.D.", Tennessee: "Tenn.", Vermont: "Vt.", Virginia: "Va.", Washington: "Wash.", "West Virginia": "W.Va.", Wisconsin: "Wis.", Wyoming: "Wyo." };
 
+// The ring around a highlighted place too small to see, in pixels.
+const RING = 30;
+
 // Starts on the whole country and zooms to the places, which then get pins and labels.
 export function MapScene({ map }) {
   // A map rendered once ahead (src/prerender.mjs), played as a clip.
@@ -231,14 +234,16 @@ export function MapScene({ map }) {
   // and is left out only if it still can't fit.
   const settledAt = (pt) => [VIEW_W / 2 + (pt.x - to.cx) * to.scale, VIEW_H / 2 + (pt.y - to.cy) * to.scale];
   const labelSpots = [];
-  for (const l of [...map.labels].sort((a, b) => b.label.length - a.label.length)) {
+  // A ringed place keeps its ring clear, and its name goes just below or above it.
+  const blocked = map.labels.filter((l) => l.ring).map((l) => settledAt(l)).map(([x, y]) => ({ box: [x - RING - 6, y - RING - 6, x + RING + 6, y + RING + 6] }));
+  for (const l of [...map.labels].sort((a, b) => (b.ring ? 1 : 0) - (a.ring ? 1 : 0) || b.label.length - a.label.length)) {
     const [x, y] = settledAt(l);
     let spot = null;
     for (const size of [64, 46]) {
       const [w, h] = [l.label.length * size * 0.46, size * 0.9];
-      for (const dy of [0, -52, 52, -96, 96]) {
+      for (const dy of l.ring ? [RING + size * 0.95, -RING - 14, RING + size * 1.9] : [0, -52, 52, -96, 96]) {
         const box = [x - w / 2 - 8, y + dy - h, x + w / 2 + 8, y + dy + h * 0.2];
-        if (labelSpots.every(({ box: b }) => box[2] < b[0] || box[0] > b[2] || box[3] < b[1] || box[1] > b[3])) {
+        if ([...labelSpots, ...blocked].every(({ box: b }) => box[2] < b[0] || box[0] > b[2] || box[3] < b[1] || box[1] > b[3])) {
           spot = { label: l, dy, size, box };
           break;
         }
@@ -278,7 +283,18 @@ export function MapScene({ map }) {
           <path d={COUNTY_LINES} stroke={colors.mapCounty} strokeWidth={1.2} opacity={countyOpacity} {...thin} />
           <path d={STATE_LINES} stroke={colors.mapState} strokeWidth={2.2} {...thin} />
           <path d={NATION} stroke={colors.mapNation} strokeWidth={2.5} {...thin} />
+          {/* Named around the highlighted place: outlined above the state lines, never filled. */}
+          {(map.outlined ?? []).map((id) => (
+            <path key={`o${id}`} d={SHAPES.get(id)} stroke={colors.accent} strokeWidth={3} strokeDasharray="12 9" {...thin} />
+          ))}
         </g>
+        {/* A ring around a highlighted place too small to see at this zoom. */}
+        {map.labels
+          .filter((l) => l.ring)
+          .map((l, i) => {
+            const [x, y] = screen(l);
+            return <circle key={`ring${i}`} cx={x} cy={y} r={RING} fill="none" stroke={colors.accent} strokeWidth={6} opacity={interpolate(frame, [settled - 4, settled + 8], [0, 1], clamp)} />;
+          })}
         {map.style === "route" && map.points.length >= 2 && (
           <line
             x1={screen(map.points[0])[0]}

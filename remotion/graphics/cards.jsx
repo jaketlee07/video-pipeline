@@ -65,7 +65,8 @@ export function Sum({ g, move, box, size }) {
   const rule = progress(move, { delay: each * lines.length - 0.1, seconds: 0.35 });
   const res = progress(move, { delay: each * lines.length + 0.15, seconds: 0.7 });
   const opW = 60 * k;
-  const numW = 300 * k;
+  // As wide as the longest number, so a long one ("200 MILLION") never runs into its words.
+  const numW = Math.max(300 * k, ...[...lines, g.result].filter(Boolean).map((l) => String(l.value ?? "").length * rowH * 0.78 * 0.5));
   const row = (op, value, what, i, hot, p) => (
     <div key={i} style={{ display: "flex", alignItems: "baseline", height: rowH, opacity: Math.min(1, p * 2), transform: `translateX(${(1 - p) * -24}px)` }}>
       <div style={{ width: opW, fontFamily: fonts.figure, fontWeight: 800, fontSize: rowH * 0.6, color: colors.muted, textAlign: "center" }}>{op ?? ""}</div>
@@ -74,7 +75,7 @@ export function Sum({ g, move, box, size }) {
           {hot ? counted(value, p) : value}
         </Figure>
       </div>
-      <div style={{ marginLeft: 22 * k, fontFamily: fonts.body, fontWeight: 600, fontSize: rowH * 0.3, color: hot ? colors.text : colors.muted }}>{what}</div>
+      <div style={{ marginLeft: 28 * k, fontFamily: fonts.body, fontWeight: 600, fontSize: rowH * 0.36, color: hot ? colors.text : colors.muted, whiteSpace: "nowrap" }}>{what}</div>
     </div>
   );
   return (

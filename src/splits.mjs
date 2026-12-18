@@ -7,11 +7,15 @@
 // - a scene with no pick of its own, which would otherwise hold the shot before it
 //   for longer than that, gets one (`standIn`).
 //
-// Both come from the story's own pictures: the approved library first, then other
-// scenes' real photos and clips, never stock. Each must fit the scene's words and not
-// have been on screen in the last STAND_IN_GAP seconds. With none to spare, nothing
-// changes here, and a photo pushes in at its middle instead (remotion/scenes/Footage.jsx).
-// Plain code, no network and no Claude, so npm test checks it.
+// Both come from the approved library only (photos/library.json), never another
+// scene's pick and never stock. Other scenes' photos were matched on the name every
+// line shares, and put a 2009 day camp under 1948, Navy sailors under a DC girl and
+// a courthouse under an airline (Ticketmaster, Spirit, Girl Scouts, 2026-12). Each
+// must fit the scene's words and not have been on screen in the last STAND_IN_GAP
+// seconds. With none to spare, nothing changes here, and a photo pushes in at its
+// middle instead (remotion/scenes/Footage.jsx); the plan review adds a second picture
+// by hand where a hold is too long. Plain code, no network and no Claude, so npm test
+// checks it.
 
 export const SPLIT_SECONDS = 8;
 export const STAND_IN_GAP = 45;
@@ -60,8 +64,7 @@ export function planSplits(scenes, entries, startOf, library = []) {
     const from = startOf.get(s.id) ?? 0;
     for (const p of pick.kind === "set" ? pick.shots : [pick]) shown.push({ key: keyOf(p), from, to: from + lengthOf(s) });
   }
-  const others = [...entries.values()].map((e) => e.pick).filter((p) => single(p) && !STOCK_SOURCES.has(p.source) && !p.person);
-  const pool = [...new Map([...library.filter((p) => !p.person), ...others].map((p) => [keyOf(p), p])).values()];
+  const pool = [...new Map(library.filter((p) => !p.person && !STOCK_SOURCES.has(p.source)).map((p) => [keyOf(p), p])).values()];
   const free = (p, from, to) => !shown.some((x) => x.key === keyOf(p) && x.from - STAND_IN_GAP < to && from < x.to + STAND_IN_GAP);
   const find = (s, from, to, not = null) => {
     const about = `${s.visual ?? ""} ${s.place ?? ""} ${s.narration ?? ""}`;

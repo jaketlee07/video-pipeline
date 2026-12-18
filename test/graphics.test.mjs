@@ -6,7 +6,7 @@ import { mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { checkGraphic, spokenIn, yearsSaid } from "../src/beats.mjs";
+import { checkGraphic, numberAt, sliceTimes, spokenIn, yearsSaid } from "../src/beats.mjs";
 import { GRAPHICS, SAMPLES, specProblem, truthProblem } from "../src/graphics-catalog.mjs";
 import { proposals, proposeGraphics, waitingGraphics } from "../src/graphics-proposals.mjs";
 
@@ -28,6 +28,12 @@ test("a graphic's fields are checked before the narration is", () => {
   assert.match(specProblem("stamp", "over", { value: "NEVER EVER APPROVED" }), /longer than 14/);
   assert.match(specProblem("sum", "side", { lines: [{ value: "$2,000" }, { op: "+", value: "$400" }], result: { value: "$2,500" } }), /doesn't add up/);
   assert.equal(specProblem("sum", "side", { lines: [{ value: "$2,000" }, { op: "+", value: "$400" }], result: { value: "$2,400" } }), null);
+  // At their scale: millions times dollars makes billions, and "M" after a number is millions.
+  assert.equal(specProblem("sum", "side", { lines: [{ value: "200 MILLION" }, { op: "×", value: "$6" }], result: { value: "$1.2 BILLION" } }), null);
+  assert.equal(specProblem("sum", "side", { lines: [{ value: "$4.5M" }, { op: "÷", value: "4.4M PACKAGES" }], result: { value: "≈ $1" } }), null);
+  assert.match(specProblem("sum", "side", { lines: [{ value: "200 MILLION" }, { op: "×", value: "$6" }], result: { value: "$1.2 MILLION" } }), /doesn't add up/);
+  // A word that only starts with a scale letter isn't one: 12 MONTHS is twelve.
+  assert.equal(specProblem("sum", "side", { lines: [{ value: "12 MONTHS" }, { op: "×", value: "$5" }], result: { value: "$60" } }), null);
   assert.match(specProblem("dollar", "full", { parts: [{ name: "Wages", share: 60 }, { name: "Profit", share: 30 }] }), /90 cents/);
   assert.match(specProblem("redact", "full", { text: "Nothing hidden here." }), /double brackets/);
   assert.match(specProblem("fees", "side", { lines: [{ text: "Service", amount: "$14" }, { text: "Resale", amount: "$31" }], total: { amount: "$54" } }), /don't add up/);
@@ -116,4 +122,49 @@ test("a manifest or a queue counts as new once something on it has changed", () 
   assert.notEqual(manifest.state(blank), manifest.state({ items: [{ name: "Jets", to: "Their owners" }, { name: "Slots" }] }));
   assert.notEqual(queue.state({ items: [{ name: "Lender" }, { name: "Points" }] }), queue.state({ items: [{ name: "Lender", served: true }, { name: "Points" }] }));
   assert.notEqual(GRAPHICS.quote.state({ quote: "It is not for sale." }), GRAPHICS.quote.state({ quote: "It will not be shared." }));
+});
+
+test("dollars and cents are heard in words", () => {
+  const said = (text) => spokenIn(wordsOf(text), 0, Infinity);
+  const split = said("On a five-dollar box, a dollar forty-five went to the baker. A dollar ten went to troops. Ten cents went to operations. And two dollars and thirty-five cents went to services.");
+  for (const n of [5, 1.45, 1.1, 0.1, 2.35]) assert.notEqual(numberAt(split, n), null, `$${n}`);
+  for (const n of [1.35, 2.45, 0.45, 3.35]) assert.equal(numberAt(split, n), null, `$${n}`);
+  assert.equal(numberAt(said("It took a dollar and ten people."), 1.1), null);
+  assert.equal(numberAt(said("It cost two dollars thirty million times."), 2.3), null);
+});
+
+test("a product's slices add up, match their amounts, and come out as they're named", () => {
+  const parts = [{ name: "Baker", value: "$1.45", share: 29 }, { name: "Troop", value: "$1.10", share: 22 }, { name: "Council", value: "$2.45", share: 49, key: true }];
+  assert.equal(specProblem("product", "full", { total: "$5", parts }), null);
+  assert.match(specProblem("product", "full", { parts: parts.slice(0, 2) }), /51 percent/);
+  assert.match(specProblem("product", "full", { total: "$5", parts: [{ ...parts[0], share: 49 }, parts[1], { ...parts[2], share: 29 }] }), /isn't 49 percent/);
+  assert.match(specProblem("product", "full", { parts: [{ name: "Troop", share: 20 }, { share: 80 }] }), /both who gets it/);
+  assert.equal(specProblem("product", "full", { parts: [{ name: "Troop", value: "≈ $1", share: 20 }, { share: 80, open: true }, { name: "National", value: "$0", share: 0 }] }), null);
+
+  const words = wordsOf("The baker got a dollar forty-five and the troop got a dollar ten.");
+  const said = spokenIn(words, 0, Infinity);
+  const shot = { start: 0, end: 10, narration: "The baker got a dollar forty-five and the troop got a dollar ten.", page: "", tagsOnly: false };
+  const landing = { parts: [{ ...parts[0], now: true }, { ...parts[1], now: true, cue: "the troop got" }, { share: 49, open: true }] };
+  assert.deepEqual(sliceTimes(landing, said), [0.75, 1.75, null]);
+  const plan = { graphic: "product", place: "full", spec: JSON.stringify({ ...landing, image: "made-up.png" }), cue: "The baker got" };
+  assert.match(checkGraphic(plan, shot, { said, wholeSaid: said, words }).problem, /no product photo/);
+  assert.equal(checkGraphic(plan, shot, { said, wholeSaid: said, words, product: { image: "photos/box-front.png", ratio: 0.6 } }).g.image, "photos/box-front.png");
+});
+
+test("a product coming back may show what was said earlier, but not what's still to come", () => {
+  const words = [...wordsOf("The baker got a dollar forty-five."), ...wordsOf("And two dollars and fifty-five cents went to the council.", 10), ...wordsOf("A dollar went to the troop.", 20)];
+  const shot = { start: 10, end: 19, narration: "", page: "", tagsOnly: false };
+  const said = spokenIn(words, shot.start, shot.end);
+  const wholeSaid = spokenIn(words, 0, Infinity);
+  const plan = (parts, more = {}) => checkGraphic({ graphic: "product", place: "full", spec: { parts, ...more }, cue: "two dollars" }, shot, { said, wholeSaid, words, product: { image: "x.png" } }).problem;
+  const [baker, council] = [{ name: "Baker", value: "$1.45", share: 29 }, { name: "Council", value: "$2.55", share: 51 }];
+  assert.equal(plan([baker, { ...council, now: true }, { share: 20 }]), undefined);
+  assert.match(plan([{ ...baker, now: true }, council, { share: 20 }]), /"\$1.45" isn't said in the shot/);
+  assert.match(plan([{ ...baker, value: "$1.95", share: 29 }, { ...council, now: true }, { share: 20 }]), /"\$1.95" isn't said by then/);
+  assert.equal(plan([{ ...baker, key: true }, { share: 71, open: true }], { still: true }), undefined);
+});
+
+test("a product is new again once another slice is named", () => {
+  const { state } = GRAPHICS.product;
+  assert.notEqual(state({ parts: [{ share: 20 }, { share: 80, open: true }] }), state({ parts: [{ share: 20, name: "Troop", value: "$1" }, { share: 80, open: true }] }));
 });

@@ -7,6 +7,10 @@
 //   photo     a free-licensed image to download: a Wikimedia Commons file, a
 //             public-domain government portrait, a company press-kit headshot.
 //             { id, kind, url, shows, person?, source, author, license, pageURL }
+//             `front: [[x, y], ...]`, the four corners of a product's front as
+//             shares of the photo (top left, top right, bottom right, bottom
+//             left), also saves that front straightened, for the `product`
+//             graphic (remotion/graphics/product.jsx).
 //   clipping  a news article's headline and photo, captured with the outlet's
 //             page around it (src/website.mjs), credited to the outlet on screen.
 //             { id, kind, url, shows, person?, source }
@@ -85,6 +89,22 @@ async function fetchOne(dir, e) {
   return { error: `unknown kind "${e.kind}"` };
 }
 
+/**
+ * A flat front (a box, a book) seen at an angle, straightened: `corners` are its
+ * corners as shares of the photo, clockwise from the top left. Writes `out` (PNG,
+ * `height` tall) and returns its width over its height, read from its sides.
+ */
+export function straighten(file, corners, out, height = 1240) {
+  const [w, h] = sizeOf(file);
+  const px = corners.map(([x, y]) => [x * w, y * h]);
+  const side = (a, b) => Math.hypot(px[a][0] - px[b][0], px[a][1] - px[b][1]);
+  const ratio = (side(0, 1) + side(3, 2)) / (side(0, 3) + side(1, 2));
+  // ffmpeg names the corners top left, top right, bottom left, bottom right.
+  const [tl, tr, br, bl] = px.map((p) => p.map((n) => n.toFixed(2)).join(":"));
+  execFileSync("ffmpeg", ["-v", "error", "-y", "-i", file, "-vf", `perspective=${tl}:${tr}:${bl}:${br}:interpolation=cubic:sense=source,scale=${Math.round(height * ratio)}:${height}:flags=lanczos`, "-frames:v", "1", out]);
+  return Number(ratio.toFixed(4));
+}
+
 // A logo's plain background (the colour at its corners) made transparent, filled
 // in from the edges so the same colour inside the mark (a mascot's white eyes)
 // stays, then trimmed to what's left.
@@ -158,6 +178,10 @@ async function main() {
       [got.width, got.height] = sizeOf(full).map((n) => Math.round(n / k));
     }
     if (e.kind === "logo" && e.cutout) [got.width, got.height] = await cutOut(join(dir, got.file));
+    if (e.front) {
+      got.frontFile = `photos/${e.id}-front.png`;
+      got.frontRatio = straighten(join(dir, got.file), e.front, join(dir, got.frontFile));
+    }
     const { url, recording, at, ...rest } = e;
     library.push({ ...rest, ...got, pageURL: e.pageURL ?? e.url ?? null, credit: creditFor(e), from: e });
     console.log(`  ${e.id}: ${e.kind}, ${got.width}×${got.height}`);

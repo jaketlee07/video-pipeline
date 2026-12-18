@@ -24,7 +24,7 @@ import { betaZodOutputFormat } from "@anthropic-ai/sdk/helpers/beta/zod";
 import { z } from "zod";
 import { ask, prompt } from "./claude.mjs";
 import { directionFor } from "./direction.mjs";
-import { catalogText, GRAPHICS, PLACES, specProblem, truthProblem } from "./graphics-catalog.mjs";
+import { catalogText, GRAPHICS, landingParts, PLACES, specProblem, truthProblem } from "./graphics-catalog.mjs";
 import { prepareLogos } from "./logos.mjs";
 import { clock } from "./parts.mjs";
 import { groundNames, overlaps, siteMark, tagBox, W } from "../remotion/screen.js";
@@ -58,6 +58,8 @@ const LABEL_AT = 0.35;
 // to play its move and be read.
 const GRAPHIC_SECONDS = 5.5;
 const GRAPHIC_MIN = 2.6;
+// One that carries on from the shot before is there already, so it needs less.
+const GRAPHIC_CARRIED = 1.8;
 // A full graphic hides its shot. The shot never shows for less than this before
 // it or after it: a page that flashes for half a second reads as a glitch (Six
 // Flags, 4:45 and 10:44, 2026-12-14). The graphic starts with the shot or holds
@@ -168,6 +170,31 @@ function spokenFraction(said, i) {
   if (parts[j] === "and" && parts[j + 1] === "a" && parts[j + 2] === "half") return whole + 0.5;
   return null;
 }
+// Dollars and cents said in words: "a dollar forty-five" (1.45), "two dollars and
+// thirty-five cents" (2.35), "ten cents" (0.10). A price's slices are said this way,
+// and a "$1.45" tag was dropped as unsaid without it (Girl Scout cookies, 2026-12-17).
+function spokenMoney(said, i) {
+  const parts = said.slice(i, i + 10).flatMap((w) => w.text.split(/[-\u2010-\u2014]/).map(plainWord).filter(Boolean));
+  // A number under a hundred from parts[j]: its value and where it ends.
+  const small = (j) => {
+    if (parts[j] in TEENS) return [TEENS[parts[j]], j + 1];
+    if (parts[j] in TENS) return parts[j + 1] in UNITS ? [TENS[parts[j]] + UNITS[parts[j + 1]], j + 2] : [TENS[parts[j]], j + 1];
+    if (parts[j] in UNITS) return [UNITS[parts[j]], j + 1];
+    return null;
+  };
+  const first = ["a", "one"].includes(parts[0]) && parts[1] === "dollar" ? [1, 1] : small(0);
+  if (!first) return null;
+  const [n, j] = first;
+  if (parts[j] === "cents" || parts[j] === "cent") return n / 100;
+  if (parts[j] !== "dollar" && parts[j] !== "dollars") return null;
+  const joined = parts[j + 1] === "and";
+  const cents = small(joined ? j + 2 : j + 1);
+  // "a dollar and ten people" isn't $1.10: with an "and", the cents are named.
+  // Dollars alone: "a five-dollar box".
+  if (!cents || (joined && parts[cents[1]] !== "cents") || /^(hundred|thousand|million|billion|percent)$/.test(parts[cents[1]] ?? "")) return n;
+  // "a dollar five" is said "a dollar oh five": a bare unit after it is something else.
+  return cents[0] >= 10 || parts[cents[1]] === "cents" ? n + cents[0] / 100 : n;
+}
 const sameAtScale = (value, n) => Number.isFinite(n) && n !== 0 && [1, 1e3, 1e6, 1e9].some((k) => Math.abs(Math.abs(value) / k - n) <= 0.005 * n);
 
 // When the narrator says that number, at any scale ("12.7" in "12.7 million"),
@@ -180,6 +207,8 @@ export function numberAt(said, value) {
     // A run is said whole ("four hundred thousand"), while a tag may be short ("$400K").
     const run = spokenRun(said, i);
     if (sameAtScale(value, n) || (run && (sameAtScale(value, run) || sameAtScale(run, value)))) return w.at;
+    const money = spokenMoney(said, i);
+    if (money != null && Math.abs(money - value) < 0.005) return w.at;
     const fraction = spokenFraction(said, i);
     if (fraction != null && (sameAtScale(value, fraction) || sameAtScale(fraction, value))) return w.at;
   }
@@ -476,6 +505,7 @@ export async function planBeats({ video, dir, plan, timing, scenes, pickOf, cut 
   const byShot = new Map(shots.map((s) => [s.id, s]));
   const wholeSaid = spokenIn(timing.words, 0, Infinity);
   const years = yearsSaid(wholeSaid);
+  const product = productPicture(dir);
   const kept = [];
   const dropped = [];
   for (const b of raw) {
@@ -491,7 +521,7 @@ export async function planBeats({ video, dir, plan, timing, scenes, pickOf, cut 
       continue;
     }
     if (b.kind === "graphic") {
-      const checked = checkGraphic(b, shot, { said, wholeSaid, words: timing.words, years });
+      const checked = checkGraphic(b, shot, { said, wholeSaid, words: timing.words, years, product });
       if (checked.problem) {
         drop(checked.problem);
         continue;
@@ -555,6 +585,7 @@ export async function planBeats({ video, dir, plan, timing, scenes, pickOf, cut 
   const shown = new Map();
   // Graphics vary: never the same kind twice in a row, nor the same one twice in a video.
   let lastGraphic = null;
+  let heldTo = null;
   const graphicsShown = new Set();
   for (const shot of [...shots].sort((a, b) => a.start - b.start)) {
     const length = shot.end - shot.start;
@@ -573,8 +604,11 @@ export async function planBeats({ video, dir, plan, timing, scenes, pickOf, cut 
     // while it's up no other beat comes in.
     // A manifest or a queue may come back once something on it has changed.
     const sameAs = (b) => `${b.graphic}|${String(b.g.value ?? b.g.label ?? "").toUpperCase()}|${GRAPHICS[b.graphic]?.state?.(b.g) ?? ""}`;
-    const fits = (b) => length - b.at >= GRAPHIC_MIN && lineAt - b.at >= GRAPHIC_MIN;
-    const fresh = (b) => b.graphic !== lastGraphic && !graphicsShown.has(sameAs(b));
+    // One already on screen as the shot starts needs less time than one coming in.
+    const least = (b) => (carriesOn(heldTo, b, shot) ? GRAPHIC_CARRIED : GRAPHIC_MIN);
+    const fits = (b) => length - b.at >= least(b) && lineAt - b.at >= least(b);
+    // A product being cut may also carry on into the next shot.
+    const fresh = (b) => (b.graphic !== lastGraphic || GRAPHICS[b.graphic]?.follows) && !graphicsShown.has(sameAs(b));
     const graphic = list.find((b) => b.kind === "graphic" && fits(b) && fresh(b)) ?? null;
     for (const b of list.filter((x) => x.kind === "graphic" && x !== graphic)) dropped.push(`graphic "${b.graphic}" in scene ${shot.id}: ${!fits(b) ? "too close to the end of its shot or its key line" : !fresh(b) ? (b.graphic === lastGraphic ? "the same graphic as the one before" : "the same graphic as earlier in the video") : "one graphic a shot"}`);
     if (graphic) {
@@ -588,8 +622,21 @@ export async function planBeats({ video, dir, plan, timing, scenes, pickOf, cut 
       const said = spokenIn(timing.words, shot.start, shot.end);
       const numbers = (GRAPHICS[graphic.graphic].said(graphic.g) ?? []).flatMap((t) => String(t ?? "").match(/\d[\d,]*(\.\d+)?/g) ?? []).concat(String(graphic.g.note ?? "").match(/\d[\d,]*(\.\d+)?/g) ?? []);
       const times = numbers.map((n) => numberAt(said, Number(n.replace(/,/g, "")))).filter((t) => t != null);
+      // A product's slices each come out as they're named.
+      const landing = graphic.graphic === "product" ? sliceTimes(graphic.g, said) : [];
+      times.push(...landing.filter((t) => t != null));
       Object.assign(graphic, graphicSpan({ at: graphic.at, place: graphic.g?.place ?? graphic.place, lastSaid: graphic.g.hold ? onScreen : times.length ? Math.max(...times) : null }, onScreen, lineAt));
-    }
+      if (landing.length) graphic.g = { ...graphic.g, parts: graphic.g.parts.map((p, i) => (landing[i] == null ? p : { ...p, on: Math.max(0.2, landing[i] - graphic.at - 0.35) })) };
+      // Carrying straight on from the shot before: already there, no second entrance.
+      const before = heldTo;
+      heldTo = GRAPHICS[graphic.graphic].follows && graphic.until >= length ? { kind: graphic.graphic, g: graphic.g, end: shot.end } : null;
+      if (graphic.at === 0 && carriesOn(before, graphic, shot)) graphic.g = { ...graphic.g, held: true };
+      // A full-screen graphic cued in its shot's first moments starts with the shot,
+      // never after a flash of the picture under it (1.5 s of the box photo before a
+      // counter, 2026-12-18); on the video's very first frame it's there already,
+      // never fading in from empty ground.
+      if (graphic.g.place === "full" && graphic.at < 0.6) Object.assign(graphic, { at: 0, ...(shot.start === 0 ? { g: { ...graphic.g, held: true } } : {}) });
+    } else heldTo = null;
     list = list.filter((b) => {
       if (b.kind === "graphic") return false;
       if (graphic && b.at >= graphic.at - 0.3 && b.at <= graphic.until) {
@@ -665,7 +712,7 @@ export async function planBeats({ video, dir, plan, timing, scenes, pickOf, cut 
  * so it never covers the words or names the shot shows. `said` is the shot's
  * words, `wholeSaid` the whole video's, `words` the timing words.
  */
-export function checkGraphic(b, shot, { said, wholeSaid, words, years = yearsSaid(wholeSaid) }) {
+export function checkGraphic(b, shot, { said, wholeSaid, words, years = yearsSaid(wholeSaid), product = null }) {
   let g;
   try {
     g = typeof b.spec === "string" ? JSON.parse(b.spec) : b.spec;
@@ -678,6 +725,7 @@ export function checkGraphic(b, shot, { said, wholeSaid, words, years = yearsSai
     truthProblem(b.graphic, g, {
       // At any scale either way: "$400K" for a "$400,000" said.
       numberSaid: (n) => [1, 1e3, 1e6, 1e9].some((k) => numberAt(said, n * k) != null),
+      numberSaidSoFar: (n) => [1, 1e3, 1e6, 1e9].some((k) => numberAt(wholeSaid.filter((w) => w.at < shot.end), n * k) != null),
       yearSaid: (n) => years.has(n),
       named: (name) => namedBy(words, name, shot.end),
       text: `${shot.narration ?? ""} ${shot.page ?? ""}`,
@@ -686,8 +734,37 @@ export function checkGraphic(b, shot, { said, wholeSaid, words, years = yearsSai
   const at = cueAt(said, b.cue);
   if (at == null) return { problem: "its cue isn't in the narration" };
   // The planner's own fields, with nothing the renderer would take from elsewhere (a photo file).
-  const { photo, ...own } = g;
-  return { g: { ...own, kind: b.graphic, place: b.place }, at };
+  const { photo, image, ratio, credit, held, ...own } = g;
+  if (!GRAPHICS[b.graphic].picture) return { g: { ...own, kind: b.graphic, place: b.place }, at };
+  if (!product) return { problem: "the video has no product photo (an entry with `front` in photos/sources.json, then npm run library)" };
+  return { g: { ...own, kind: b.graphic, place: b.place, ...product }, at };
+}
+
+// Whether a graphic goes straight on from the same one in the shot before (`held`:
+// its kind, its fields and when its shot ended): the same thing, cut the same way.
+function carriesOn(held, b, shot) {
+  if (!held || held.kind !== b.graphic || held.g.place !== b.g.place || Math.abs(held.end - shot.start) > 0.1) return false;
+  const shares = (g) => (g.parts ?? []).map((p) => p.share).join();
+  return (held.g.label ?? "") === (b.g.label ?? "") && shares(held.g) === shares(b.g);
+}
+
+// When each slice of a product is named, in seconds from the shot's start: at its
+// cue, else when its amount is said; null for one that doesn't land in this shot.
+export function sliceTimes(g, said) {
+  const landing = landingParts(g);
+  return g.parts.map((p) => {
+    if (!landing.includes(p)) return null;
+    const n = numberIn(p.value);
+    return cueAt(said, p.cue) ?? (n == null ? null : numberAt(said, n));
+  });
+}
+
+// The video's product photo for the `product` graphic: the first in the photo
+// library with its front straightened (src/library.mjs), and its credit.
+export function productPicture(dir) {
+  const path = join(dir, "photos", "library.json");
+  const r = existsSync(path) ? JSON.parse(readFileSync(path, "utf8")).find((e) => e.frontFile) : null;
+  return r ? { image: r.frontFile, ratio: r.frontRatio, ...(r.credit ? { credit: r.credit } : {}) } : null;
 }
 
 // The logos the beats show, for the description's credits (src/credits.mjs).
@@ -696,4 +773,11 @@ export function beatLogos(dir) {
   if (!existsSync(path)) return [];
   const { beats = [], logos = [] } = JSON.parse(readFileSync(path, "utf8"));
   return beats.filter((b) => b.kind === "logo").map((b) => ({ scene: b.shot, logo: logos.find((l) => l.brand === b.brand) })).filter((x) => x.logo?.file);
+}
+
+// The photos the graphics draw (a product cut into its price), for the credits too.
+export function beatPictures(dir) {
+  const path = join(dir, "beats.json");
+  if (!existsSync(path)) return [];
+  return (JSON.parse(readFileSync(path, "utf8")).beats ?? []).filter((b) => b.kind === "graphic" && b.g?.image).map((b) => ({ scene: b.shot, image: b.g.image }));
 }

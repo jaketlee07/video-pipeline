@@ -14,7 +14,7 @@
 // from outside them for the wrong place or time (src/prompts/vet.md), and drops it
 // if it finds plates, signs or script from abroad, masks or another brand. No pick
 // beats a loose one. A picture that would stay up past about 8 s gets a second
-// picture or a stand-in from the story's own (src/splits.mjs). footage.json lists
+// picture or a stand-in from the approved library (src/splits.mjs). footage.json lists
 // each pick with its runners-up, plus the credits for the video description.
 // Scenes where nothing fits hold the shot before them or get a graphic.
 //
@@ -176,9 +176,12 @@ async function still(url) {
   const local = !/^https?:/.test(url);
   const source = local ? url : join(tmpdir(), `video-pipeline-still-${process.pid}-${stills++}`);
   if (!local) {
+    // A download cut off partway ("terminated") counts as no still, like a refused one:
+    // left uncaught, it ended a run after five batches of picks (2026-12-17).
     const res = await fetch(url, { headers: { "User-Agent": agentFor(url) } }).catch(() => null);
-    if (!res?.ok) return null;
-    writeFileSync(source, Buffer.from(await res.arrayBuffer()));
+    const body = res?.ok ? await res.arrayBuffer().catch(() => null) : null;
+    if (!body) return null;
+    writeFileSync(source, Buffer.from(body));
   }
   try {
     const args = ["-v", "error", "-nostdin", "-i", source, "-vf", "scale=480:-2", "-frames:v", "1", "-f", "image2", "-c:v", "mjpeg", "-q:v", "4", "-"];
@@ -506,22 +509,26 @@ const sceneList = (scenes, tried = new Map()) =>
     })
     .join("\n\n");
 
-// The search plans paid for so far in this run, kept in footage/searches.json until
-// the picks are made: a run that stops while searching (Wikimedia Commons too busy,
-// 2026-12-16) then picks up with the same plans, whose finished searches are cached,
-// instead of paying for new ones.
+// The search plans and picks paid for so far in this run, kept in footage/searches.json
+// until the run is done: a run that stops partway (Wikimedia Commons too busy,
+// 2026-12-16; a download cut off, 2026-12-17) then picks up with the same answers,
+// whose finished searches are cached, instead of paying for them again. A pick's
+// key covers its pictures too, so it's reused only for the same candidates.
 let plansPath = null;
+const readPlans = () => (plansPath && existsSync(plansPath) ? JSON.parse(readFileSync(plansPath, "utf8")) : {});
 async function planned(request) {
-  const key = createHash("sha256").update(`${request.label}\n${request.user}`).digest("hex").slice(0, 16);
-  const plans = plansPath && existsSync(plansPath) ? JSON.parse(readFileSync(plansPath, "utf8")) : {};
-  if (plans[key]) {
+  const asked = typeof request.user === "string" ? request.user : JSON.stringify(request.user);
+  const key = createHash("sha256").update(`${request.label}\n${asked}`).digest("hex").slice(0, 16);
+  const kept = readPlans()[key];
+  if (kept) {
     console.log(`   ${request.label}: kept from the run that stopped`);
-    return plans[key];
+    return kept;
   }
   const reply = await ask(request);
   if (plansPath) {
+    // Read again: calls running side by side each add their own answer.
     mkdirSync(dirname(plansPath), { recursive: true });
-    writeFileSync(plansPath, JSON.stringify({ ...plans, [key]: reply }));
+    writeFileSync(plansPath, JSON.stringify({ ...readPlans(), [key]: reply }));
   }
   return reply;
 }
@@ -650,7 +657,7 @@ export async function pickFootage(title, scenes, all, hook) {
       content.push({ type: "text", text: `\n## Scene ${scene.id} (${scene.type}, ${scene.seconds} seconds)\nOn screen: ${scene.visual}${place}${person}${first}\nNarration: ${scene.narration}` });
       const list = [];
       for (const c of candidates.get(scene.id)) {
-        const sheet = c.encodings ? await shotSheet(c, scene.seconds, c.stills) : null;
+        const sheet = c.encodings ? await shotSheet(c, scene.seconds, c.stills).catch(() => null) : null;
         const image = c.encodings ? sheet?.image : await still(c.thumbnail);
         if (!image) continue;
         list.push(sheet ? { ...c, windows: sheet.windows } : c);
@@ -660,7 +667,7 @@ export async function pickFootage(title, scenes, all, hook) {
       }
       shown.set(scene.id, list);
     }
-    const reply = await ask({
+    const reply = await planned({
       label: `footage, scenes ${group[0].id}-${group.at(-1).id}`,
       effort: "medium",
       maxTokens: 16000,
@@ -670,7 +677,7 @@ export async function pickFootage(title, scenes, all, hook) {
     });
     for (const { scene, candidate, shot, fit } of Picks.parse(JSON.parse(reply)).picks) {
       // No pick rather than the least wrong one (the 2026-12-08 review): the scene then
-      // gets the story's own photo or holds the shot before it (src/splits.mjs).
+      // gets an approved library photo or holds the shot before it (src/splits.mjs).
       if (candidate && fit === "loose") {
         loose.push(scene);
         chosen.set(scene, null);
@@ -1158,7 +1165,7 @@ async function main() {
     else console.log(`  Scene ${s.id}: shows "${nameOf(s.pick)}" rather than hold the shot before for ${s.seconds.toFixed(1)} s`);
   }
   const long = scenes.filter((s) => ["image", "stock"].includes(entries.get(s.id)?.type) && isSingle(entries.get(s.id)?.pick) && !entries.get(s.id).then && s.seconds > SPLIT_SECONDS && !s.person);
-  if (long.length) console.log(`  One picture for over ${SPLIT_SECONDS} s with none of the story's own to cut to: scenes ${long.map((s) => s.id).join(", ")} (photos push in at the middle; a second library photo would be better)`);
+  if (long.length) console.log(`  One picture for over ${SPLIT_SECONDS} s with no library photo to cut to: scenes ${long.map((s) => s.id).join(", ")} (photos push in at the middle; a second library photo would be better)`);
 
   const { all, sets, picks, credits } = save();
 

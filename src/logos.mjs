@@ -5,7 +5,7 @@
 import { execFileSync } from "node:child_process";
 import { existsSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { politeFetch, USER_AGENT } from "./commons.mjs";
+import { plainText, politeFetch, USER_AGENT } from "./commons.mjs";
 
 // Wikidata properties: logo image, then seal image.
 const IMAGES = [
@@ -23,7 +23,6 @@ async function json(url) {
   return res.json();
 }
 
-const plainText = (html = "") => html.replace(/<[^>]+>/g, "").replace(/\s+/g, " ").trim();
 const wordsOf = (text) => text.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
 
 // Whether a Wikidata item is the party on the card: they share a word that

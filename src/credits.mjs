@@ -5,8 +5,8 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { beatLogos } from "./beats.mjs";
-import { USER_AGENT } from "./commons.mjs";
+import { beatLogos, beatPictures } from "./beats.mjs";
+import { decodeEntities, USER_AGENT } from "./commons.mjs";
 
 export const NEEDS_CREDIT = (license) => license && !/^(public domain|cc0|pixabay)/i.test(license);
 
@@ -52,7 +52,7 @@ export async function shortLink(url) {
 // Wikimedia Commons is the default source, so only other sources are named. A
 // long aside in brackets after the name ("Mr. Matté (if there is an issue with this
 // image, contact me…)") is dropped, since cutting it at 60 characters left half of it.
-const authorName = (author) => (author ?? "unknown").replace(/\s*\([^)]{20,}(\)|$).*$/s, "").slice(0, 60).replace(/[\s;,]+$/, "");
+const authorName = (author) => decodeEntities(author ?? "unknown").replace(/\s*\([^)]{20,}(\)|$).*$/s, "").slice(0, 60).replace(/[\s;,]+$/, "");
 const creditLine = async (what, c) =>
   `${what}: ${authorName(c.author)}, ${c.license}${c.source === "Wikimedia Commons" ? "" : `, ${c.source}`}: ${await shortLink(c.pageURL)}`;
 
@@ -152,6 +152,13 @@ export async function creditsFor({ dir, plan, footage, sceneIds = null, extraPic
   for (const { scene, logo } of beatLogos(dir)) {
     if (!shown(scene) || !NEEDS_CREDIT(logo.license) || credited.has(logo.file)) continue;
     credited.set(logo.file, await creditLine(logo.kind === "seal" ? "Seal" : "Logo", logo));
+  }
+  // The product photo a graphic cuts up (src/beats.mjs), from the photo library.
+  const library = pictureRecords(dir);
+  for (const { scene, image } of beatPictures(dir)) {
+    const r = [...library.values()].find((x) => x.frontFile === image);
+    if (!shown(scene) || !r || !NEEDS_CREDIT(r.license) || credited.has(r.id)) continue;
+    credited.set(r.id, (await creditLine("Photo", r)).replace(/: (https?:\/\/\S+)$/, " (cropped): $1"));
   }
   const credits = joinCredits(credited.values());
   // Clips and stills from official meeting recordings, credited to whoever posted

@@ -42,21 +42,36 @@ export async function politeFetch(url, init = {}) {
 // Commons also refuses with an ordinary 200 and an error inside ("Search is
 // currently too busy"). Read as an answer, that's no photos found, kept in the
 // cache for a day (Spirit, 2026-12-16). So it waits `wait` seconds and asks again,
-// doubling up to a minute, and after six tries it stops the run instead.
+// doubling up to a minute, and after ten tries (about six minutes) it stops the run
+// instead. Questions go one at a time, each after the last was answered: sent two
+// seconds apart whatever was still open, they were refused run after run (Girl
+// Scout cookies, 2026-12-17).
 const BUSY = /too-busy|ratelimited|maxlag|readonly|timeout/i;
-export async function api(params, { wait = 5 } = {}) {
+const TRIES = 10;
+let asking = Promise.resolve();
+export function api(params, options) {
+  const answer = asking.then(() => askCommons(params, options));
+  asking = answer.catch(() => {});
+  return answer;
+}
+async function askCommons(params, { wait = 5 } = {}) {
   const url = `https://commons.wikimedia.org/w/api.php?${new URLSearchParams({ action: "query", format: "json", formatversion: "2", ...params })}`;
-  for (let attempt = 0; ; attempt++) {
+  for (let attempt = 1; ; attempt++) {
     const res = await politeFetch(url, { headers: { "User-Agent": USER_AGENT } });
     if (!res.ok) throw new Error(`Wikimedia Commons ${res.status}: ${(await res.text()).slice(0, 200)}`);
     const data = await res.json();
     if (!data.error) return data;
-    if (!BUSY.test(data.error.code ?? "") || attempt === 5) throw new Error(`Wikimedia Commons: ${data.error.info ?? data.error.code}`);
-    await new Promise((r) => setTimeout(r, 1000 * Math.min(60, wait * 2 ** attempt)));
+    if (!BUSY.test(data.error.code ?? "") || attempt === TRIES) throw new Error(`Wikimedia Commons: ${data.error.info ?? data.error.code}`);
+    await new Promise((r) => setTimeout(r, 1000 * Math.min(60, wait * 2 ** (attempt - 1))));
   }
 }
 
-const plainText = (html = "") => html.replace(/<[^>]+>/g, "").replace(/\s+/g, " ").trim();
+// Commons gives authors as HTML: "Peter &amp; Joyce Grace" went into a description and
+// onto the screen (Girl Scouts, 2026-12-17). Tags are dropped and entities decoded.
+const ENTITIES = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " " };
+export const decodeEntities = (text = "") =>
+  String(text).replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);/gi, (m, e) => (e[0] === "#" ? String.fromCodePoint(e[1].toLowerCase() === "x" ? parseInt(e.slice(2), 16) : Number(e.slice(1))) : ENTITIES[e.toLowerCase()] ?? m));
+export const plainText = (html = "") => decodeEntities(html.replace(/<[^>]+>/g, "")).replace(/\s+/g, " ").trim();
 
 // Search results are cached for a day, in `dir`.
 export function cached(dir, kind, query) {

@@ -15,7 +15,8 @@
 // is a mismatch or unsourced, so a wrong number never costs credits.
 //
 // Each paragraph's audio is kept in media/<slug>/voice/, so a rerun only pays for
-// paragraphs that are new or changed.
+// paragraphs that are new or changed. A word the voice gets wrong is respelled for
+// it alone in media/<slug>/say.json (src/say.mjs).
 import { createHash } from "node:crypto";
 import { execFileSync, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -29,6 +30,7 @@ import { prompt, totalSpent } from "./claude.mjs";
 import { APPROVED, findVideo, getMarkdown, pageSection, setSection } from "./notion.mjs";
 import { videoDir } from "./paths.mjs";
 import { NUMBER_ROOM, QUIET_LEVEL, numberEnding, numberPauses, quietMiddle, quietSpot, shiftAt } from "./pauses.mjs";
+import { respell, sayings } from "./say.mjs";
 import { parseScript, splitSentences } from "./script.mjs";
 
 const args = process.argv.slice(2);
@@ -152,10 +154,14 @@ async function main() {
 
   const voiceDir = join(dir, "voice");
   mkdirSync(voiceDir, { recursive: true });
+  const say = sayings(dir);
   const chunks = paragraphs.map((text, i) => {
-    const key = createHash("sha256").update(JSON.stringify([VOICE_MODEL, voiceId, VOICE_SETTINGS, text])).digest("hex").slice(0, 16);
+    const { sent, restore } = respell(text, say);
+    const key = createHash("sha256").update(JSON.stringify([VOICE_MODEL, voiceId, VOICE_SETTINGS, sent])).digest("hex").slice(0, 16);
     return {
       text,
+      sent,
+      restore,
       part: plan.sentences[sentences.findIndex((s) => s.paragraph === i)].part,
       beat: page[i].beat,
       audioPath: join(voiceDir, `${key}.mp3`),
@@ -183,16 +189,17 @@ async function main() {
     }
     let result;
     try {
-      result = await speak({ text: chunk.text, previousText: chunks[i - 1]?.text, nextText: chunks[i + 1]?.text, previousRequestIds });
+      result = await speak({ text: chunk.sent, previousText: chunks[i - 1]?.text, nextText: chunks[i + 1]?.text, previousRequestIds });
     } catch (err) {
       const done = todo.filter(voiced).length;
       throw new Error(`${err.message}\n${done} of ${todo.length} paragraphs are voiced and saved; run this again to continue from paragraph ${i + 1}.`);
     }
-    if (result.alignment?.characters.join("") !== chunk.text) throw new Error(`ElevenLabs' timings for paragraph ${i + 1} don't match its text.`);
+    const alignment = chunk.restore(result.alignment);
+    if (alignment?.characters.join("") !== chunk.text) throw new Error(`ElevenLabs' timings for paragraph ${i + 1} don't match its text.`);
     writeFileSync(chunk.audioPath, result.audio);
     writeFileSync(
       chunk.metaPath,
-      `${JSON.stringify({ text: chunk.text, model: VOICE_MODEL, voiceId, settings: VOICE_SETTINGS, requestId: result.requestId, createdAt: Date.now(), alignment: result.alignment })}\n`,
+      `${JSON.stringify({ text: chunk.text, model: VOICE_MODEL, voiceId, settings: VOICE_SETTINGS, requestId: result.requestId, createdAt: Date.now(), alignment })}\n`,
     );
     credits += result.credits;
     console.log(`  ${i + 1}/${todo.length} voiced (${result.credits} credits)`);
