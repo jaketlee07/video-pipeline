@@ -230,6 +230,13 @@ Run it before each new video is drafted. It keeps the system adapting to real nu
    - Keep it short, about 15 lessons at most, because the prompts read it.
    - Drop lessons the new numbers contradict, and say in the channel review which ones you dropped and why.
 6. **Write `media/channel/performance/<YYYY-MM-DD>/channel-review.md`:**
+   - **First, the short version.** Write it for the owner, in plain words:
+     - what's working and what isn't, each with its evidence, across topics, packaging, the edits and the Shorts;
+     - which of them is holding the channel back;
+     - what stands out (a video that took off late, started fast or was hardly shown) and the likely reason;
+     - the next move, ranked.
+
+     End your reply with the same short version. The lesson changes come after it, not instead of it.
    - the numbers per video;
    - the retention drops, each with what was on screen and said;
    - the Shorts, apart: how each did against the others, where people left, and what the next one should try;

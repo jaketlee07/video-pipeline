@@ -17,17 +17,29 @@ description: Reviews how the Everyday Case Study channel is doing and updates th
    - any retention numbers the owner has shared;
    - to read every video's `fixes.md` for repeated problems;
    - to read the competitor snapshot and `media/channel/tests.md`;
-   - which Shorts are up, and to review them apart from the full videos.
+   - which Shorts are up, and to review them apart from the full videos;
+   - to end its reply with what's working, what isn't, what stands out and the next move (step 4), not only with what changed in the lessons.
 
    It writes `channel-review.md` beside the snapshot and rewrites `src/prompts/lessons.md`. The old one is kept in `src/prompts/earlier/`.
 3. **Check the new lessons.** `lessons.md` keeps its `## ` sections (Evidence so far, Topic, Research, Hook, Script, Visuals, Sound, Packaging, Shorts, To check at the next review). Each stage reads only its own (`src/lessons.mjs`), so a lesson in the wrong section never reaches the step it's about.
    - Each one has a date and its evidence, and is marked as a guess or as measured.
    - None goes against the owner's rules.
    - No exact figures from the channel's own analytics. The repo is public; `npm run guard` stops them at commit.
-4. **Tell the owner:**
-   - what changed in the lessons;
-   - how sure the review is (with few views, differences between our own videos are mostly chance);
-   - what it suggests for the next video, and for the next Short.
+4. **Tell the owner, in this order.** The owner wants the review to point out what's working, what isn't and what to do next, not only report the lesson changes (2026-12-18).
+   - **The bottom line:** in a sentence or two, the one thing that matters most right now.
+   - **What's working** and **what isn't:**
+     - give the evidence for each point (exact figures are fine in chat, since only git is public);
+     - cover the topics, the packaging, the edits and the Shorts;
+     - say which of them is holding the channel back.
+   - **What stands out:**
+     - any video that took off late, started fast or was hardly shown, with the likely reason, or "unknown until Analytics catches up";
+     - if the owner raised observations, answer each one.
+   - **The next move:** a few concrete steps, ranked, for the next video, the next Short, and how we launch and test.
+   - **A chart,** when numbers over time make the point clearer, such as each video's daily impressions.
+   - **Then briefly:**
+     - what changed in the lessons;
+     - how sure the review is (with few views, differences between our own videos are mostly chance);
+     - what's left for the owner to do.
 
    Ask before committing.
 

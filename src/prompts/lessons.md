@@ -1,4 +1,4 @@
-Last updated 2026-12-16 by the channel review, from the 2026-12-16 snapshot: seven public videos, four retention curves (Walmart, the data center video, Chicago, the mall). Changed: 1, 2, 4, 6, 7, 14, 15, 17, 21, 22, 24, 25 and 26. Merged: 23 into 2. Retired: 10 (the style guide and `script.md` already say it). Dropped as contradicted: "no 'Which … First?' series" (22) and "let row 1 be a statement" (21). The previous version is `earlier/lessons-2026-12-16.md`. The channel review rewrites this file before each new video.
+Last updated 2026-12-18 by the channel review, from the 2026-12-18 snapshot: ten public videos (the same four retention curves as before: Walmart, the data center video, Chicago, the mall) and the first three Shorts (one with a curve). Changed: 1, 2, 4, 7, 21, 22, 24 and 25. New: 27 and 28, the first Shorts lessons. Nothing dropped: the new numbers contradict no lesson. They add little about the full videos, since the four newest are too young to judge, but they add one strong finding about where viewers come from. The previous version is `earlier/lessons-2026-12-18.md`. The channel review rewrites this file before each new video.
 
 These lessons guide; they aren't a checklist. A video can break one when its story has a good reason, and the review judges whether it paid off. Only the accuracy lessons (17 and 25) are firm.
 
@@ -6,7 +6,7 @@ Each lesson is marked:
 - **measured:** seen in YouTube's numbers for our own videos;
 - **hypothesis:** a guess, from a review, the fix log, the competitor watch or the niche study, not yet tested on our numbers.
 
-Each curve rests on a few dozen viewers, so one person moves it by about three points. "Measured" means "seen in the numbers", not "proven", and most differences between our videos are still chance. A lesson keeps its number across versions, and a retired number isn't reused.
+Each full-video curve rests on a few dozen viewers, so one person moves it by about three points. "Measured" means "seen in the numbers", not "proven", and most differences between our videos are still chance. The one Short with a curve rests on several hundred viewers, but it is one Short. A lesson keeps its number across versions, and a retired number isn't reused.
 
 Retired numbers:
 - 2026-12-03: (12) into (8), (13) into (7), (16) into (4), (20) into (11), and (18) and (19) into (15).
@@ -29,42 +29,48 @@ Footage picks read no lessons, so a rule they must follow also needs `src/prompt
 
 ## Evidence so far
 
-As of the 2026-12-16 snapshot. Amazon and Buc-ee's have too few viewers for a curve, and Six Flags (up 2026-12-15) has no numbers yet. Exact figures stay in `media/channel/performance/`, out of git, since this repo is public.
+As of the 2026-12-18 snapshot. Six Flags (up 2026-12-15), Ticketmaster (12-16), Spirit (12-17) and the Girl Scout cookie video (12-18) are too young to judge, and Amazon and Buc-ee's still have too few viewers for a curve. Exact figures stay in `media/channel/performance/`, out of git, since this repo is public.
 
-- **A view isn't a viewer.** YouTube counts a view the moment a video starts to play, and works out average view time only from people who stayed past the first seconds ([its help page](https://support.google.com/youtube/answer/12220281)). On the mall and Buc-ee's, most views never got that far. **Measured.**
+- **A view isn't a viewer.** YouTube counts a view the moment a video starts to play, and works out average view time only from people who stayed past the first seconds ([its help page](https://support.google.com/youtube/answer/12220281)). **Measured.**
   - So compare engaged views, minutes watched, launch-day clicks and curves, never views.
-  - This corrects the 2026-12-12 review: the mall has the most views, but the data center video and Chicago have the most watch time.
-  - Buc-ee's long average view rests on a handful of people.
-- **The opening holds, then a fifth to half leave by 0:30.** **Measured, on all four curves.**
+  - The public view count also runs days ahead of Analytics. A jump in public views says nothing about who watched until the traffic sources catch up.
+- **Where viewers come from decides how long they stay.** **Measured, in all six videos old enough to have traffic data.**
+  - About four in five plays from suggested videos became engaged views, against about one in four from the home feed. Each engaged suggested viewer then watched about three times as long.
+  - Suggested videos brought under a third of the plays, but over two thirds of all the minutes watched on our full videos.
+  - The four curves' share still watching at 0:30 ranks in exactly the order of each video's share of suggested viewers: the data center video has the most, then Chicago, Walmart and the mall. So differences between our hooks are tangled with where their viewers came from. *Measured on four; that the mix causes it is a hypothesis.*
+  - YouTube's retention report can't be split by traffic source. So judge a hook against videos with a similar mix, and by how many home-feed plays became engaged views.
+- **The opening holds, then a fifth to half leave by 0:30.** **Measured, on all four curves.** The curves barely moved since 2026-12-16.
   - At most about one viewer in ten had left by 0:10, over four different openings. From 0:10 to 0:30 every curve falls fastest.
-  - The mall asked its question earliest of the four (0:22) and lost the most, much of it after the question, as the story turned to a tax waiver.
-  - Still open: facts and names piling up (2), weaker second pictures (1), or the narrator's voice, which is the same in every video.
-- **Over a third of those left at 0:30 are gone by 2:00; after that the loss slows.** **Measured, on all four.** It doesn't stop: between a third and nearly all of those left at 2:00 leave by the end, spread over many minutes. Chicago's steepest later loss came in its pension-law explainer, with a court, a governor, an actuary's estimate and several dollar figures in about a minute.
-- **Suggested videos bring people who stay, and they come late.** **Measured, on a few dozen people.** The data center video and Chicago each got a second wave from suggested videos a week or so after launch, with longer viewing and better click rates than at launch. Both are stories already in the feed (AI and data centers, cities going broke). We can't see which videos suggested them.
-- **Three cards showing a place people shop clicked best on launch day.** **Measured; the reading is a hypothesis.**
-  - Walmart, the mall and Buc-ee's clicked about two and a half times as often on launch day as Amazon, the data center video and Chicago.
-  - A famous name alone isn't the reason: Amazon's title had one, over a grey aerial, and it clicked worst.
-  - That looks like more than chance only with Chicago's unusually wide launch counted. Over each video's whole life, the two groups click about the same.
-  - The first three launched with one card and the other three with a split test, so topic, card and launch style still can't be told apart.
-- **What hasn't explained the curves:** pace, the kind of opening picture, length, or the share of flat screens. The data center video was flatter than the mall and held better.
-- **Clips with an argument lost nobody; a roll call did.** Parts without music lost almost nobody. **Measured, on a few people each.**
-- **Comments:** one from a viewer in seven videos. **Measured.**
-- **Competitor watch, 2026-12-16** (public numbers, so topic and packaging only). AI and its bubble still fill over a third of the hits. New ones: layoffs, Bitcoin's fall, and the world's smallest city with a subway.
+  - Still open: facts and names piling up (2), weaker second pictures (1), the narrator's voice, which is the same in every video, or simply how many of the viewers were cold home-feed viewers.
+- **Over a third of those left at 0:30 are gone by 2:00; after that the loss slows but doesn't stop.** **Measured, on all four.** Chicago's steepest later loss came in its densest explainer.
+- **The newest launches got far smaller first tests.** **Measured, on two launches; the cause is unknown.** Six Flags got a small fraction of the first-day impressions our first six videos each got, and Ticketmaster about a third. Six Flags went up four days after the video before it, so crowded launches don't explain it alone.
+- **Single cards against split tests:** the single-card launches still click more on launch day, but only with Chicago's unusually wide launch counted. Over each video's life, the two groups click about the same. **Measured; inconclusive.**
+- **What hasn't explained the curves:** pace, the kind of opening picture, length, or the share of flat screens. Traffic mix lines up with them better than any of these.
+- **Clips with an argument lost nobody; a roll call did. Parts without music lost almost nobody.** **Measured, on a few people each.**
+- **Comments:** one from a viewer across ten full videos. The dead mall Short drew a few on its first day.
+- **Shorts** (judged only against each other; the lessons are in the Shorts section). One curve so far, the Buc-ee's moose.
+  - About half its plays went past the swipe, and those who stayed watched most of it.
+  - A Short loops, so the first ten seconds of its curve are mostly people watching the opening a second time. Read the opening by the share who stayed, and the drops only after about 0:10.
+- **Competitor watch, 2026-12-18** (public numbers, so topic and packaging only).
+  - The AI bubble and data centers still fill over a third of the hits.
+  - The rest are famous companies in trouble (Temu, Bird, Waymo's junk bonds, Google's AI spending) or winning (A24, Mixue), "the economics of" a familiar business (bars, buffets), and a state or city framed as a mystery or a contradiction ("Something Strange Is Happening in Omaha", "Why Arkansas Is the Opposite of Every U.S. State"). The last keeps working for The Invisible Map, a small channel.
+  - Titles are mostly statements, often with an extreme or a strange word. Thumbnails show one object or logo big with one to three words, or an outlined map with one region lit.
 - **Niche study, 2026-12-13** (`media/channel/research/2026-12-13-viral/findings.md`: about 1,800 videos on 20 established channels, and 25 small-channel breakouts). It's the niche's evidence, not ours.
   - One channel's hits and flops share a style and a title formula; the subject is what differs.
-  - Most small-channel breakouts look bought with ads, including the all-inclusive resorts video that earlier lessons leaned on.
+  - Most small-channel breakouts look bought with ads.
 
 ## Topic
 
 **(22) Pick the subject for its pull, then find our one real case inside it.**
 
-- The subject is something many people already feel or are watching: a famous brand or product (most of all one in trouble), a big city, or a national story already in the feed. The proof is one real case: a store, a product, a deal, a court case, a document or a place. A small town is the proof inside the story, not the hook.
-- The best bet carries both things our numbers hint at: a famous name shown as something people know by sight (its store, its sign, its mascot), which clicked on launch day, and a story people are already watching, which YouTube kept suggesting later.
+- The subject is something many people already feel or are watching: a famous brand or product (most of all one in trouble), a big city or state, or a national story already in the feed. The proof is one real case: a store, a product, a deal, a court case, a document or a place. A small town is the proof inside the story, not the hook.
+- **Sit next to what people already watch.** A story close to the niche's current hits can be suggested beside them, and suggested viewers stay far longer than home-feed viewers. Our two videos beside stories already in the feed (AI data centers, cities going broke) earned most of our watch time.
 - Tell a current story through what's hidden, who loses or what it costs the viewer, not through its plumbing.
-- Vary the lane. Five of our videos follow a town's or city's money, and the latest three follow a company in court or in debt. How a famous company or product makes its money, shown through its own filings and its real stores or products, is still untested here. *Owner's call to vary, 2026-12-10.*
+- A big place can carry a title when it's framed as a mystery or a contradiction. A small town's name stays inside the video.
+- **Vary the lane.** The first five videos follow a town's or city's money. The last five follow famous companies: two in court, two in debt or collapse, and one on how a company makes its money. Both corners are now well used. Under the hood, small things and what happens when are still untried here. *Owner's call to vary, 2026-12-10.*
 - A famous name isn't enough: the case needs enough pictures of its own to carry the video (7, 21).
 
-*Hypothesis (2026-12-03; updated 2026-12-16).* On our numbers, weakly: the three familiar stores clicked best on launch day (Amazon, as famous but shown from above, clicked worst), and the two stories already in the feed got the late suggested traffic and the most watch time. In the niche study, the same formula hit on one subject and flopped on another, and the AI story flopped when told as infrastructure.
+*Measured (2026-12-18), on six videos:* suggested viewers became engaged far more often and watched about three times as long as home-feed viewers, and they brought most of our minutes. *Hypothesis (2026-12-03; updated 2026-12-18)* that nearness to the niche's hits is what earns the suggestions. The two videos that got them sit beside the niche's most-watched subjects, but we can't see which videos suggested ours.
 
 ## Research
 
@@ -75,11 +81,12 @@ As of the 2026-12-16 snapshot. Amazon and Buc-ee's have too few viewers for a cu
 - Check who each fact is about: two filings can describe the same broker, store or deal in different words.
 - When a fact is corrected or added, the brief gets it, with its source; otherwise every later check flags it again.
 
-*Hypothesis (2026-12-02; updated 2026-12-16), from the fix logs of the last four videos:*
+*Hypothesis (2026-12-02; updated 2026-12-18), from the fix logs of seven of the eight videos that have one:*
 - the mall script invented a cause and called a tenant the buyer;
 - Buc-ee's took a ruling's date from a case-law summary;
 - Six Flags' own filings contradicted four lines of its draft;
-- the latest video, about a lawsuit, took two lines from news and a law firm's article that the complaint didn't support, and both were re-voiced after the render.
+- Ticketmaster took two lines from news and a law firm's article that the complaint didn't support, and both were re-voiced after the render;
+- the Girl Scout cookie video's map shaded counties its brief never sourced.
 
 **(14) Name the real people, and find their recordings.**
 
@@ -99,7 +106,7 @@ When the narration turns on what an official, executive, resident or researcher 
 - The pictures from about 0:10 to 0:30 are as strong as the first: the case's other striking pictures, not a chart, a page, a blank wall or an empty lot.
 - Every picture in the first minute is the main case itself, never stock or another branch, and each place gets one overhead zoom.
 
-*Measured (2026-12-08; four curves by 2026-12-16):* at most about one viewer in ten left in the first ten seconds, over four different openings. *Hypothesis (2026-12-12)* that the weaker second pictures cost viewers: in all four, the 0:10–0:30 pictures were weaker than the opening (the mall went from a dead mall turning into a warehouse to a blank wall, a line chart and a parking lot).
+*Measured (2026-12-08; four curves by 2026-12-18):* at most about one viewer in ten left in the first ten seconds, over four different openings. *Measured (2026-12-18):* only about one in four home-feed plays became an engaged view, so the muted opening matters most for exactly the cold viewers the home feed sends. *Hypothesis (2026-12-12)* that the weaker second pictures cost viewers: in all four curves, the 0:10–0:30 pictures were weaker than the opening.
 
 **(2) The stake and the question come first; the facts answer them.**
 
@@ -108,7 +115,7 @@ When the narration turns on what an official, executive, resident or researcher 
 - Until then, hold the details: populations, vote counts, distances, dates, ratings jargon and tax mechanics. After it, usually one new name and one fact per sentence, and no fact on two cards or tags.
 - What follows the question stays on the question. Don't turn to a side issue, a mechanism or a new place in the next breath.
 
-*Measured (2026-12-08, updated 2026-12-16):* all four curves fell fastest between about 0:10 and 0:30, over a stack of facts and new names. Three asked at about 0:28; the mall asked at 0:22 and lost the most. So an earlier question alone isn't enough. *Hypothesis* that a question by 0:10, with the details held back, keeps more people: Buc-ee's and the latest video ask at about 0:06 and Six Flags at about 0:16, and none of them has a curve yet.
+*Measured (2026-12-08, updated 2026-12-18):* all four curves fell fastest between about 0:10 and 0:30, over a stack of facts and new names. The mall asked earliest of the four and lost the most, but it also had by far the fewest suggested viewers, so its hook and its audience can't be told apart. *Hypothesis* that a question by 0:10, with the details held back, keeps more people. The five newest videos all ask by about 0:16, and none has a curve yet. When their curves come, compare them with videos that had a similar share of suggested viewers.
 
 **(26) After the question, land a first answer by about 1:30.**
 
@@ -116,7 +123,7 @@ When the narration turns on what an official, executive, resident or researcher 
 - The first answer can be part of the answer, a document line that surprises, or a number that reframes the stake. The title's full answer waits for the payoff (6).
 - No roadmap ("before we get to…, let's…"), no general mechanism before anything has paid off, and no setup the next line doesn't pay: a "telling detail" has to be telling.
 
-*Measured (2026-12-12, updated 2026-12-16):* between about a quarter and a half of the viewers left at 0:30 were gone by 2:00, on every curve. *Hypothesis* that setup before payoff is why: what played then was a roadmap over another city's supermarket (Walmart), annexation dates (the data center), a forecast chart (Chicago) and a 1976 opening (the mall). The three newest videos land their first answer at about 1:45 to 2:00, later than this asks.
+*Measured (2026-12-12, updated 2026-12-16):* between about a quarter and a half of the viewers left at 0:30 were gone by 2:00, on every curve. *Hypothesis* that setup before payoff is why: what played then was a roadmap over another city's supermarket (Walmart), annexation dates (the data center), a forecast chart (Chicago) and a 1976 opening (the mall).
 
 ## Script
 
@@ -131,7 +138,7 @@ When the narration turns on what an official, executive, resident or researcher 
 
 **(17) Say nothing the brief doesn't hold.**
 
-The script adds no number, cause, comparison, conversion or role the brief doesn't hold with a source, and it follows the primary document over any summary of it. An allegation stays one ("the agency says") every time it's said. *Hypothesis (2026-12-02; updated 2026-12-16):* see (17) under Research for the evidence.
+The script adds no number, cause, comparison, conversion or role the brief doesn't hold with a source, and it follows the primary document over any summary of it. An allegation stays one ("the agency says") every time it's said. *Hypothesis (2026-12-02; updated 2026-12-18):* see (17) under Research for the evidence.
 
 ## Visuals
 
@@ -140,14 +147,15 @@ The script adds no number, cause, comparison, conversion or role the brief doesn
 - **Pace:** something new on screen every 2 to 3 seconds: a cut, a number tag, a label, an outline or a count-up. A picture that would hold longer than about 8 seconds becomes several.
 - **Flat screens** (pages, document cards, charts, diagrams and title cards) take about a third of the runtime or less. A company or court story drifts to paper, so plan its stores, products, places and people first, and put numbers and key lines over them.
 - **Diagrams:** one that comes back shows something new each time. The same boxes and arrows again read as a repeat.
-- **No empty graphics:** a chart, diagram or number scene without its data or its picture becomes a picture of the case while it's still a plan.
+- **No empty screens:** a chart, diagram or number scene without its data becomes a picture of the case while it's still a plan. A scene left without a picture takes another of the case's own photos, one not already used again and again, never a typed card or a long hold.
+- **Planned graphics land:** a graphic the direction names goes on the shots it names, arrives with its shot and leaves with it.
 - **Pages:** a filing opens on the page and line being read, never its cover or the lawyers' contact details. The marked line fits the frame and reads on a phone. No cookie banners, player boxes, ads or near-blank captures.
 - **Tags aren't only numbers.** When a story has few, tag its outcomes as they're said, in the narration's exact strength: SUED, DISMISSED, SETTLED.
 
-*Hypothesis (2026-12-01; updated 2026-12-16), from the fix log and the review's measurements.* Our numbers don't show that pace or flat screens decide who stays.
-- About a third of the mall, Chicago and Buc-ee's was flat, against about half of Six Flags and over two thirds of the latest video, whose one diagram came back about twenty times.
-- Scenes planned with no data or no picture were fixed by hand in all of the last five videos.
-- Filings opened on their cover or the lawyers' details in two review rounds of the latest video.
+*Hypothesis (2026-12-01; updated 2026-12-18), from the fix log and the review's measurements.* Our numbers don't show that pace or flat screens decide who stays.
+- Flat screens: about a third of the mall, Chicago, Buc-ee's and Spirit, about half of Six Flags and the Girl Scout cookie video, and over two thirds of Ticketmaster.
+- Empty pictures were filled by hand in four of the last five videos: about twenty scenes in Spirit, where the picks reused the same few library photos, and ten typed cards in the Girl Scout cookie video.
+- In both of the newest videos, the beats left out graphics the direction had planned, or let one leave before its shot ended.
 
 **(7) Show the real case or nothing.**
 
@@ -155,10 +163,10 @@ The script adds no number, cause, comparison, conversion or role the brief doesn
 - **Name pictures so they can be found.** The footage search reads a photo's title, not what's in it or what it's filed under. For an event, a year or a person the narration names, the brief gives the photo's own file name or category, and lists anything the video must never show.
 - **Right event, right year:** a named show, crash or opening gets a picture of that one, or a picture that names no other. A similar photo from another year or city is a stand-in.
 - **Never another place, branch or rival under a line about a named one.** Land, signs and climate match. A branch labelled as itself can stand for the chain.
-- **Stock** only for an action with no place in it, such as a receipt printing. Never ask for "a mall", "shoppers", "a school", "a handshake", "a signing", "a microphone" or "a construction site".
+- **Stock** only for an action with no place in it, such as a receipt printing. Never ask for "a mall", "shoppers", "a school", "a handshake", "a signing", "a microphone", "money being counted" or "a construction site".
 - **Flyovers:** at most two of the same site.
 
-*Hypothesis (2026-12-01; updated 2026-12-16), from the fix log:* every video so far needed wrong or missing pictures fixed by hand, though the plan review now catches most before the render. The newest kinds are a water park in India under a Georgia park's line, a ride the direction said never to show (its photos' titles didn't name it), and a concert photo from the wrong year and country.
+*Hypothesis (2026-12-01; updated 2026-12-18), from the fix log:* every video so far needed wrong or missing pictures fixed by hand, though the plan review now catches most before the render. The newest kinds: other jets passed off as the one jet the story follows (Spirit); a 2009 day camp under a 1948 line, another state's cookie booth under Washington, and sailors under "kid" (the Girl Scout cookie video). Since 2026-12-17 the automatic second picture comes only from the case's own photo library.
 
 **(14) Show the real people the story turns on.** That's their photo with their name and role, a news clipping with their photo, or them speaking. With no photo, quote them on a card that names them, never over a stranger or a stock microphone. *Hypothesis (2026-12-02; updated 2026-12-16).*
 
@@ -167,13 +175,16 @@ The script adds no number, cause, comparison, conversion or role the brief doesn
 - **Strength:** a tag, key line, chart title or diagram label claims no more than the narration. An allegation keeps its source ("FTC SAYS"), a forecast reads as projected, an estimate keeps its "about", and a card credits the person or agency that said it.
 - **Aerials:** circle a site, or show it built, open or closed, only in a year that shows it. When the newest aerial is older than the event, use a ground photo instead.
 - **Labels and years:** a label names what's in the picture's year (RANDALL PARK MALL, then FORMER … SITE). A year on screen is the picture's year; a building's opening year reads OPENED 1954.
+- **Where labels come from:** the narration's own words or a checked caption, never a photo's file title. A file title can name the wrong city, the wrong night or a train as if it were a ride.
 - **Order:** nothing is named on screen before the narration names it, above all the twist. Page and print headlines count.
 - **Placement:** a tag sits on what it's about, and never covers a face, a sign, a pin, a label or a page's words. One label a shot, and no time phrases ("5 DAYS LATER"). When a line is cut, its tag goes with it.
 
-*Hypothesis (2026-12-08; updated 2026-12-16), from the fix log, in every video that has one (six):*
+*Hypothesis (2026-12-08; updated 2026-12-18), from the fix log, in every video that has one:*
 - the dead mall labelled as the warehouse that replaced it;
 - a circled store that was still a field, and a stadium shown under construction for a show held there;
-- in the latest video, about a dozen key lines, tags and diagrams that stated an allegation as fact or went further than the narration.
+- about a dozen key lines, tags and diagrams in Ticketmaster that stated an allegation as fact;
+- a "$0 FROM COOKIES" label where the narration said the national office takes none of the sale, and a redaction that implied something was blacked out (Spirit);
+- labels taken from file titles in three videos: a city and year the source never named, a train read as a ride, and three photo labels in the Girl Scout cookie video.
 
 ## Sound
 
@@ -193,43 +204,55 @@ The script adds no number, cause, comparison, conversion or role the brief doesn
 **(21) The brand big, one picture, very few words.**
 
 - **The picture:** it says the subject at a glance at 360 px, even with the words covered: the store with its sign, the mascot, the product, the skyline, the person, or one plain contrast of two. A doorway, a close-up of a facade or a grey survey image from straight above doesn't. An aerial with the area outlined and labelled works for a place.
-- **The words:** for a famous company, its name or logo is the biggest thing after the picture, with two to four words or one huge number. No kicker line.
+- **The words:** for a famous company, its name or logo is the biggest thing after the picture, with two to four words or one huge number. No kicker line. Any label on the picture, such as the pieces of a cut-up product, reads at 360 px or goes.
 - **Three different pictures.** The three ideas for a test are three different pictures, not one layout reworded, and one of them is the director's own idea when its claim holds up.
 - **True of the whole video:** the words can't clear someone the video blames, or the other way round.
 - **The title:** it adds the twist about the same subject. What matters is the gap, not the form: questions did no better or worse than statements across the niche. An extreme, a contradiction or a famous name in trouble goes with hits; a subtitle goes with flops.
 - **The check:** look at every card in the phone-size mock feed, in dark mode too, where a dark card can sink.
 
-*Measured direction (2026-12-03; updated 2026-12-16):* on launch day the cards with a famous storefront, dead mall or mascot clicked best, and grey aerials and a City Hall doorway worst, within chance once Chicago's wide launch is left out. *Hypothesis,* from the niche study and the fix log: the owner replaced the package's own cards by hand for each of the last three videos, asking for a bigger brand name, fewer words and pictures that differ more.
+*Measured direction (2026-12-03; updated 2026-12-18):* on launch day the cards with a famous storefront, dead mall or mascot clicked best, and grey aerials and a City Hall doorway worst, within chance once Chicago's wide launch is left out. The Buc-ee's mascot card matched the other single cards on launch day, but over its first week it clicked the least of the three (its title changed the day after launch). *Hypothesis,* from the fix log and the competitor watch: the owner hand-made the cards for each of the last five videos, every time toward a bigger brand or product, fewer words, and twice a product cut into labelled pieces. Gemini's mock feed said the cut-up cookie box read like a slide, with small labels. The niche's hits show one object or logo big, with one to three words.
 
 **(24) Rank the pairs, make row 1 the card we'd launch alone, and record what went up when.**
 
 - The package ranks its title-and-thumbnail pairs, best first. Row 1 has the most recognizable picture and the plainest title.
 - Whether a video launches with one pair or a split test is the owner's call.
 - A test with no winner keeps row 1, and at our current reach that's the likely result. So row 1 is the real choice, not a placeholder.
-- Record which card and title went up, the launch time, and any change after launch with its time.
+- Record which card and title went up, the launch time, and any change after launch with its time, in `tests.md`.
 - Judge a launch by its launch-day click rate against our earlier launches, and later by minutes watched, never by views.
 
-*Measured (2026-12-12, updated 2026-12-16):* the three single-card launches clicked about two and a half times as often on launch day as the three split ones, but the gap rests on Chicago's wide launch and disappears over each video's whole life. *Hypothesis* that one strong card beats a split: all three single launches also showed a place people shop. Six Flags is a familiar place launched as a split, so it's the first that can start to tell the two apart. *Measured (2026-12-16):* the first two split tests to finish (Walmart and Amazon) both ended with too few impressions to name a winner, and YouTube kept row 1.
+*Measured (2026-12-12, updated 2026-12-18):* the single-card launches clicked more often on launch day than the split ones, but the gap rests on Chicago's wide launch and disappears over each video's whole life. The two newest splits (Six Flags, Ticketmaster) got too few impressions to say anything. The first two split tests to finish both ended with too few impressions to name a winner, and YouTube kept row 1. Walmart's title was later changed to its old row 3 with no note of when, so its later clicks can't be tied to a title.
 
 ## Shorts
 
-None yet.
+**(27) Open on the oddest real thing in the story, and name it in the first line.**
+
+- The first frame is that thing filling the screen (a giant moose on a gas station canopy, a dead mall's atrium), with three to five words that make it a fight or a question.
+- A skyline, a building's outside or a budget figure isn't odd enough to stop a thumb, even under a strong claim.
+- The title names the same thing in plain words. Its hashtags go under the description, never in the title.
+
+*Hypothesis (2026-12-18), from early views only:* the moose and dead mall Shorts drew far more views in their first hours than the Chicago Short. That one opened on a skyline under "NOT ALLOWED TO GO BROKE", and it went out at the same hour of day as the mall's. Only the moose has YouTube's own numbers so far. Gemini's attention score ranked the three the same way.
+
+**(28) In the middle, one point per picture, and a turn after each explanation.**
+
+- Each new claim lands with its own picture, on the word that names it. A list read over one held picture plays as a pause.
+- A turn ("And it can work." "But it did lose once.") holds people. Put one right after anything that explains.
+
+*Measured on one Short (2026-12-18); the cause is a hypothesis:* after its first seconds, the moose Short lost the most, about one in six of those still watching, in the ten seconds of "So how does a dog look like a beaver? … a formula". That line was read as a three-line list over one held beaver logo. The jury verdict and the turn to Buc-ee's one loss that followed were its flattest stretch.
 
 ## To check at the next review
 
-- **The first eight Shorts** (one a day, 2026-12-16 to 2026-12-23): the share who stayed, then where the rest left. They go out a day apart in a holiday week, probably on few views, so expect hints, not answers. What to compare:
-  - the first line: a fight (Buc-ee's, the data center), a contradiction (Chicago, Six Flags), the viewer's own money (Amazon, Ticketmaster) or a place then and now (the mall, Walmart);
-  - whether drops fall on long shots, on-screen text, or a second example after the point is made;
-  - whether the last line holds people or the final seconds lose them.
-
-- **Six Flags** (up 2026-12-15) and **the video after it** (due out 2026-12-16):
-  - launch-day click rates beside the single-card and split launches (24). Both are famous names launched as splits: if they click like the familiar stores did, the subject and picture matter more than the single card;
-  - they went out a day apart, so read each other's launch as a confound;
-  - curves at 0:30 (2) and from 0:30 to 2:00 (26). With Buc-ee's, pool the videos that ask in the first two or three sentences;
-  - whether the latest video's flat share (4) shows up as a loss.
-- **Buc-ee's** at 7 days (Dec 18): a curve, if one comes, for the storefront opening and the lineup's middle. The title changed the day after launch, so later clicks mix two titles.
-- **Test & Compare** (only the owner's Studio shows it): the data center ends about Dec 16, Chicago about Dec 19, and Six Flags runs past its first week. Chicago has had by far the most impressions, so if it names no winner either, three-way tests can't decide anything for us yet.
-- **The second waves:** whether the data center video and Chicago keep getting suggested, and whether the mall, also a feed story, gets one.
-- **28-day grades:** Amazon's hook (Dec 28), the data center's clips (Dec 30), the mall's silent takeaway (Jan 5), Buc-ee's lineup and drum-free music (Jan 8).
-- **The voice:** if the early-question videos still lose a third or more by 0:30, the narrator becomes the leading suspect. First have three to five people who don't know the channel watch a first minute; only then test the voice's settings on one video.
-- **Measurement:** the report has engaged views and minutes watched since 2026-12-16. It should still leave rewatch blips out of its drops and name the videos that suggested ours. The review's main-place measure should read `main-place.txt`.
+- **The seven scheduled Shorts** (one a day, 2026-12-19 to 2026-12-25, in a holiday week, so expect hints, not answers):
+  - the share who stayed and the average view, then the drops after about 0:10;
+  - whether the first-day gap between the dead mall and Chicago Shorts holds once their numbers arrive (27);
+  - whether the three Gemini scored lowest (Ticketmaster, Amazon, Six Flags) do worse than the rest, since its score ranked the first three in the order their views came;
+  - whether any Short brings subscribers or viewers to its full video.
+- **Spirit (12-17) and the Girl Scout cookie video (12-18):** both launched alone, each on a product cut into labelled pieces. Read their launch-day impressions and click rate. If their impressions recover, the shrink was Six Flags' and Ticketmaster's; if not, it's the channel.
+- **The public-view jumps:** the data center video, Ticketmaster and Spirit all rose in public views beyond what Analytics shows yet, and Spirit had several times the first-day views of any earlier full video. Check where those views came from (another suggested wave, the home feed, or Shorts viewers visiting the channel page) and how many became engaged.
+- **Curves for Buc-ee's, Six Flags, Ticketmaster, Spirit and the Girl Scout cookie video,** if any arrive: 0:30 (2) and 0:30 to 2:00 (26), read beside each video's share of suggested viewers.
+- **Test & Compare** (only the owner's Studio shows it): the data center (ended about 12-16), Chicago (about 12-19), Six Flags (12-22) and Ticketmaster (12-23).
+- **28-day grades:** Amazon's hook (12-28), the data center's clips (12-30), the mall's silent takeaway (01-05), Buc-ee's lineup and drum-free music (01-08), and Six Flags' earnings-call clip (01-12).
+- **The voice:** Gemini calls the narration flat in all three live Shorts. Before changing anything, have three to five people who don't know the channel watch one first minute and one Short. That cold-viewer check still hasn't been done.
+- **Measurement:**
+  - the report counts a Short's replay as losses in its first seconds, so start its drops after the curve's first pass;
+  - put each video's share of suggested viewers beside its curve;
+  - the review's main-place measure still misses company stories (it measured Washington, D.C. for the Girl Scout cookie video and an airport for Spirit).
