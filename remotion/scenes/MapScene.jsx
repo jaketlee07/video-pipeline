@@ -1,11 +1,12 @@
 import { Video } from "@remotion/media";
 import { geoPath } from "d3-geo";
-import { feature, mesh } from "topojson-client";
+import { feature, merge, mesh } from "topojson-client";
 import us from "us-atlas/counties-albers-10m.json";
 import { AbsoluteFill, Easing, interpolate, spring, staticFile, useCurrentFrame, useVideoConfig } from "remotion";
 import { BOTTOM_SPACE, colors, fonts, lookStyle } from "../theme.js";
 import { Aerial } from "./Aerial.jsx";
 import { BarMap } from "./BarMap.jsx";
+import { ClosingMap } from "./ClosingMap.jsx";
 import { Relief } from "./Relief.jsx";
 import { Sanborn } from "./Sanborn.jsx";
 import { ThenNow } from "./ThenNow.jsx";
@@ -15,6 +16,8 @@ import { Mark, loopPath, seedOf } from "./Scribble.jsx";
 // src/graphics.mjs use the same projection.
 const path = geoPath();
 const NATION = path(feature(us, us.objects.nation));
+// Without Alaska and Hawaii, for a chain with no stores there (their corner takes the title).
+const LOWER_48 = path(merge(us, us.objects.states.geometries.filter((s) => !["02", "15"].includes(s.id) && Number(s.id) < 57)));
 const STATE_LINES = path(mesh(us, us.objects.states, (a, b) => a !== b));
 const COUNTY_LINES = path(mesh(us, us.objects.counties, (a, b) => a !== b && a.id.slice(0, 2) === b.id.slice(0, 2)));
 const SHAPES = new Map(
@@ -201,6 +204,7 @@ export function MapScene({ map }) {
   // A map rendered once ahead (src/prerender.mjs), played as a clip.
   if (map.prerendered) return <Video src={staticFile(map.prerendered)} muted objectFit="cover" style={{ width: "100%", height: "100%" }} />;
   if (map.style === "tally") return <TallyMap map={map} />;
+  if (map.style === "closing") return <ClosingMap map={map} nation={LOWER_48} states={STATE_LINES} />;
   if (map.style === "bars") return <BarMap map={map} />;
   if (map.style === "relief") return <Relief map={map} />;
   if (map.style === "then") return <ThenNow map={map} />;

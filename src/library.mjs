@@ -31,7 +31,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import sharp from "sharp";
 import { extname, join } from "node:path";
-import { agentFor } from "./commons.mjs";
+import { agentFor, photoURL, politeFetch } from "./commons.mjs";
 import { findVideo } from "./notion.mjs";
 import { videoDir } from "./paths.mjs";
 import { captureClipping } from "./website.mjs";
@@ -58,7 +58,10 @@ async function fetchOne(dir, e) {
   if (e.kind === "photo") {
     const ext = (extname(new URL(e.url).pathname) || ".jpg").toLowerCase();
     const file = `photos/${e.id}${ext}`;
-    const res = await fetch(e.url, { headers: { "User-Agent": agentFor(e.url) } });
+    // A Commons photo comes in a size Wikimedia keeps ready, one at a time: it
+    // refuses originals in bulk (429, Rite Aid, 2026-12-27).
+    const commons = e.url.match(/^https:\/\/upload\.wikimedia\.org\/wikipedia\/commons\/\w\/\w\w\/([^/?]+)(?:\?.*)?$/);
+    const res = await politeFetch(commons ? await photoURL(decodeURIComponent(commons[1])) : e.url);
     if (!res.ok) return { error: `HTTP ${res.status}` };
     writeFileSync(join(dir, file), Buffer.from(await res.arrayBuffer()));
     const [width, height] = sizeOf(join(dir, file));

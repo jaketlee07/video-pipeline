@@ -339,13 +339,14 @@ export async function prepareAerials(video, dir, scenes, prior = []) {
     }
     // A site the map doesn't have yet (a campus still being built) can be pinned
     // in scenes.json by its coordinates: `site: { label, lat, lon }`. It gets a
-    // circle about two blocks across. One the map has but its name doesn't find
+    // circle about two blocks across (`size`, in meters, makes it tighter: 160 for
+    // one store). One the map has but its name doesn't find
     // (a park closed since, a name a hotel shares) takes `site: { label, query }`,
     // its street address, and keeps its outline.
     const pinned = scene.site?.lat != null ? scene.site : null;
     if (pinned) plan.site = { label: pinned.label, query: `${pinned.lat}, ${pinned.lon}` };
     else if (scene.site?.query) plan.site = { label: scene.site.label, query: scene.site.query };
-    const d = 0.003;
+    const d = pinned?.size ? pinned.size / 2 / 111_320 : 0.003;
     const spot = pinned ? { lat: pinned.lat, lon: pinned.lon, box: [pinned.lat - d, pinned.lat + d, pinned.lon - d / Math.cos((pinned.lat * Math.PI) / 180), pinned.lon + d / Math.cos((pinned.lat * Math.PI) / 180)], kind: "pinned", name: pinned.label } : plan.site && (await geocode(plan.site.query));
     let site = spot && !/^boundary\//.test(spot.kind) && kmBetween(spot, town) <= NEAR_KM ? spot : null;
     let outlines = site && !pinned && !/^highway\//.test(site.kind) ? await siteOutline(plan.site.query) : null;

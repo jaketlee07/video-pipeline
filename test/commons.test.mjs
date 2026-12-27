@@ -1,7 +1,10 @@
 // Wikimedia Commons: a refusal is never taken for an empty answer.
 import assert from "node:assert/strict";
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { test } from "node:test";
-import { api, photoURL } from "../src/commons.mjs";
+import { api, cached, photoURL, savedSearch, searchCommons, searchCommonsVideos } from "../src/commons.mjs";
 import { joinCredits } from "../src/credits.mjs";
 
 const reply = (body) => new Response(JSON.stringify(body), { status: 200 });
@@ -82,4 +85,11 @@ test("an author's name from Commons comes without HTML", async () => {
   assert.equal(decodeEntities("O&#39;Brien &#x2014; &quot;Doc&quot;"), "O'Brien — \"Doc\"");
   assert.equal(decodeEntities("AT&T &unknown;"), "AT&T &unknown;");
   assert.equal(plainText('<a href="//x">Harris &amp; Ewing</a>, photographer'), "Harris & Ewing, photographer");
+});
+
+test("a saved search is read without asking Commons, and a missing one is null", () => {
+  const dir = mkdtempSync(join(tmpdir(), "commons-"));
+  cached(dir, "photos", "a store").save([{ title: "A store.jpg" }]);
+  assert.deepEqual(savedSearch(searchCommons, "a store", dir), [{ title: "A store.jpg" }]);
+  assert.equal(savedSearch(searchCommonsVideos, "a store", dir), null);
 });

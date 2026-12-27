@@ -202,7 +202,8 @@ function splitShot(pick, then, frames, at) {
 // the previous shot. A split shot continues its second picture.
 function continueShot(source) {
   if (source.media.then) return continueShot({ ...source, frames: source.frames - source.media.then.at, media: source.media.then.media });
-  const { pushAt, ...rest } = source.media;
+  // Named already, in the scene it's held on from.
+  const { pushAt, named, ...rest } = source.media;
   const media = rest;
   // An aerial zoom keeps pushing in slowly from where it stopped.
   // The finest image covers the closer of its two ends, so it stays sharp.
@@ -307,12 +308,15 @@ function mediaFor(pick, frames) {
   // A `flat` photo (an aerial frame used as a still) keeps the slow zoom: a 3D
   // photo's depth guess bends the ground of a picture taken from straight above.
   const year = yearOf(pick);
-  if (pick.kind === "photo") return { kind: "photo", src: pick.file, credit, ...(pick.flat ? { flat: true } : {}), ...(year ? { year } : {}) };
+  // Its name on screen, set by hand on the pick (`named: { text, note }`): always
+  // shown, on a split shot's second picture too (src/beats.mjs).
+  const named = pick.named?.text ? { named: pick.named } : {};
+  if (pick.kind === "photo") return { kind: "photo", src: pick.file, credit, ...named, ...(pick.flat ? { flat: true } : {}), ...(year ? { year } : {}) };
   // Skip the first half second (often a fade in) when the clip is long enough, and
   // slow clips a little that are shorter than the scene.
   const rate = Math.max(0.75, Math.min(1, pick.duration / seconds));
   const trimBefore = pick.duration - seconds > 0.5 ? frameAt(0.5) : 0;
-  return { kind: "video", src: pick.file, duration: pick.duration, rate, trimBefore, credit, ...(year ? { year } : {}) };
+  return { kind: "video", src: pick.file, duration: pick.duration, rate, trimBefore, credit, ...named, ...(year ? { year } : {}) };
 }
 
 // The records shown before scene `s`, most recent first, at most four: the
@@ -506,6 +510,7 @@ async function main() {
       return at == null ? null : frameAt(at);
     };
     if (g.map?.style === "tally") return { ...base, kind: "map", map: { ...g.map, countAt: s === plan.scenes[0] ? 0 : cueFrames(s.map.countCue), oneAt: cueFrames(s.map.oneCue), restAt: cueFrames(s.map.restCue), zoomOut: s.map.zoomOut ? Math.round(1.2 * FPS) : 0 } };
+    if (g.map?.style === "closing") return { ...base, kind: "map", map: { ...g.map, fadeAt: cueFrames(s.map.fadeCue), outAt: cueFrames(s.map.outCue) } };
     // A bar map's bars rise as each place's number is said.
     if (g.map?.style === "bars") return { ...base, kind: "map", map: { ...g.map, bars: g.map.bars.map((b) => ({ ...b, at: cueFrames(b.cue) })) } };
     // A then-and-now map wipes to today where the narration turns to it.
@@ -612,7 +617,7 @@ async function main() {
     const clips = await parallaxClips(dir, jobs);
     const toClip = (m, frames, seed) => {
       const file = isPhoto(m) ? clips.get(`${m.src}|${frames + 3 * FPS}|${seed}`) : null;
-      return file ? { kind: "video", src: file, duration: (frames + 3 * FPS) / FPS, rate: 1, trimBefore: 0, credit: m.credit, parallax: true, ...(m.pushAt != null ? { pushAt: m.pushAt } : {}) } : m;
+      return file ? { kind: "video", src: file, duration: (frames + 3 * FPS) / FPS, rate: 1, trimBefore: 0, credit: m.credit, parallax: true, ...(m.named ? { named: m.named } : {}), ...(m.pushAt != null ? { pushAt: m.pushAt } : {}) } : m;
     };
     for (const s of scenes) {
       if (s.media) {

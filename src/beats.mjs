@@ -390,6 +390,25 @@ export function namedBy(words, name, until) {
 }
 
 // A split shot's description says where it cuts, so a label is only planned for the first picture.
+/**
+ * The labels a shot's pictures carry by hand (`named` on a pick: { text, note }), for
+ * a stand-in that would pass for the place the line is about. Always shown: only a
+ * full-screen graphic over the whole picture leaves one out, and one that starts
+ * under a graphic waits for it to go. `parts`: [{ named, from, to }] in seconds.
+ */
+export function namedLabels(parts, graphic = null) {
+  return parts.flatMap(({ named, from, to }) => {
+    if (!named?.text) return [];
+    let at = from + LABEL_AT;
+    let until = to;
+    if (graphic && graphic.at < to && graphic.until > at) {
+      if (graphic.at - 0.15 - at >= 1.2) until = graphic.at - 0.15;
+      else at = graphic.until + 0.15;
+    }
+    return until - at >= 0.8 ? [{ kind: "label", text: named.text.toUpperCase(), note: named.note ?? null, at, until, hand: true }] : [];
+  });
+}
+
 const told = (d, splitAt) => (splitAt ? { ...d, what: `${d.what}; at ${splitAt.toFixed(1)} s it cuts to a second picture, so a label names only the first` } : d);
 
 // What's in a shot, for the prompt, and whether a label may name it.
@@ -410,6 +429,7 @@ function describe(scene, pick) {
   if (m.kind === "aerial") return { what: `an aerial zoom onto ${[m.label, m.sublabel].filter(Boolean).join(", ")} (it names the place on screen already)`, labelable: false };
   if (m.kind === "change" && m.build) return { what: `${[m.label, m.sublabel].filter(Boolean).join(", ")} from above, the camera tilting as the building ${{ rise: "rises out of the ground", sink: "sinks into the ground", ghost: "that was never built rises as a see-through frame" }[m.build]} (it names the place on screen already)`, labelable: false };
   if (m.kind === "change") return { what: `${[m.label, m.sublabel].filter(Boolean).join(", ")} from above in ${m.before.year} and then ${m.after.year} (it names the place on screen already)`, labelable: false };
+  if (m.named) return { what: `${m.kind === "video" ? "a clip" : "a photo"} titled "${(pick?.title ?? "").replace(/^(File:|Title: )/, "")}" (it's named on screen already: ${m.named.text})`, labelable: false };
   if (!pick || pick.source === "Pixabay") return { what: `stock footage${pick?.about ? `: ${pick.about}` : ""}`, labelable: false };
   const kind = pick.kind === "video" ? "a clip" : "a photo";
   return { what: `${kind} from ${pick.source} titled "${(pick.title ?? pick.about ?? "").replace(/^(File:|Title: )/, "")}" (can be labeled)`, labelable: true };
@@ -444,7 +464,7 @@ export async function planBeats({ video, dir, plan, timing, scenes, pickOf, cut 
       const changeLabel = !change ? false : change.intro !== false ? true : change.elapsed != null ? Math.max(0, (change.wipeAt + 4.1 * FPS - change.elapsed) / FPS) || false : false;
       // What a page or document already says in words on screen.
       const page = ["document", "website"].includes(s.kind) ? [p.website?.highlight, p.document?.highlight, p.document?.quote, p.document?.heading].filter(Boolean).join(" ") : "";
-      return { id: s.id, start, end, part: p.part, narration: p.narration, line: s.line, ground, change, captions: s.kind === "photos" && s.photos.layout === "prints" && s.photos.shots.length > 1 && s.photos.shots.some((x) => x.label || x.person), frames: s.frames, high: Boolean(s.media?.earth), placeLabel: placeLabel || changeLabel, page, ...told(describe(s, pickOf(s.id)), s.media?.then ? s.media.then.at / FPS : null), splitAt: s.media?.then ? s.media.then.at / FPS : null };
+      return { id: s.id, start, end, part: p.part, narration: p.narration, line: s.line, ground, change, captions: s.kind === "photos" && s.photos.layout === "prints" && s.photos.shots.length > 1 && s.photos.shots.some((x) => x.label || x.person), frames: s.frames, high: Boolean(s.media?.earth), placeLabel: placeLabel || changeLabel, page, ...told(describe(s, pickOf(s.id)), s.media?.then ? s.media.then.at / FPS : null), splitAt: s.media?.then ? s.media.then.at / FPS : null, parts: s.held ? [] : [{ named: s.media?.named, from: 0, to: s.media?.then ? s.media.then.at / FPS - 0.2 : end - start }, { named: s.media?.then?.media?.named, from: (s.media?.then?.at ?? 0) / FPS, to: end - start }].filter((x) => x.named) };
     });
   if (!shots.length) return new Map();
 
@@ -645,6 +665,8 @@ export async function planBeats({ video, dir, plan, timing, scenes, pickOf, cut 
       }
       return true;
     });
+    const hand = namedLabels(shot.parts ?? [], graphic);
+    if (shot.parts?.length) list = list.filter((b) => b.kind !== "label");
     const out = [];
     for (const b of list) {
       // One label a shot: two land on the same corner, one over the other (Six Flags,
@@ -682,6 +704,7 @@ export async function planBeats({ video, dir, plan, timing, scenes, pickOf, cut 
       if (graphic && b.at < graphic.at) b.until = Math.min(b.until, graphic.at - 0.15);
     }
     // Never over a name on the map: at the top instead, or left out.
+    out.push(...hand);
     const corners = { topLeft: out.some((x) => x.kind === "label") || shot.placeLabel, topRight: out.some((x) => x.kind === "logo") };
     for (const b of out.filter((x) => x.kind === "tag")) {
       const where = tagPlace(b, { ...shot, ...corners });

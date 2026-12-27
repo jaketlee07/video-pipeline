@@ -201,6 +201,8 @@ export async function creditsFor({ dir, plan, footage, sceneIds = null, extraPic
   const styles = new Set(plan.scenes.filter((s) => shown(s.id) && s.type === "map").map((s) => s.map?.style));
   if (styles.has("relief")) credits.push("Terrain: USGS 3D Elevation Program; imagery: USDA, USGS The National Map (public domain)");
   if (styles.has("then")) credits.push("Historical maps: USGS Historical Topographic Map Collection (public domain), via Esri; today's imagery: USDA, USGS The National Map");
+  // A closing map names where its stores come from (src/graphics.mjs, closingMap).
+  for (const c of new Set(plan.scenes.filter((s) => shown(s.id) && s.map?.style === "closing" && s.map.credit).map((s) => s.map.credit))) credits.push(c);
   if (styles.has("sanborn")) credits.push("Fire insurance maps: Library of Congress, Geography and Map Division, Sanborn Maps Collection");
   // Charts filled from official data (src/officialdata.mjs).
   const data = [...new Set(plan.scenes.filter((s) => shown(s.id) && s.type === "chart" && s.chart?.data && s.chart.source).map((s) => `${s.chart.source.replace(/\s*\(.*\)$/, "")}${s.chart.data.note ? " (counts before 2000 as tabled on Wikipedia, checked against the Bureau's)" : ""}`))];

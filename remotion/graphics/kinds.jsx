@@ -9,6 +9,7 @@ import { Dollar, Fees, Price, Quote, Redact, Sum } from "./cards.jsx";
 import { Ticket } from "./tickets.jsx";
 import { Manifest, Queue } from "./estate.jsx";
 import { Product } from "./product.jsx";
+import { Radius, Record } from "./access.jsx";
 
 export const KINDS = {
   counter: Counter,
@@ -30,6 +31,8 @@ export const KINDS = {
   ticket: Ticket,
   dollar: Dollar,
   product: Product,
+  record: Record,
+  radius: Radius,
   price: Price,
   arrow: Arrow,
   gauge: Gauge,

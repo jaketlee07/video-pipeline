@@ -213,6 +213,18 @@ async function mapData(spec, dir) {
   return { style: spec.style, points, labels, states: [...states], counties: [...counties], outlined: [...outlined], box: [x0, y0, x1, y1], sat };
 }
 
+// A chain closing (remotion/scenes/ClosingMap.jsx), written into scenes.json by hand:
+// { style: "closing", dots: "store-dots.json" (a list of [lon, lat] in the video's
+// folder), stay: [{ label, lat, lon, note }], title, source, credit, relight,
+// fadeCue, outCue }. Only from a real list of the stores, with its date in the title.
+export async function closingMap(spec, dir) {
+  const xy = (lon, lat) => project([lon, lat])?.map((n) => Math.round(n * 10) / 10);
+  const dots = JSON.parse(readFileSync(join(dir, spec.dots), "utf8")).map(([lon, lat]) => xy(lon, lat)).filter(Boolean);
+  if (!dots.length) return null;
+  const stay = (spec.stay ?? []).map((s) => { const [x, y] = xy(s.lon, s.lat); return { label: s.label, note: s.note ?? null, x, y }; });
+  return { style: "closing", dots, stay, title: spec.title, source: spec.source ?? null, relight: Boolean(spec.relight) };
+}
+
 // A US map with a dot for every place in a set (every local vote on one question,
 // say), coloured by how it went: { dots, counts }. Places come from the scene's
 // own `map` (planned from the brief), with coordinates or a place to look up.
@@ -410,7 +422,7 @@ export async function barsMap(spec) {
 // Map scenes the scene planner drew up itself from the brief (a tally of places,
 // the lines around a site, or bars rising from places), rather than from a place
 // description.
-export const DETAIL_MAPS = ["tally", "lines", "bars", "relief", "then", "sanborn"];
+export const DETAIL_MAPS = ["tally", "lines", "bars", "relief", "then", "sanborn", "closing"];
 
 // Returns scene ID → { number } | { title } | { map } for the scenes passed in.
 export async function prepareGraphics(video, dir, numberScenes, titleScenes, allMapScenes) {
@@ -470,7 +482,7 @@ export async function prepareGraphics(video, dir, numberScenes, titleScenes, all
   }
   for (const s of detailed) {
     const spec = { ...s.map, scene: s.id };
-    const build = { tally: () => tallyMap(spec), bars: () => barsMap(spec), relief: () => reliefMap(spec, dir), then: () => thenMap(spec, dir), sanborn: () => sanbornMap(spec, dir) }[spec.style] ?? (() => linesMap(spec, dir));
+    const build = { tally: () => tallyMap(spec), closing: () => closingMap(spec, dir), bars: () => barsMap(spec), relief: () => reliefMap(spec, dir), then: () => thenMap(spec, dir), sanborn: () => sanbornMap(spec, dir) }[spec.style] ?? (() => linesMap(spec, dir));
     const map = await build().catch((err) => {
       console.log(`  The ${spec.style} map for scene ${s.id} failed: ${err.message}`);
       return null;

@@ -52,8 +52,9 @@ const keyOf = (pick) => pick.file ?? pick.id;
  */
 export function planSplits(scenes, entries, startOf, library = []) {
   for (const e of entries.values()) {
-    delete e.then;
-    delete e.standIn;
+    // One set by hand (`hand: true` on it) stays.
+    if (!e.then?.hand) delete e.then;
+    if (!e.standIn?.hand) delete e.standIn;
   }
   const lengthOf = (s) => entries.get(s?.id)?.seconds ?? 0;
   // Where each picture is on screen already, by the scenes' own picks.
@@ -62,7 +63,7 @@ export function planSplits(scenes, entries, startOf, library = []) {
     const pick = entries.get(s.id)?.pick;
     if (!pick) continue;
     const from = startOf.get(s.id) ?? 0;
-    for (const p of pick.kind === "set" ? pick.shots : [pick]) shown.push({ key: keyOf(p), from, to: from + lengthOf(s) });
+    for (const p of [...(pick.kind === "set" ? pick.shots : [pick]), entries.get(s.id).then].filter(Boolean)) shown.push({ key: keyOf(p), from, to: from + lengthOf(s) });
   }
   const pool = [...new Map(library.filter((p) => !p.person && !STOCK_SOURCES.has(p.source)).map((p) => [keyOf(p), p])).values()];
   const free = (p, from, to) => !shown.some((x) => x.key === keyOf(p) && x.from - STAND_IN_GAP < to && from < x.to + STAND_IN_GAP);
@@ -82,7 +83,7 @@ export function planSplits(scenes, entries, startOf, library = []) {
   for (const [i, s] of scenes.entries()) {
     const e = entries.get(s.id);
     // Photo sets, people's portraits, aerials and a number's backdrop are left alone.
-    if (!e || !["image", "stock"].includes(e.type) || s.person || s.photos) continue;
+    if (!e || !["image", "stock"].includes(e.type) || s.person || s.photos || e.then || e.standIn) continue;
     const from = startOf.get(s.id) ?? 0;
     const length = lengthOf(s);
     if (single(e.pick) && length > SPLIT_SECONDS) {

@@ -32,7 +32,16 @@ function turn() {
 export async function politeFetch(url, init = {}) {
   for (let attempt = 0; ; attempt++) {
     if (new URL(url).hostname.endsWith("wikimedia.org")) await turn();
-    const res = await fetch(url, { ...init, headers: { "User-Agent": agentFor(url), ...init.headers } });
+    let res;
+    try {
+      res = await fetch(url, { ...init, headers: { "User-Agent": agentFor(url), ...init.headers } });
+    } catch (err) {
+      // A dropped connection ("fetch failed") gets the same waits: one ended a whole
+      // footage run (Rite Aid, 2026-12-27).
+      if (attempt === 4 || init.signal?.aborted) throw err;
+      await new Promise((r) => setTimeout(r, 5000 * 2 ** attempt));
+      continue;
+    }
     if (![429, 503].includes(res.status) || attempt === 4) return res;
     const asked = Number(res.headers.get("retry-after"));
     await new Promise((r) => setTimeout(r, 1000 * (Number.isFinite(asked) && asked > 0 ? Math.min(60, asked) : 5 * 2 ** attempt)));
@@ -207,6 +216,10 @@ export async function searchCommonsVideos(query) {
     });
   return cache.save(videos);
 }
+
+// The saved answer to a photo or video search, without asking Commons: null when
+// there's none from the last day.
+export const savedSearch = (search, query, dir = CACHE_DIR) => cached(dir, search === searchCommonsVideos ? "videos" : "photos", query).results;
 
 // The URL of a copy to download: 3,840 pixels wide, or 1,920 when the photo is
 // narrower than that. These are sizes Wikimedia keeps ready; it refuses downloads of
