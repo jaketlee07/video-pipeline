@@ -10,6 +10,7 @@ import { Ticket } from "./tickets.jsx";
 import { Manifest, Queue } from "./estate.jsx";
 import { Product } from "./product.jsx";
 import { Radius, Record } from "./access.jsx";
+import { Drawing } from "./drawing.jsx";
 
 export const KINDS = {
   counter: Counter,
@@ -39,4 +40,5 @@ export const KINDS = {
   streams: Streams,
   web: Web,
   redact: Redact,
+  drawing: Drawing,
 };

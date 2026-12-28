@@ -398,6 +398,9 @@ test("a changed shot is planned again on its own; the rest keep their reviewed b
   assert.equal(shotsToPlan(before, { ...now, force: true }), "all");
   assert.equal(shotsToPlan({ ...before, shotInputs: undefined }, now), "all");
   assert.equal(shotsToPlan(null, now), "all");
+  // A plan locked by hand is kept whatever changed, unless it's forced.
+  assert.deepEqual(shotsToPlan({ ...before, locked: true }, { ...now, base: "base-2" }), []);
+  assert.equal(shotsToPlan({ ...before, locked: true }, { ...now, force: true }), "all");
   // The new plan for 1 (even what it says about other shots is left out), the old for 2 and 3; 9 has left the video.
   const fresh = [label(1, "SUPERMAN RIDE OF STEEL"), label(2, "SIX FLAGS OVER TEXAS")];
   const merged = mergePlan(before.planned, fresh, new Set([1]), new Set([1, 2, 3]));

@@ -3,7 +3,7 @@
 // of promises kept, broken or not confirmed.
 import { Easing, interpolate, spring } from "remotion";
 import { colors, fonts, lookStyle } from "../theme.js";
-import { Caption, Figure, Note, RED, counted, numberIn, progress, random, scaleOf, stacked } from "./parts.jsx";
+import { Caption, Figure, Note, RED, counted, landsAt, numberIn, progress, quick, random, scaleOf, stacked } from "./parts.jsx";
 
 const clamp = { extrapolateLeft: "clamp", extrapolateRight: "clamp" };
 
@@ -26,7 +26,7 @@ export function Versus({ g, move, box, size }) {
         {g.label}
       </Caption>
       {items.map((it, i) => {
-        const p = progress(move, { delay: i * 0.25, seconds: move.seconds - 0.25 * (items.length - 1) });
+        const p = progress(move, { delay: landsAt(it, i * 0.25), seconds: quick(it, move.seconds - 0.25 * (items.length - 1), 0.8) });
         const hot = i === key;
         return (
           <div key={i}>
@@ -34,7 +34,7 @@ export function Versus({ g, move, box, size }) {
             <div style={{ display: "flex", alignItems: "center", height: rowH, gap: 18 * k }}>
               {!tall && <div style={{ width: nameW, fontFamily: fonts.display, fontWeight: 700, fontSize: 30 * k, lineHeight: 1, textTransform: lookStyle.caps, color: colors.text, textAlign: "right" }}>{it.name}</div>}
               <div style={{ height: rowH * 0.62, width: Math.max(6, barMax * (values[i] / top) * p), background: hot ? colors.accent : colors.muted, borderRadius: `0 ${8 * k}px ${8 * k}px 0` }} />
-              <Figure size={rowH * 0.62} color={hot ? colors.accent : colors.text}>
+              <Figure size={rowH * 0.62} color={hot ? colors.accent : colors.text} style={{ opacity: it.on == null ? 1 : Math.min(1, p * 5) }}>
                 {counted(it.value, p)}
               </Figure>
             </div>
@@ -160,7 +160,7 @@ export function Checklist({ g, move, box, size }) {
         {g.label}
       </Caption>
       {items.map((it, i) => {
-        const p = progress(move, { delay: (i * move.seconds) / items.length, seconds: 0.45 });
+        const p = progress(move, { delay: landsAt(it, (i * move.seconds) / items.length), seconds: 0.45 });
         // Not confirmed either way (kept: null): an amber open circle and its words,
         // never forced into kept or broken.
         const open = isOpen(it.kept);

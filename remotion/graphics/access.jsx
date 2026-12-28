@@ -4,7 +4,7 @@
 import { Easing, interpolate, spring } from "remotion";
 import { colors, fonts, lookStyle } from "../theme.js";
 import { Mark } from "../scenes/Scribble.jsx";
-import { Caption, Figure, Note, counted, fit, progress, scaleOf, stacked } from "./parts.jsx";
+import { Caption, Figure, Note, counted, fit, landsAt, progress, scaleOf, stacked } from "./parts.jsx";
 
 // The condensed capitals run a little under half an em a letter.
 const fits = (text, width, max) => Math.max(10, Math.min(max, width / (Math.max(1, String(text ?? "").length) * 0.47)));
@@ -108,7 +108,7 @@ export function Radius({ g, move, box, size }) {
   const pin = spring({ frame: Math.max(0, move.frame), fps: move.fps, config: { damping: 11, mass: 0.5 } });
   const textW = tall ? box.w : box.w - d - 60 * k;
   const rowH = Math.min(130 * k, (tall ? room - d - 16 * k : room) / n);
-  const at = (i) => 0.3 + i * each;
+  const at = (i) => landsAt(rings[i], 0.3 + i * each);
   const colorOf = (r) => (r.key ? colors.accent : colors.text);
   const figure = Math.min(...rings.map((r) => fit(r.value ?? r.distance, textW * 0.62, rowH * 0.58)));
   return (

@@ -19,7 +19,7 @@
 // Writes media/<slug>/direction.md, which the stages read (edit it freely before
 // npm run scenes), and direction.json. Which stage reads what:
 //   - the scene planner: Structure, Opening, Signature visual, Ending, Mix, 3D, Look and Avoid;
-//   - the beats: Signature visual, Tags, Graphics, Look and Avoid;
+//   - the beats: Signature visual, Tags, Graphics, Drawn scenes, Look and Avoid;
 //   - the music: Music and Avoid;
 //   - the render: the look in direction.json.
 // Its tests are added to media/channel/tests.md. A new device or graphic isn't
@@ -29,7 +29,7 @@ import { appendFileSync, existsSync, readFileSync, writeFileSync } from "node:fs
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { betaZodOutputFormat } from "@anthropic-ai/sdk/helpers/beta/zod";
-import { catalogText } from "./graphics-catalog.mjs";
+import { catalogText, DRAWN } from "./graphics-catalog.mjs";
 import { proposeGraphics } from "./graphics-proposals.mjs";
 import { z } from "zod";
 import { ask, prompt, totalSpent } from "./claude.mjs";
@@ -41,8 +41,8 @@ import { parseScript } from "./script.mjs";
 const MEDIA = fileURLToPath(new URL("../media/", import.meta.url));
 const TESTS_PATH = join(MEDIA, "channel", "tests.md");
 const READS = {
-  scenes: ["Structure", "Opening", "Signature visual", "Ending", "Mix", "3D", "Look", "Avoid"],
-  beats: ["Signature visual", "Tags", "Graphics", "Look", "Avoid"],
+  scenes: ["Structure", "Opening", "Signature visual", "Ending", "Mix", "3D", "Drawn scenes", "Look", "Avoid"],
+  beats: ["Signature visual", "Tags", "Graphics", "Drawn scenes", "Look", "Avoid"],
   music: ["Music", "Avoid"],
 };
 
@@ -63,11 +63,22 @@ const Direction = z.object({
   music: z.string(),
   avoid: z.array(z.string()),
   tests: z.array(z.object({ name: z.string(), change: z.string(), expect: z.string(), gradeAt: z.string().describe("48h, 7d or 28d, or several") })).describe("One or two"),
-  graphics: z.string().describe("Which graphics from the library suit this story, for which moments, and how often; or why none"),
+  graphics: z.string().describe("Which graphics from the library suit this story, for which moments: as many as add something; or why none"),
+  drawnScenes: z
+    .array(
+      z.object({
+        name: z.string().describe("Two to four words"),
+        moment: z.string().describe("The script's words it plays over"),
+        what: z.string().describe("What the figures do, step by step, each step on its own words"),
+        act: z.string().describe("The library's act that fits, or 'new'"),
+        size: z.enum(["small", "medium"]).describe("How big a build it is, for a new one; small for one in the library"),
+      }),
+    )
+    .describe("Every moment worth acting out, in the script's order"),
   newDevices: z.array(z.object({ name: z.string(), what: z.string(), why: z.string(), size: z.enum(["small", "medium"]) })).describe("At most two; often none"),
   newGraphics: z
     .array(z.object({ name: z.string(), what: z.string().describe("What it draws and how it moves"), moment: z.string().describe("The script's words it's for"), why: z.string().describe("Why no graphic in the library fits"), size: z.enum(["small", "medium"]) }))
-    .describe("At most two; often none"),
+    .describe("Every one a moment needs; none when the library covers it"),
   look: z.object({ id: z.enum(lookIds()), why: z.string(), runnerUp: z.enum(lookIds()) }),
 });
 
@@ -138,6 +149,16 @@ function lookSection(pick, title) {
   return `**${look.name}** (${look.id}): ${look.about} ${pick.why} Runner-up: ${loadLook(pick.runnerUp).name} (${pick.runnerUp}). Compare them: npm run look -- "${title}" --looks=${pick.id},${pick.runnerUp}`;
 }
 
+const isNew = (s) => !DRAWN[s.act.trim().toLowerCase()];
+
+// The Drawn scenes section: every moment to act out, and which need drawing first.
+export function drawnSection(list) {
+  if (!list.length) return "None: every moment has its real picture.";
+  const rows = list.map((s) => `- **${s.name}** (${isNew(s) ? `new, ${s.size}` : `act "${s.act}"`}), over "${s.moment}": ${s.what}`);
+  const fresh = list.filter(isNew).length;
+  return `${rows.join("\n")}${fresh ? `\n\n${fresh} of these ${fresh === 1 ? "is" : "are"} new. Claude Code draws them with the owner's OK, all at once, before the footage step; until then the beats leave them out.` : ""}`;
+}
+
 function markdownOf(d, title) {
   return [
     `# Direction: ${title}`,
@@ -158,6 +179,8 @@ function markdownOf(d, title) {
     d.tags,
     "## Graphics",
     d.graphics,
+    "## Drawn scenes",
+    drawnSection(d.drawnScenes),
     "## Music",
     d.music,
     "## Look",
@@ -222,10 +245,12 @@ export async function makeDirection({ video, dir, markdown, dry = false }) {
   writeFileSync(join(dir, "direction.json"), `${JSON.stringify({ at: new Date().toISOString(), ...d }, null, 2)}\n`);
   writeFileSync(join(dir, "direction.md"), `${markdownOf(d, video.title)}\n`);
   const declared = declareTests(video.slug, d.tests);
-  const proposed = proposeGraphics(d.newGraphics, { from: "the creative director", video: video.title });
+  const drawnNew = d.drawnScenes.filter(isNew);
+  const proposed = proposeGraphics([...d.newGraphics, ...drawnNew.map((s) => ({ ...s, name: `Drawn: ${s.name}`, why: "A drawn scene no act in the library shows." }))], { from: "the creative director", video: video.title });
   console.log(`  Structure: ${d.structure}
   Signature visual: ${d.signature.name}
   3D: ${d.threeD.shot === "none" ? "none" : `a ${d.threeD.shot}, ${d.threeD.where}`}
+  Drawn scenes: ${d.drawnScenes.length} (${drawnNew.length} to draw first${drawnNew.length ? `: ${drawnNew.map((s) => s.name).join("; ")}` : ""})
   Avoiding: ${d.avoid.join("; ")}
   Tests: ${d.tests.map((t) => t.name).join("; ")}${declared ? ` (added to media/channel/tests.md)` : ""}
   New devices to build: ${d.newDevices.map((n) => `${n.name} (${n.size})`).join("; ") || "none"}

@@ -84,7 +84,7 @@ A Short tells one piece of a video's story to someone who has never seen the cha
 - **The subject:** one question from the story, best when it starts with something odd and real to look at (a giant moose on a gas station roof).
 - **The voice:** Luis, the same friend, with less time. Plain words, short sentences, and every fact as strong as the sources make it, no stronger.
 - **The ending:** it answers its own question. It never stops halfway to send people to the long video, and never teases the next one. The related-video link does the pointing.
-- **The look:** the same brand, full screen and vertical: real pictures filling the frame, capitals, amber on the word being said, and a new picture every two to four seconds.
+- **The look:** the same brand, full screen and vertical: real pictures filling the frame, drawn scenes for the actions and steps between them, capitals, amber on the word being said, and a new picture every two to four seconds.
 - **The music:** quiet, with no drums.
 - **The hashtags:** three to five under the description, the subject's name first, then the place or the topic (#BucEes #GasStation #Trademark #Ohio). Only what the Short is about.
 
@@ -93,6 +93,8 @@ A Short tells one piece of a video's story to someone who has never seen the cha
 The channel holds viewers with real things on screen. The screen shows what the narration is about.
 
 - **Real material first:** the real place from above, maps that are already marked, the documents with their key words highlighted, photos of the real people, and official recordings of them speaking. Stock is only for an action with no place in it.
+- **Drawn scenes in every video** (the owner's rule, 2026-12-28): plain figures acting out what someone does or how something works, wherever no photo shows it, with the most in the first two minutes. Real pictures show the real places and people; drawings show the actions between them. The same photo shouldn't keep coming back to fill a gap a drawing could. No limit on graphics or drawings: if one makes the video better, it goes in.
+- **Graphics pop as they're said:** a number, a bar, a date on a timeline or a line of a list appears on the word that names it, never all at once and never ahead of the voice.
 - **No stand-ins:** never another branch, town, country or era passed off as the one named, even under a general line.
 - **The opening:** the most striking real picture this story has, readable with the sound off. It might be a dive onto the place, a map whose dots light up, the place changing, the product or store itself, or a person at the center of it. Don't open on a web page, a document or a text card.
 - **The main case** stays on screen most of the time, and the video comes back to it within about two minutes.
