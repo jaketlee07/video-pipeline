@@ -221,6 +221,18 @@ export async function backgrounds(plan, footage, dir) {
     .map((b) => ({ ...b, about: b.scene ? `${b.about}; in the video under: "${narration.get(b.scene)?.slice(0, 160) ?? ""}"` : b.about }));
 }
 
+/**
+ * A free-licensed photo from the video's library (photos/library.json), for a
+ * thumbnail changed by hand in package.json: the list above stops at MAX_IMAGES, and
+ * the best storefront can be past it (Rite Aid, 2026-12-27). Null for any other file.
+ */
+export function libraryPhoto(file, dir) {
+  const path = join(dir, "photos", "library.json");
+  const e = existsSync(path) ? JSON.parse(readFileSync(path, "utf8")).find((x) => x.file === file) : null;
+  if (!e || e.kind === "logo" || e.person || !FREE_TO_ADAPT.test(e.license ?? "") || !existsSync(join(dir, file))) return null;
+  return { kind: "photo", file, width: e.width, height: e.height, pick: e, scene: null, about: `photo, "${e.shows}" from ${e.source}` };
+}
+
 // The site's radius on an aerial image, in its pixels (as remotion/scenes/Aerial.jsx
 // draws it, a little outside the site's box).
 function siteRadius(pick, level) {
