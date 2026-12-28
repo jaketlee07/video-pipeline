@@ -209,20 +209,25 @@ async function mapData(spec, dir) {
   }
   // Labels go on the left of a pin when another pin is close on its right.
   for (const p of points) p.labelLeft = points.some((q) => q !== p && q.x > p.x && q.x - p.x < (x1 - x0) * 0.3 && Math.abs(q.y - p.y) < (y1 - y0) * 0.08);
-  const sat = spec.style === "pins" && found.length ? await satellite(spec, found, dir) : null;
+  // `flat: true`, by hand, for a place at the edge of the US pictures: Buffalo's ended
+  // in a white hole over Lake Erie and Canada (Rite Aid, 2026-12-27).
+  const sat = spec.style === "pins" && !spec.flat && found.length ? await satellite(spec, found, dir) : null;
   return { style: spec.style, points, labels, states: [...states], counties: [...counties], outlined: [...outlined], box: [x0, y0, x1, y1], sat };
 }
 
 // A chain closing (remotion/scenes/ClosingMap.jsx), written into scenes.json by hand:
 // { style: "closing", dots: "store-dots.json" (a list of [lon, lat] in the video's
 // folder), stay: [{ label, lat, lon, note }], title, source, credit, relight,
-// fadeCue, outCue }. Only from a real list of the stores, with its date in the title.
+// fadeCue, outCue }, and optionally stamp: { text, cue } slammed on the empty middle
+// and ask: { lat, lon, cue }, a question mark over the dark dot nearest there. Only from a real list of the stores, with its date in the title.
 export async function closingMap(spec, dir) {
   const xy = (lon, lat) => project([lon, lat])?.map((n) => Math.round(n * 10) / 10);
   const dots = JSON.parse(readFileSync(join(dir, spec.dots), "utf8")).map(([lon, lat]) => xy(lon, lat)).filter(Boolean);
   if (!dots.length) return null;
   const stay = (spec.stay ?? []).map((s) => { const [x, y] = xy(s.lon, s.lat); return { label: s.label, note: s.note ?? null, x, y }; });
-  return { style: "closing", dots, stay, title: spec.title, source: spec.source ?? null, relight: Boolean(spec.relight) };
+  const near = spec.ask ? xy(spec.ask.lon, spec.ask.lat) : null;
+  const ask = near ? dots.reduce((a, b) => (Math.hypot(b[0] - near[0], b[1] - near[1]) < Math.hypot(a[0] - near[0], a[1] - near[1]) ? b : a)) : null;
+  return { style: "closing", dots, stay, title: spec.title, source: spec.source ?? null, relight: Boolean(spec.relight), stamp: spec.stamp?.text ?? null, ask };
 }
 
 // A US map with a dot for every place in a set (every local vote on one question,

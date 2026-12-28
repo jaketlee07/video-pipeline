@@ -35,11 +35,16 @@ Each pipeline file is rebuilt from something upstream, so a hand edit in the wro
 **Footage:**
 - `npm run footage -- "<words>" --redo=19,28` picks those scenes again.
 - To set a pick by hand, copy an alternate into the entry's `pick`, and set the entry's `key` to the scene's current key: `JSON.stringify([visual, search, ...(change ? [change] : []), ...(photos ? [photos] : [])])`. Otherwise the next footage run re-picks it.
-- A stand-in must say where it really is. Set `named: { "text": "HOQUIAM, WASHINGTON", "note": "File photo, 2026" }` on the `pick`, and on a second picture (`then`, with `hand: true` so the next run keeps it); in a photo set, `label` on the shot. These always show; a label planned by Claude may not.
+- A stand-in must say where it really is. Set `named: { "text": "HOQUIAM, WASHINGTON", "note": "File photo, 2026" }` on the `pick`, and on a second picture (`then`, with `hand: true` so the next run keeps it); in a photo set, `label` on the shot. These always show; a label planned by Claude may not. `low: true` in `named` puts it at the bottom left, off a sign at the top (on the shot itself in a photo set).
 
 **An aerial site the map doesn't know** (a campus still being built):
 - Set `site: { label, lat, lon }` on the scene, then `--redo=<id>`. The zoom ends on the coordinates and circles them (`size: 160`, in meters, for a tight circle on one store).
 - One the map has but its name doesn't find (a park closed since, a name a hotel or car park shares): `site: { label, query }` with its street address, then `--redo=<id>`. It keeps the site's outline.
+
+**A map or line chart, in `scenes.json`:**
+- A pins map with `flat: true` skips the satellite pictures, for a place at the US border, where they stop.
+- A line chart circles its highest point; `circle: 1` picks another (0 is the first).
+- A closing map takes `stamp: { text, cue }` and `ask: { lat, lon, cue }` (a question mark over the dot nearest there).
 
 **A chart bar the narration rounds** ("4.4 million" for 4.36):
 - Give the point `cue`, words copied from the narration, so it lights when they're said.

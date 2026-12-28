@@ -1,6 +1,6 @@
 import { AbsoluteFill, interpolate } from "remotion";
 import { TAG } from "../screen.js";
-import { colors, fonts, lookStyle } from "../theme.js";
+import { BOTTOM_SPACE, colors, fonts, lookStyle } from "../theme.js";
 
 // Labels and number tags in a look's own style (remotion/theme.js, lookStyle):
 // the standing look's accent bar and big accent numbers are drawn where they're
@@ -32,7 +32,8 @@ function CornerTicks({ p }) {
   );
 }
 
-export function StyledLabel({ text, note, p, out = 1, at = null }) {
+// `low` puts it at the bottom left, for a photo whose sign is at the top.
+export function StyledLabel({ text, note, p, out = 1, at = null, low = false }) {
   const typed = lookStyle.label === "typed";
   const survey = lookStyle.label === "survey";
   const box = typed
@@ -52,7 +53,7 @@ export function StyledLabel({ text, note, p, out = 1, at = null }) {
       };
   return (
     <AbsoluteFill style={{ opacity: out }}>
-      <div style={{ position: "absolute", left: 70, top: 58, maxWidth: 1100, opacity: p, ...box }}>
+      <div style={{ position: "absolute", left: 70, ...(low ? { bottom: BOTTOM_SPACE + 20 } : { top: 58 }), maxWidth: 1100, opacity: p, ...box }}>
         {typed && <div style={{ position: "absolute", left: "38%", top: -14, width: 110, height: 28, background: "rgba(239, 230, 207, 0.85)", transform: "rotate(3deg)" }} />}
         <div style={{ fontFamily: fonts.display, fontWeight: 800, fontSize: typed ? 54 : 50, lineHeight: 1.02, letterSpacing: typed ? 0 : 1, textTransform: lookStyle.caps }}>{text}</div>
         {note && <div style={{ marginTop: 8, fontFamily: typed ? fonts.mono : fonts.body, fontWeight: 600, fontSize: 28, lineHeight: 1.3, opacity: 0.85 }}>{note}</div>}
@@ -68,9 +69,10 @@ export function StyledLabel({ text, note, p, out = 1, at = null }) {
 export function Receipt({ shown, note, size, pop, width = 460 }) {
   // TOTAL only before an amount ("$4.9B", "~3 POINTS"), never before words: the Six
   // Flags video read "TOTAL FILED", "TOTAL UNKNOWN" and "TOTAL DOWN 14%" (2026-12-14).
-  // Nor before a share or a multiple, which total nothing ("TOTAL 55%", "TOTAL 3–4X").
+  // Nor before a share, a multiple or a place in line, which total nothing ("TOTAL 55%",
+  // "TOTAL 3–4X", "TOTAL 2ND").
   const said = String(shown ?? "").trim();
-  const amount = /^[~≈+$€£]*\d/.test(said) && !/%|\d\s*[x×](?![a-z])|\btimes\b/i.test(said);
+  const amount = /^[~≈+$€£]*\d/.test(said) && !/%|\d\s*[x×](?![a-z])|\btimes\b|\d(st|nd|rd|th)\b/i.test(said);
   const teeth = 18;
   const edge = Array.from({ length: teeth * 2 + 1 }, (_, i) => `${(i * 100) / (teeth * 2)}% ${i % 2 ? "100%" : "calc(100% - 12px)"}`).join(", ");
   return (

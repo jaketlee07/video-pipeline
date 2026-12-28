@@ -579,6 +579,8 @@ test("a stand-in's own name always shows, on both halves of a split shot, clear 
   // A graphic from 2 s to 6 s: the first leaves for it, the second waits for it to go.
   const around = namedLabels(parts, { at: 2, until: 6 });
   assert.deepEqual(around.map((b) => [Math.round(b.at * 100) / 100, Math.round(b.until * 100) / 100]), [[0.35, 1.85], [6.15, 10]]);
+  // One at the side leaves the photo, and its label, on screen.
+  assert.deepEqual(namedLabels(parts, { at: 2, until: 6, g: { place: "side" } }), plain);
   assert.deepEqual(namedLabels([{ named: null, from: 0, to: 5 }]), []);
 });
 

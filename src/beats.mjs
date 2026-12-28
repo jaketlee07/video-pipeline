@@ -393,10 +393,11 @@ export function namedBy(words, name, until) {
 /**
  * The labels a shot's pictures carry by hand (`named` on a pick: { text, note }), for
  * a stand-in that would pass for the place the line is about. Always shown: only a
- * full-screen graphic over the whole picture leaves one out, and one that starts
+ * full-screen graphic over the whole picture leaves one out (never one at the side), and one that starts
  * under a graphic waits for it to go. `parts`: [{ named, from, to }] in seconds.
  */
 export function namedLabels(parts, graphic = null) {
+  if (graphic?.g && graphic.g.place !== "full") graphic = null;
   return parts.flatMap(({ named, from, to }) => {
     if (!named?.text) return [];
     let at = from + LABEL_AT;
@@ -405,7 +406,7 @@ export function namedLabels(parts, graphic = null) {
       if (graphic.at - 0.15 - at >= 1.2) until = graphic.at - 0.15;
       else at = graphic.until + 0.15;
     }
-    return until - at >= 0.8 ? [{ kind: "label", text: named.text.toUpperCase(), note: named.note ?? null, at, until, hand: true }] : [];
+    return until - at >= 0.8 ? [{ kind: "label", text: named.text.toUpperCase(), note: named.note ?? null, ...(named.low ? { low: true } : {}), at, until, hand: true }] : [];
   });
 }
 
@@ -423,13 +424,17 @@ function describe(scene, pick) {
     return { what: `a satellite map of the real place${names.length ? `, showing ${names.join(", ")}` : ""}; numbers only, and none the map already shows`, labelable: false, tagsOnly: true };
   }
   const m = scene.media;
+  // A photo made 3D is a clip by the time it renders, but still the same photo: called
+  // a clip here, 41 shots were planned again after the storyboard was checked (Rite Aid,
+  // 2026-12-27).
+  const clip = m?.kind === "video" && !m.parallax;
   // A shot held on from the scene before was labeled there already.
   if (scene.held) return { what: `the previous shot, held on (${pick?.source === "Pixabay" || !pick ? "stock footage" : `"${(pick.title ?? "").replace(/^File:/, "")}"`})`, labelable: false };
   if (m.earth) return { what: `a 3D flyover of ${[m.label, m.sublabel].filter(Boolean).join(", ")} (it names the place on screen already)`, labelable: false };
   if (m.kind === "aerial") return { what: `an aerial zoom onto ${[m.label, m.sublabel].filter(Boolean).join(", ")} (it names the place on screen already)`, labelable: false };
   if (m.kind === "change" && m.build) return { what: `${[m.label, m.sublabel].filter(Boolean).join(", ")} from above, the camera tilting as the building ${{ rise: "rises out of the ground", sink: "sinks into the ground", ghost: "that was never built rises as a see-through frame" }[m.build]} (it names the place on screen already)`, labelable: false };
   if (m.kind === "change") return { what: `${[m.label, m.sublabel].filter(Boolean).join(", ")} from above in ${m.before.year} and then ${m.after.year} (it names the place on screen already)`, labelable: false };
-  if (m.named) return { what: `${m.kind === "video" ? "a clip" : "a photo"} titled "${(pick?.title ?? "").replace(/^(File:|Title: )/, "")}" (it's named on screen already: ${m.named.text})`, labelable: false };
+  if (m.named) return { what: `${clip ? "a clip" : "a photo"} titled "${(pick?.title ?? "").replace(/^(File:|Title: )/, "")}" (it's named on screen already: ${m.named.text})`, labelable: false };
   if (!pick || pick.source === "Pixabay") return { what: `stock footage${pick?.about ? `: ${pick.about}` : ""}`, labelable: false };
   const kind = pick.kind === "video" ? "a clip" : "a photo";
   return { what: `${kind} from ${pick.source} titled "${(pick.title ?? pick.about ?? "").replace(/^(File:|Title: )/, "")}" (can be labeled)`, labelable: true };

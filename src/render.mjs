@@ -273,6 +273,7 @@ function photosFor(pick, words, start, end) {
     person: p.person ?? null,
     role: p.role ?? null,
     label: p.label ?? null,
+    ...(p.low ? { low: true } : {}),
     credit: creditOf(p),
     year: yearOf(p),
   }));
@@ -472,7 +473,9 @@ async function main() {
     const trail = s.type === "document" && s.document?.trail ? trailBefore(plan.scenes, s, picks) : [];
     // A document whose source page was captured, quote and all, shows that page.
     const page = picks.get(s.id)?.kind === "website" ? picks.get(s.id) : null;
-    if (s.type === "document" && s.document && page) return { ...base, kind: "website", website: { ...websiteFor(page, s.document), ...(trail.length ? { trail } : {}) } };
+    // A PDF shown as its viewer has no room for a trail behind it, so that one keeps the
+    // paper card, which does (Rite Aid's was dropped without a word, 2026-12-27).
+    if (s.type === "document" && s.document && page && !(trail.length && page.canvas)) return { ...base, kind: "website", website: { ...websiteFor(page, s.document), ...(trail.length ? { trail } : {}) } };
     if (s.type === "document" && s.document) return { ...base, kind: "document", document: { ...s.document, trail } };
     if (s.type === "website" && page) return { ...base, kind: "website", website: websiteFor(page) };
     // Each bar grows as the narrator says its number, or its `cue` (words copied
@@ -490,7 +493,8 @@ async function main() {
       for (const [i, p] of points.entries()) if (p.at == null && points[i - 1]?.at != null) p.at = Math.min(points[i - 1].at + 1.2, end - start - 1);
       const top = points.findIndex((p) => p.value === Math.max(...points.map((q) => q.value)));
       const last = points.reduce((best, p, i) => (heard[i] && (best < 0 || p.at > points[best].at) ? i : best), -1);
-      const circled = s.chart.kind === "bar" && last >= 0 ? last : top;
+      // `circle`, set by hand, is the point to circle (0 for the first).
+      const circled = points[s.chart.circle] ? s.chart.circle : s.chart.kind === "bar" && last >= 0 ? last : top;
       // A line's dated marker ("RANDALL PARK CLOSES") comes in on its own words.
       const marker = s.chart.marker ? { ...s.chart.marker, at: s.chart.marker.cue ? cueAt(timing.words, start, end, s.chart.marker.cue) : null } : undefined;
       return { ...base, kind: "chart", chart: { ...s.chart, points, circled, circleAt: points[circled].at, ...(marker ? { marker } : {}) } };
@@ -510,7 +514,7 @@ async function main() {
       return at == null ? null : frameAt(at);
     };
     if (g.map?.style === "tally") return { ...base, kind: "map", map: { ...g.map, countAt: s === plan.scenes[0] ? 0 : cueFrames(s.map.countCue), oneAt: cueFrames(s.map.oneCue), restAt: cueFrames(s.map.restCue), zoomOut: s.map.zoomOut ? Math.round(1.2 * FPS) : 0 } };
-    if (g.map?.style === "closing") return { ...base, kind: "map", map: { ...g.map, fadeAt: cueFrames(s.map.fadeCue), outAt: cueFrames(s.map.outCue) } };
+    if (g.map?.style === "closing") return { ...base, kind: "map", map: { ...g.map, fadeAt: cueFrames(s.map.fadeCue), outAt: cueFrames(s.map.outCue), stampAt: cueFrames(s.map.stamp?.cue), askAt: cueFrames(s.map.ask?.cue) } };
     // A bar map's bars rise as each place's number is said.
     if (g.map?.style === "bars") return { ...base, kind: "map", map: { ...g.map, bars: g.map.bars.map((b) => ({ ...b, at: cueFrames(b.cue) })) } };
     // A then-and-now map wipes to today where the narration turns to it.

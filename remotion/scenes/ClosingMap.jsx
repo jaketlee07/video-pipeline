@@ -2,8 +2,11 @@
 // frame, going dark in a wave from west to east until only the last few (`stay`)
 // are lit and named, and then those at `outAt`. With `relight` it comes back later
 // with every dot dark, and only the ones in `stay` light up again, in amber.
+// `stamp` lands on the empty middle at `stampAt`; `ask` rings one dark dot with a
+// question mark at `askAt`.
 // map: { dots: [[x, y]], stay: [{ x, y, label, note }], title, source, relight, fadeAt, outAt }.
 import { AbsoluteFill, Easing, interpolate, spring, useCurrentFrame, useVideoConfig } from "remotion";
+import { Stamp } from "../graphics/compare.jsx";
 import { BOTTOM_SPACE, colors, fonts, lookStyle } from "../theme.js";
 
 const clamp = { extrapolateLeft: "clamp", extrapolateRight: "clamp" };
@@ -69,7 +72,23 @@ export function ClosingMap({ map, nation, states }) {
             </g>
           );
         })}
+        {map.ask && map.askAt != null && frame >= map.askAt && (() => {
+          const [x, y] = at(...map.ask);
+          const pop = spring({ frame: frame - map.askAt, fps, config: { damping: 12, mass: 0.6 } });
+          return (
+            <g transform={`translate(${x} ${y})`} opacity={Math.min(1, pop * 2)}>
+              <circle r={7} fill={colors.accent} />
+              <circle r={64 * pop} fill={colors.background} fillOpacity={0.55} stroke={colors.accent} strokeWidth={6} />
+              <text y={36} textAnchor="middle" fontFamily={fonts.display} fontWeight={800} fontSize={104 * pop} fill={colors.accent}>?</text>
+            </g>
+          );
+        })()}
       </svg>
+      {map.stamp && map.stampAt != null && frame >= map.stampAt && (
+        <AbsoluteFill>
+          <Stamp g={{ value: map.stamp, spot: [0.47, 0.42] }} move={{ frame: frame - map.stampAt, fps }} box={{ w: 1920, h: 1080 }} size="full" />
+        </AbsoluteFill>
+      )}
       <div style={{ position: "absolute", left: 70, bottom: BOTTOM_SPACE + 30 }}>
         <div style={{ fontFamily: fonts.display, fontWeight: 800, fontSize: 40, lineHeight: 1.1, color: colors.text, textTransform: lookStyle.caps }}>{map.title}</div>
         {map.source && <div style={{ marginTop: 6, fontFamily: fonts.body, fontWeight: 600, fontSize: 22, color: colors.muted, whiteSpace: "pre-line" }}>{map.source}</div>}

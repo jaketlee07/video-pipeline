@@ -1,5 +1,6 @@
-import { AbsoluteFill, useCurrentFrame } from "remotion";
+import { AbsoluteFill, useCurrentFrame, useVideoConfig } from "remotion";
 import { colors, lookStyle } from "../theme.js";
+import { Label } from "./Beats.jsx";
 import { Footage } from "./Footage.jsx";
 
 // The background behind every graphic: a soft glow and, drifting slowly over it,
@@ -29,6 +30,15 @@ function texture(ground, drift) {
   return { backgroundImage: `radial-gradient(${colors.line} 1.5px, transparent 1.5px)`, backgroundSize: "36px 36px", backgroundPosition: at, opacity: 0.45 };
 }
 
+// Where a stand-in photo really is (`named`, set by hand on its pick), under a title or
+// a number too: 13 went unnamed in the Rite Aid video's first render (2026-12-27).
+function Named({ media }) {
+  const { fps, durationInFrames } = useVideoConfig();
+  const cut = media.then?.at ?? durationInFrames;
+  const shots = [{ named: media.named, from: 0, until: cut }, { named: media.then?.media?.named, from: cut, until: durationInFrames }];
+  return shots.map(({ named, from, until }, i) => named?.text && until - from > fps && <Label key={i} text={named.text.toUpperCase()} note={named.note} low={named.low} at={from + Math.round(0.35 * fps)} until={until} />);
+}
+
 export function Backdrop({ children, media, seed = 0, dim = true }) {
   const drift = useCurrentFrame() * 0.15;
   if (media) {
@@ -36,6 +46,7 @@ export function Backdrop({ children, media, seed = 0, dim = true }) {
       <AbsoluteFill>
         <Footage media={media} seed={seed} dim={dim} />
         {children}
+        <Named media={media} />
       </AbsoluteFill>
     );
   }
