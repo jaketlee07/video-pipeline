@@ -41,7 +41,7 @@ import { findFiling, formOf, isSEC, looksLikeFiling } from "./edgar.mjs";
 import { loadEnv } from "./env.mjs";
 import { watchClips } from "./gemini-watch.mjs";
 import { searchLocPhotos, searchNewspapers, trimBorders } from "./loc.mjs";
-import { agentFor, photoURL, politeFetch, searchCommons, searchCommonsPeople, searchCommonsVideos } from "./commons.mjs";
+import { agentFor, photoURL, politeFetch, savedSearch, searchCommons, searchCommonsPeople, searchCommonsVideos } from "./commons.mjs";
 import { coverrPage, searchCoverr } from "./coverr.mjs";
 import { prepareLogos } from "./logos.mjs";
 import { captureWebsites, dateOf } from "./website.mjs";
@@ -536,10 +536,16 @@ async function planned(request) {
 // Wikimedia Commons searches. While nothing but search plans has been paid for, one
 // that's refused stops the run (it picks up later with the same plans). Once Claude
 // has picked footage, which isn't saved until every pick is in, the run goes on
-// without Commons instead of losing the picks.
-const commons = { optional: false, down: false };
+// without asking Commons again instead of losing the picks. --saved-commons starts that
+// way, for a day when Commons is busy for hours (Rite Aid, 2026-12-27). Searches
+// already answered are used either way.
+const commons = { optional: false, down: args.includes("--saved-commons"), skipped: 0 };
 async function fromCommonsSearch(search, q) {
-  if (commons.down) return [];
+  if (commons.down) {
+    const saved = savedSearch(search, q);
+    if (!saved) commons.skipped++;
+    return saved ?? [];
+  }
   return search(q).catch((err) => {
     if (!commons.optional) throw err;
     commons.down = true;
@@ -909,6 +915,7 @@ async function main() {
       candidates.set(scene.id, await gather(scene, scene.search, commonsQueries.get(scene.id) ?? [], archiveQueries.get(scene.id) ?? [], offered, newsSearches.get(scene.id)));
     }
   }
+  if (commons.skipped) console.log(`  ${commons.skipped} Wikimedia Commons searches had no saved answer and were skipped.`);
   // The first minute shows only the main place (lesson 7).
   const placePath = join(dir, "main-place.txt");
   const hook = hookRule(plan, timed, existsSync(placePath) ? readFileSync(placePath, "utf8").split("|").map((n) => n.trim()).filter(Boolean) : []);

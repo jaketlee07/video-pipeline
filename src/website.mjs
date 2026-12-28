@@ -817,8 +817,12 @@ function hideClutter() {
   // Sidebars and rails of other stories, whose headlines would sit beside the one
   // that matters (and may be about someone the video names).
   const RAIL = /(^|[\s_-])(sidebar|side-bar|rail|related|trending|most-read|mostread|popular|recommended|more-stories|read-more|newsletter)([\s_-]|$)/i;
+  // Never the article's own column, whatever its layout is called: "right-sidebar-active"
+  // on the block around it blanked two newspaper pages (Rite Aid, 2026-12-27).
+  const long = [...document.querySelectorAll("p")].filter((p) => (p.innerText ?? "").trim().length > 80);
+  const holdsStory = (el) => Boolean(el.querySelector("main")) || (long.length >= 3 && long.filter((p) => el.contains(p)).length >= long.length * 0.6);
   for (const el of document.querySelectorAll("aside, [id], [class]")) {
-    if ((el.matches("aside") || RAIL.test(named(el))) && !el.querySelector("h1") && !el.matches("main, article, body")) hide(el);
+    if ((el.matches("aside") || RAIL.test(named(el))) && !el.querySelector("h1") && !el.matches("main, article, body") && !holdsStory(el)) hide(el);
   }
   // A strip of other headlines above the article ("Top Stories: Judge blocks…"),
   // known by its lead-in: one short row, so the article itself never matches.

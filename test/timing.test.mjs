@@ -15,7 +15,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { changeNames } from "../src/aerial.mjs";
-import { carryHandEdits, cueAt, graphicSpan, mergePlan, namedBy, numberAt, shotsToPlan, spokenIn, tagPlace, tagProblem } from "../src/beats.mjs";
+import { carryHandEdits, cueAt, graphicSpan, mergePlan, namedBy, namedLabels, numberAt, shotsToPlan, spokenIn, tagPlace, tagProblem } from "../src/beats.mjs";
 import { labelFor, testDue } from "../src/checkup.mjs";
 import { fitClips } from "../src/inserts.mjs";
 import { launchDay, launchText, mapRetention, reachCoverage, timelineOf, topTraffic, viewsText } from "../src/performance.mjs";
@@ -570,4 +570,24 @@ test("a word respelled for the voice keeps its real spelling and its time", () =
   assert.ok(Math.abs(starts[text.indexOf(", Kentucky")] - sent.indexOf(", Kentucky") / 10) < 1e-9);
   assert.ok(starts.every((t, i) => !i || t >= starts[i - 1]));
   assert.equal(respell(text, {}).sent, text);
+});
+
+test("a stand-in's own name always shows, on both halves of a split shot, clear of a graphic", () => {
+  const parts = [{ named: { text: "Hoquiam, Washington", note: "File photo" }, from: 0, to: 4.8 }, { named: { text: "Yelm, Washington" }, from: 5, to: 10 }];
+  const plain = namedLabels(parts);
+  assert.deepEqual(plain.map((b) => [b.text, b.at, b.until]), [["HOQUIAM, WASHINGTON", 0.35, 4.8], ["YELM, WASHINGTON", 5.35, 10]]);
+  // A graphic from 2 s to 6 s: the first leaves for it, the second waits for it to go.
+  const around = namedLabels(parts, { at: 2, until: 6 });
+  assert.deepEqual(around.map((b) => [Math.round(b.at * 100) / 100, Math.round(b.until * 100) / 100]), [[0.35, 1.85], [6.15, 10]]);
+  // One at the side leaves the photo, and its label, on screen.
+  assert.deepEqual(namedLabels(parts, { at: 2, until: 6, g: { place: "side" } }), plain);
+  assert.deepEqual(namedLabels([{ named: null, from: 0, to: 5 }]), []);
+});
+
+test("a second picture set by hand survives the next footage run", () => {
+  const photo = (id) => ({ id, kind: "photo", file: `photos/${id}.jpg`, title: id, source: "Wikimedia Commons" });
+  const entries = new Map([[1, { type: "image", seconds: 12, pick: photo("a"), then: { ...photo("b"), hand: true } }], [2, { type: "image", seconds: 5, pick: photo("c"), then: photo("d") }]]);
+  planSplits([{ id: 1 }, { id: 2 }], entries, new Map([[1, 0], [2, 12]]), []);
+  assert.equal(entries.get(1).then.id, "b");
+  assert.equal(entries.get(2).then, undefined);
 });

@@ -156,7 +156,7 @@ function LineChart({ chart }) {
     const along = lengths.map((len) => (sum += len));
     reachedAt = (i) => drawn >= along[i] - 1;
   }
-  const peak = steps ? steps.circled : values.indexOf(Math.max(...values));
+  const peak = steps ? steps.circled : (chart.circle ?? values.indexOf(Math.max(...values)));
   const peakLabel = chart.points[peak]?.display ?? format(values[peak], chart.unit, decimalsOf(values[peak]));
   const circled = steps ? interpolate(frame, [steps.circleFrame, steps.circleFrame + 18], [0, 1], clamp) : circling(frame, fps, 12 + SWEEP_SECONDS * fps, chart.circleAt);
   const marker = chart.marker && placeOf(chart.marker.x) != null ? chart.marker : null;

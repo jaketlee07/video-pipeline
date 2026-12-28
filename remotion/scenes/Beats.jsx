@@ -73,13 +73,13 @@ function Tag({ text, note, at, until, high, place = "bottom" }) {
   );
 }
 
-function Label({ text, note, at, until }) {
+export function Label({ text, note, at, until, low = false }) {
   const frame = useCurrentFrame() - at;
   const { fps } = useVideoConfig();
   if (frame < 0) return null;
   const p = spring({ frame, fps, config: { damping: 200 } });
   const out = leaving(frame, until - at);
-  if (lookStyle.label !== "bar") return <StyledLabel text={text} note={note} p={p} out={out} />;
+  if (lookStyle.label !== "bar") return <StyledLabel text={text} note={note} p={p} out={out} low={low} />;
   return (
     <AbsoluteFill style={{ opacity: out }}>
       <AbsoluteFill style={{ background: "radial-gradient(ellipse at 0% 0%, rgba(8, 12, 20, 0.7) 0%, rgba(8, 12, 20, 0) 42%)", opacity: p }} />

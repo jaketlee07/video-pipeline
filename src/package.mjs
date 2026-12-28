@@ -38,7 +38,7 @@ import { clock, partsOf } from "./parts.mjs";
 import { keepEarlier, videoDir, workingTitle } from "./paths.mjs";
 import { creditsFor } from "./credits.mjs";
 import { channel } from "./channel.mjs";
-import { Idea, backgrounds, chartList, chartsOf, checkClaims, layout, settle, thumbnailWords } from "./thumbnail.mjs";
+import { backgrounds, chartList, chartsOf, checkClaims, Idea, layout, libraryPhoto, settle, thumbnailWords } from "./thumbnail.mjs";
 import { liftCutouts } from "./cutout.mjs";
 import sharp from "sharp";
 
@@ -148,6 +148,8 @@ async function main() {
         throw new Error("package.json has thumbnails in the old layout (lines over one picture). Run without --keep-words to write new ones.");
       }
       for (const p of [...t.pictures, ...(t.logo ? [t.logo] : []), ...(t.cutout ? [t.cutout] : [])]) {
+        const own = p.file && !images.some((b) => b.file === p.file) ? libraryPhoto(p.file, dir) : null;
+        if (own) images.push(own);
         if (p.file && !images.some((b) => b.file === p.file)) {
           throw new Error(`package.json: a thumbnail uses ${p.file}, which isn't one of the backgrounds listed there.`);
         }

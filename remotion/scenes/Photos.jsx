@@ -1,6 +1,7 @@
 import { AbsoluteFill, Img, interpolate, spring, staticFile, useCurrentFrame, useVideoConfig } from "remotion";
 import { creditsAt } from "../photoCredits.js";
 import { BOTTOM_SPACE, colors, fonts, graded, lookStyle } from "../theme.js";
+import { StyledLabel } from "./LookLabel.jsx";
 import { YearTag } from "./YearTag.jsx";
 
 // Several real photos edited together in one scene (src/photos.mjs plans them,
@@ -177,6 +178,9 @@ function printEdges(shot, width, height) {
 // `under` is the print a label belongs to: it sits below its edge, not across it.
 function PanelLabel({ shot, opacity = 1, under = null }) {
   if (!shot.person && !shot.label) return null;
+  // In a look with boxed labels, the same box at the top left as on any photo: at the
+  // bottom, a number tag dimmed it (Rite Aid, 2026-12-27).
+  if (lookStyle.label !== "bar") return <StyledLabel text={shot.person ?? shot.label} note={shot.person ? shot.role : null} p={opacity} low={shot.low} />;
   return (
     <>
       <AbsoluteFill style={{ background: `linear-gradient(transparent 55%, ${colors.background}E8 100%)`, opacity }} />

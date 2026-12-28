@@ -174,6 +174,23 @@ export const GRAPHICS = {
     needs: [],
     said: (g) => [g.event, g.when, g.price, g.resale, g.value, g.limit == null ? null : String(g.limit)],
   },
+  record: {
+    what: "a record card with a few labelled fields (someone's file, account, loan or policy): the one that changes is struck through and the new value lands under it, then a small stamp. With a second card, the same record held in two places. It can come back through a video",
+    places: ["full", "side"],
+    fields: 'title (what kind of record, "PRESCRIPTION FILE"), label, fields: [{ name ("PHARMACY"), value (as the narration names it, or "YOU"), to (the new value, only when this shot says it changes, at most one field) , holder (true on the field that says who has the record, when nothing changes) }] (two to four), stamp (one or two words: "TRANSFERRED", at most 14 letters), second: { title, value (who else holds it) } (only when the narration says it landed in two places), example (false only when it is a real document; otherwise the card says EXAMPLE), note. Never invent a patient, a drug, a date or an account number',
+    needs: ["fields"],
+    said: (g) => [...(g.fields ?? []).flatMap((f) => [f.value, f.to]), g.stamp, g.second?.value],
+    names: (g) => [...(g.fields ?? []).map((f) => f.to), g.second?.value],
+    state: (g) => [...(g.fields ?? []).map((f) => `${f.value}>${f.to ?? ""}`), g.second?.value ?? ""].join("|"),
+  },
+  radius: {
+    what: "rings of distance drawing outward from a place, each with the share or count the narration gives for it, the one that matters in amber. For how far people have to go: closures, access, deserts",
+    places: ["full", "side"],
+    fields: 'label, center (what is in the middle: "THE CLOSED STORE"), rings: [{ distance ("2 MILES", as said), value (the share or count said for it: "≈ 2 IN 3", "14 STORES"), what (a few words: "sent files within 2 miles"), key (true for the one that matters), beyond (true when the value is for past that distance, not inside it; only the last ring) }] (one to four, nearest first), note',
+    needs: ["rings"],
+    said: (g) => (g.rings ?? []).flatMap((r) => [r.distance, r.value, r.what]),
+    state: (g) => (g.rings ?? []).map((r) => `${r.distance}:${r.value ?? ""}`).join("|"),
+  },
   dollar: {
     what: "a dollar bill sliced into where each part of it goes, the one that matters lifting out in amber",
     places: ["full", "side"],
@@ -277,6 +294,20 @@ export function specProblem(kind, place, g) {
   if (kind === "ticket" && String(g.stamp ?? "").length > 14) return "a ticket's stamp is longer than 14 letters";
   if (kind === "manifest" && g.items.some((i) => !i.name)) return "a line of the manifest has no name";
   if (kind === "manifest" && g.items.some((i) => i.now && !i.to && !i.open)) return "a line lands with nowhere to have gone";
+  if (kind === "record") {
+    if (g.fields.length < 2 || g.fields.length > 4) return "a record has two to four fields";
+    if (g.fields.some((f) => !f.name || !f.value)) return "a field of the record is blank";
+    if (g.fields.filter((f) => f.to).length > 1) return "only one field of a record changes at a time";
+    if (String(g.stamp ?? "").length > 14) return "a record's stamp is longer than 14 letters";
+    if (g.second && !g.second.value) return "the second record doesn't say who holds it";
+  }
+  if (kind === "radius") {
+    if (!g.rings.length || g.rings.length > 4) return "a radius has one to four rings";
+    const miles = g.rings.map((r) => numbersOf(r.distance)[0]);
+    if (miles.some((n) => n == null)) return "a ring has no distance";
+    if (miles.some((n, i) => i && n <= miles[i - 1])) return "the rings aren't nearest first";
+    if (g.rings.some((r, i) => r.beyond && i < g.rings.length - 1)) return "only the last ring can be past its distance";
+  }
   if (kind === "product") {
     if (g.parts.length > 6) return "more than six slices";
     if (g.parts.some((p) => !(Number(p.share) >= 0))) return "a slice has no share";
@@ -372,4 +403,7 @@ export const SAMPLES = [
   { id: "manifest-blank", what: "Manifest, first time: every line still blank", g: { kind: "manifest", place: "side", label: "What the airline left", items: [{ name: "Leased jets" }, { name: "Owned jets" }, { name: "Headquarters" }, { name: "Airport slots" }, { name: "Emails and files" }, { name: "Loyalty points" }], note: "Sample lines" } },
   { id: "manifest-back", what: "Manifest, coming back: the earlier lines filled in, the new one landing", g: { kind: "manifest", place: "side", label: "What the airline left", items: [{ name: "Leased jets", to: "Back to their owners" }, { name: "Owned jets", to: "Its lenders" }, { name: "Headquarters", to: "An investment firm", now: true }, { name: "Airport slots" }, { name: "Emails and files" }, { name: "Loyalty points" }], note: "Sample lines" } },
   { id: "queue", what: "Queue: who's served first, front to back, the one that matters circled at the back", g: { kind: "queue", place: "full", label: "Who gets paid first, sample line", items: [{ name: "Plane's owner", icon: "company", gets: "Takes it back", served: true }, { name: "Secured lender", icon: "bank", gets: "Paid when it sells", served: true }, { name: "Points holders", icon: "person", gets: "Nothing yet", key: true, gap: true }] } },
+  { id: "record", what: "Record: a file's holder struck through and rewritten, then stamped", g: { kind: "record", place: "full", title: "Loan file", label: "Your loan, sold", fields: [{ name: "Borrower", value: "You" }, { name: "Lender", value: "First bank", to: "Second bank" }, { name: "Payment due", value: "Every month" }], stamp: "Transferred", note: "Sample names" } },
+  { id: "record-two", what: "Record, held twice: the same file landing in two places", g: { kind: "record", place: "full", title: "Loan file", label: "One loan, two lenders", fields: [{ name: "Borrower", value: "You" }, { name: "Lender", value: "First bank", holder: true }], second: { value: "Second bank" }, note: "Sample names" } },
+  { id: "radius", what: "Radius: rings of distance from a closed place, each with its share, the far one dashed in amber", g: { kind: "radius", place: "full", label: "How far to the next branch, sample figures", center: "The closed branch", rings: [{ distance: "1 mile", value: "40%", what: "within 1 mile" }, { distance: "2 miles", value: "65%", what: "within 2 miles" }, { distance: "15 miles", value: "14 BRANCHES", what: "more than 15 miles away", key: true, beyond: true }] } },
 ];

@@ -69,9 +69,11 @@ async function main() {
       const start = t ? t.start : clockAt;
       const end = t ? t.end : clockAt + (s.estSeconds ?? 0);
       clockAt = end;
-      const pick = footage.scenes.find((e) => e.id === s.id)?.pick;
+      const entry = footage.scenes.find((e) => e.id === s.id);
+      const pick = entry?.pick ?? entry?.standIn;
       const shown = [];
-      for (const p of picturesOf(pick)) {
+      // A split shot's second picture too.
+      for (const p of [...picturesOf(pick), ...picturesOf(entry?.then)]) {
         const file = join(dir, p.file);
         if (!existsSync(file)) continue;
         const tile = join(work, `${String(tiles.length).padStart(4, "0")}.jpg`);
@@ -94,7 +96,7 @@ async function main() {
         shown.push(`sheet-${Math.floor((tiles.length - 1) / PER_SHEET) + 1} #${((tiles.length - 1) % PER_SHEET) + 1}`);
       }
       const what = pick
-        ? `${pick.kind}${pick.source ? ` from ${pick.source}` : ""}${pick.title ? `: ${pick.title}` : ""}${pick.year ? ` (${pick.year})` : ""}${pick.shots ? `: ${pick.shots.map((x) => x.title ?? x.person ?? "?").join(" | ")}` : ""}`
+        ? `${pick.kind}${pick.source ? ` from ${pick.source}` : ""}${pick.title ? `: ${pick.title}` : ""}${pick.year ? ` (${pick.year})` : ""}${pick.shots ? `: ${pick.shots.map((x) => `${x.title ?? x.person ?? "?"}${x.label ? ` (named on screen: ${x.label})` : ""}`).join(" | ")}` : ""}${pick.named ? ` (named on screen: ${pick.named.text}${pick.named.note ? `, ${pick.named.note}` : ""})` : ""}${entry.then ? `, then ${entry.then.title}${entry.then.named ? ` (named on screen: ${entry.then.named.text})` : ""}` : ""}`
         : null;
       lines.push(
         `**Scene ${s.id}** ${clock(start)}-${clock(end)} (${Math.round(end - start)} s), ${s.type}${s.place ? `, ${s.place}` : ""}`,

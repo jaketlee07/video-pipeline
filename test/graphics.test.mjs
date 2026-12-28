@@ -2,11 +2,12 @@
 // remotion/graphics/ draws, every sample passes, a planned graphic shows only what
 // the narration says, and proposals for new ones are kept once each.
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { checkGraphic, numberAt, sliceTimes, spokenIn, yearsSaid } from "../src/beats.mjs";
+import { closingMap } from "../src/graphics.mjs";
 import { GRAPHICS, SAMPLES, specProblem, truthProblem } from "../src/graphics-catalog.mjs";
 import { proposals, proposeGraphics, waitingGraphics } from "../src/graphics-proposals.mjs";
 
@@ -167,4 +168,34 @@ test("a product coming back may show what was said earlier, but not what's still
 test("a product is new again once another slice is named", () => {
   const { state } = GRAPHICS.product;
   assert.notEqual(state({ parts: [{ share: 20 }, { share: 80, open: true }] }), state({ parts: [{ share: 20, name: "Troop", value: "$1" }, { share: 80, open: true }] }));
+});
+
+test("a record rewrites one field, and only to a name the narration has said", () => {
+  const fields = [{ name: "Patient", value: "You" }, { name: "Pharmacy", value: "Rite Aid", to: "CVS" }];
+  const check = (g) => truthProblem("record", g, { numberSaid: () => false, yearSaid: () => false, named: (n) => /cvs/i.test(n), text: "" });
+  assert.equal(specProblem("record", "full", { fields }), null);
+  assert.equal(check({ fields }), null);
+  assert.match(check({ fields: [fields[0], { ...fields[1], to: "Walgreens" }] }), /isn't named/);
+  assert.match(check({ fields: [...fields, { name: "Refill", value: "12 pills" }] }), /isn't said/);
+  assert.match(specProblem("record", "full", { fields: fields.map((f) => ({ ...f, to: "CVS" })) }), /only one field/);
+  assert.match(specProblem("record", "corner", { fields }), /can't go corner/);
+});
+
+test("a radius's rings run nearest first, and show only distances and shares that are said", () => {
+  const rings = [{ distance: "2 miles", value: "2 in 3" }, { distance: "15 miles", value: "14 stores", beyond: true }];
+  const check = (said) => truthProblem("radius", { rings }, { numberSaid: (n) => said.includes(n), yearSaid: () => false, named: () => true, text: "" });
+  assert.equal(specProblem("radius", "full", { rings }), null);
+  assert.match(specProblem("radius", "full", { rings: [...rings].reverse() }), /nearest first|only the last/);
+  assert.equal(check([2, 3, 14, 15]), null);
+  assert.match(check([2, 3, 15]), /isn't said/);
+});
+
+test("a closing map draws every store in its list, and names the last ones", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "closing-"));
+  writeFileSync(join(dir, "stores.json"), JSON.stringify([[-122.52, 47.63], [-75.16, 39.95]]));
+  const map = await closingMap({ dots: "stores.json", title: "Stores, January 2025", relight: true, stay: [{ label: "Bainbridge Island, WA", lat: 47.63, lon: -122.52, note: "Now a CVS" }] }, dir);
+  assert.equal(map.dots.length, 2);
+  assert.ok(map.dots[0][0] < map.dots[1][0], "west is left of east");
+  assert.deepEqual([map.stay[0].x, map.stay[0].y], map.dots[0]);
+  assert.equal(map.relight, true);
 });
