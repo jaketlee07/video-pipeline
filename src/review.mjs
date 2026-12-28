@@ -18,6 +18,7 @@
 //                the main place, the comment question, loudness and the listen
 //                check, beside the channel's earlier videos
 // An earlier run, with any review.md written from it, moves to review/earlier/<time>/.
+import { drawnLines, drawnReport } from "./drawn.mjs";
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -297,6 +298,7 @@ function measure(dir) {
         .slice(0, 5),
       firstScene: { kind: scenes[0].label, seconds: round(scenes[0].seconds) },
     },
+    drawn: drawnReport(props.scenes, { fps, seconds: narration }),
     mainPlace: place,
     commentQuestion: comment,
     soundEffects: props.sfx?.length ?? 0,
@@ -443,6 +445,9 @@ function metricsMarkdown(m, others, sheets) {
     row("Tags / labels / logos", (x) => `${x.beats.tags} / ${x.beats.labels} / ${x.beats.logos}`),
     row("Beats in the hook", (x) => x.beats.inHook),
     row("Longest with no number tag", (x) => x.beats.longestWithoutTag[0] && `${x.beats.longestWithoutTag[0].seconds} s at ${x.beats.longestWithoutTag[0].at}`),
+    row("Drawn scenes", (x) => x.drawn && `${x.drawn.count} (${x.drawn.share}% of the video)`),
+    row("Longest without a drawn scene", (x) => x.drawn?.longest && `${x.drawn.longest.seconds} s at ${x.drawn.longest.at}`),
+    row("Pictures shown more than twice", (x) => x.drawn && x.drawn.repeats.length),
     row("Flat screens (pages, cards, charts, titles)", (x) => pctOf(x.screen.flat)),
     row("Real pictures (footage, aerials, maps)", (x) => pctOf(x.screen.realPictures)),
     row("Maps", (x) => pctOf(x.screen.maps)),
@@ -462,6 +467,7 @@ function metricsMarkdown(m, others, sheets) {
     `- With no cut or beat: ${m.shots.longestWithoutChange.map((g) => `${g.at} (${g.seconds} s)`).join(", ")}`,
     `- With no number tag: ${m.beats.longestWithoutTag.map((g) => `${g.at} (${g.seconds} s)`).join(", ")}`,
     `- Of flat screens in a row: ${m.screen.longestFlatRuns.map((g) => `${g.at} (${g.seconds} s)`).join(", ")}`,
+    ...(m.drawn ? drawnLines(m.drawn).map((l) => `- ${l}`) : []),
     ...(m.mainPlace ? [`- Without naming ${m.mainPlace.name}: ${m.mainPlace.longestWithout.map((g) => `${g.at} (${g.seconds} s)`).join(", ")}`] : []),
     "",
   ];

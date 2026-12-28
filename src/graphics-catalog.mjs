@@ -75,7 +75,7 @@ export const GRAPHICS = {
     said: (g) => [g.value],
   },
   timeline: {
-    what: "a ribbon of dates landing one by one, the key one in amber",
+    what: "a ribbon of dates, each landing as it's said, the key one in amber",
     places: ["full", "side", "corner"],
     fields: 'label, items: [{ when ("2009"), what (a few words), key }] (two to six, in order)',
     needs: ["items"],
@@ -211,6 +211,17 @@ export const GRAPHICS = {
     follows: true,
     picture: true,
   },
+  drawing: {
+    what: "a drawn, moving scene of plain figures doing what the narration says, each step on its own words. For a process or an action no photo shows. It can carry on from one shot into the next, and can come in partway through a shot, after its photo",
+    places: ["full"],
+    fields: 'act, steps: [{ do, cue (two to four words copied from the shot\'s narration, where this step happens), item, group }] (one to eight, in the order said), before (the steps an earlier shot already played, without cues, so the scene carries on from there). The acts, with their steps and own fields: "shop", a shopper where cameras ring things up (scan, take, back, decide, cart, leave, receipt; take, back and cart name an item: "sandwich", "drink" or "box"); "review", a person checking a recorded clip (unsure, person, play, settle, few; item, sure, verdict, few, by); "swap", registers replaced by gates (registers, gates, scan); "train", people labelling video for a model (label, synthetic, learn); "loop", checked clips going back into the model (feed, improve, rarer, down; few, by); "jobs", teaching the machine beside checking it (teach, check); "grow", a small store becoming a big one, its cameras multiplying (bigger, shelves, cameras; label); "stores", storefronts going dark by group (count, dark with its group from 0, still; value, label, groups: [{ name, count }], still, source); "carts", smart carts in, gates out (roll, see, out; few, by); "tags", items read by radio (tag, read, without); "breakroom", a warehouse worker buying a snack at work (few, walk, take, receipt; few, by); "places", a stadium and a breakroom full of people already (crowd, workforce, line); "street", a store people walk past (open, win, verdict; verdict with | between lines, by, label for the sign); "deal", what a shopper gets against what it takes (get, cost, more, ask; get, cost, more, ask); "close", a store\'s lights going out (closed; label); "tally", two counts side by side, a square each, then a stamp and an empty chair at a live screen (sales, reviews, dispute, live; left and right: { count, text }, source, answer); "blame", people behind cameras beside shut stores (people, sank); "tower", a small shop at the foot of an office tower (shop, tower; label, sign); "sense", cameras over a shelf and sensors in it (cameras, sensors); "phone", what wasn\'t needed struck out, then a receipt on a phone (line, scanner, cashier, receipt; app, items); "skip", a shopping trip losing its checkout (chain, skip); "visits", many shoppers, a few marked for a check (visits, quote, few, unsure; quote, who, note); "years", a store for each year until the last goes dark (years, why; from, to, ask); "basket", a few things beside a full cart (few, full). Never as a picture of a real person, or of people a source describes by where they live',
+    needs: ["act", "steps"],
+    said: (g) => [g.few, g.verdict, g.value, g.still, g.ask, ...((g.steps ?? []).some((s) => s.do === "reviews") ? [g.right?.text] : []), ...(g.groups ?? []).map((x) => String(x.count))],
+    state: (g) => [g.act, ...[...(g.before ?? []), ...(g.steps ?? [])].map((s) => `${s.do}${s.item ?? s.group ?? ""}`)].join("|"),
+    follows: true,
+    // It fills its shot, to the cut.
+    holds: true,
+  },
   price: {
     what: "a price tag swinging in on its string, its price ticking from the old to the new",
     places: ["corner", "side", "full", "lower"],
@@ -236,7 +247,8 @@ export function landingParts(g) {
 
 // The graphics for a prompt: one line each, with places and fields.
 export function catalogText() {
-  return Object.entries(GRAPHICS)
+  const rule = "In every graphic with parts (items, lines, rings, parts), each part lands as the narration names it: by its number, date or name, or by its own `cue` (two to four words copied from the shot's narration) when it's said in other words.\n";
+  return rule + Object.entries(GRAPHICS)
     .map(([name, k]) => `- **${name}**: ${k.what}. Places: ${k.places.join(", ")}. Fields: ${k.fields}.`)
     .join("\n");
 }
@@ -260,6 +272,35 @@ const plain = (text) => String(text ?? "").toLowerCase().replace(/[^\p{L}\p{N}]+
  * narration, or null: an unknown kind, a place it can't go, a field it needs,
  * a sum that doesn't add up, a dollar that isn't 100 cents.
  */
+// What each drawn scene's figures can do (remotion/graphics/drawing.jsx 
+// drawing-acts.jsx and drawing-opening.jsx).
+export const DRAWN = {
+  shop: ["scan", "take", "back", "decide", "cart", "leave", "receipt"],
+  review: ["unsure", "person", "play", "settle", "few"],
+  swap: ["registers", "gates", "scan"],
+  train: ["label", "synthetic", "learn"],
+  loop: ["feed", "improve", "rarer", "down"],
+  jobs: ["teach", "check"],
+  grow: ["bigger", "shelves", "cameras"],
+  stores: ["count", "dark", "still"],
+  carts: ["roll", "see", "out"],
+  tags: ["tag", "read", "without"],
+  breakroom: ["few", "walk", "take", "receipt"],
+  places: ["crowd", "workforce", "line"],
+  street: ["open", "win", "verdict"],
+  deal: ["get", "cost", "more", "ask"],
+  close: ["closed"],
+  tally: ["sales", "reviews", "dispute", "live"],
+  blame: ["people", "sank"],
+  tower: ["shop", "tower"],
+  sense: ["cameras", "sensors"],
+  phone: ["line", "scanner", "cashier", "receipt"],
+  skip: ["chain", "skip"],
+  visits: ["visits", "quote", "few", "unsure"],
+  years: ["years", "why"],
+  basket: ["few", "full"],
+};
+
 export function specProblem(kind, place, g) {
   const k = GRAPHICS[kind];
   if (!k) return `no graphic called "${kind}"`;
@@ -267,7 +308,7 @@ export function specProblem(kind, place, g) {
   if (!g || typeof g !== "object") return "no fields";
   for (const field of k.needs) {
     const v = g[field];
-    if (v == null || v === "" || (Array.isArray(v) && v.length < 2 && field !== "result")) return `no ${field}`;
+    if (v == null || v === "" || (Array.isArray(v) && v.length < (field === "steps" ? 1 : 2) && field !== "result")) return `no ${field}`;
   }
   if (kind === "stamp" && String(g.value).length > 14) return "a stamp's words are longer than 14 letters";
   if (kind === "redact" && !/\[\[.+?\]\]/.test(g.text)) return "nothing in [[double brackets]] to reveal";
@@ -300,6 +341,13 @@ export function specProblem(kind, place, g) {
     if (g.fields.filter((f) => f.to).length > 1) return "only one field of a record changes at a time";
     if (String(g.stamp ?? "").length > 14) return "a record's stamp is longer than 14 letters";
     if (g.second && !g.second.value) return "the second record doesn't say who holds it";
+  }
+  if (kind === "drawing") {
+    const steps = DRAWN[g.act];
+    if (!steps) return `no drawn scene called "${g.act}"`;
+    const odd = [...g.steps, ...(g.before ?? [])].find((s) => !steps.includes(s.do));
+    if (odd) return `a drawn ${g.act} has no step "${odd.do}"`;
+    if (g.act === "shop" && [...g.steps, ...(g.before ?? [])].some((s) => ["take", "back", "cart"].includes(s.do) && !s.item)) return "a step names no item";
   }
   if (kind === "radius") {
     if (!g.rings.length || g.rings.length > 4) return "a radius has one to four rings";
@@ -366,6 +414,8 @@ export function truthProblem(kind, g, { numberSaid, numberSaidSoFar = () => fals
 // the preview sheet (src/graphics-library.mjs) and the tests. `place` is where it
 // usually goes. Figures marked "sample" are made up; the rest are from a published video.
 export const SAMPLES = [
+  { id: "drawing", what: "Drawn scene: a shopper picks things up, puts one back, and the store works it out", g: { kind: "drawing", place: "full", act: "shop", before: [{ do: "scan" }], steps: [{ do: "take", item: "sandwich", on: 0.5 }, { do: "take", item: "drink", on: 1.4 }, { do: "back", item: "drink", on: 2.6 }] } },
+  { id: "drawing-review", what: "Drawn scene: a person checks a recorded clip and settles the receipt", g: { kind: "drawing", place: "full", act: "review", item: "drink", sure: ["sandwich"], steps: [{ do: "unsure", on: 0.3 }, { do: "person", on: 0.9 }, { do: "play", on: 1.6 }, { do: "settle", on: 3.6 }] } },
   { id: "counter", what: "Counter: an odometer rolling up to the number", g: { kind: "counter", place: "lower", value: "42 STORES", label: "Mickey's, across Ohio", note: "In business for more than four decades" } },
   { id: "trend", what: "Trend line: a real series climbing, the end number landing at its tip (planned ones draw only the two numbers said; a series takes points by hand)", g: { kind: "trend", place: "side", from: "0.6%", value: "17.9%", tone: "amber", label: "Online share of US retail", note: "Census Bureau, 1999 to 2026", points: [["1999", 0.6], ["2002", 1.6], ["2008", 3.6], ["2020", 16.1], ["2026", 17.9]] } },
   { id: "trend-crash", what: "Trend line, falling", g: { kind: "trend", place: "corner", direction: "down", from: "100", value: "38", label: "Shoppers, indexed", note: "Sample figures" } },

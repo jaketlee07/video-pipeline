@@ -18,6 +18,7 @@
 import { existsSync, mkdirSync, readdirSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { renderStill, selectComposition } from "@remotion/renderer";
+import { drawnLines, drawnReport } from "./drawn.mjs";
 
 const MOST = 24;
 const GAP = 3;
@@ -148,6 +149,7 @@ export async function makeStoryboard({ title, dir, plan, timing, props, serveUrl
     f.said = props.clips.find((c) => f.frame >= c.from && f.frame < c.from + c.frames)?.words.map((w) => w.text).join(" ") ?? saidAt(plan, timing, f.seconds);
     console.log(`  ${f.n}. ${clock(f.seconds)} ${f.why}`);
   }
+  if (!only) for (const line of drawnLines(drawnReport(props.scenes, { fps }))) console.log(`  ${line}`);
   writeFileSync(join(out, "index.html"), page(title, frames));
   writeFileSync(join(out, "frames.json"), `${JSON.stringify(frames, null, 2)}\n`);
   return join(out, "index.html");

@@ -3,7 +3,7 @@
 import { useId } from "react";
 import { Easing, interpolate } from "remotion";
 import { colors, fonts, lookStyle } from "../theme.js";
-import { Caption, Figure, Note, counted, fit, numberIn, progress, scaleOf } from "./parts.jsx";
+import { Caption, Figure, Note, counted, fit, landsAt, numberIn, progress, quick, scaleOf } from "./parts.jsx";
 
 const clamp = { extrapolateLeft: "clamp", extrapolateRight: "clamp" };
 
@@ -57,7 +57,7 @@ export function Streams({ g, move, box, size }) {
       <svg width={box.w} height={box.h} style={{ position: "absolute", left: 0, top: 0, overflow: "visible" }}>
         <rect x={0} y={srcTop} width={srcW} height={thick} rx={4 * k} fill={colors.text} />
         {streams.map((s, i) => {
-          const r = progress(move, { delay: 0.25 + i * 0.12, seconds: move.seconds * 0.7, ease: Easing.inOut(Easing.cubic) });
+          const r = progress(move, { delay: landsAt(items[i], 0.25 + i * 0.12), seconds: quick(items[i], move.seconds * 0.7, 0.9), ease: Easing.inOut(Easing.cubic) });
           const hot = i === key;
           const fill = hot ? colors.accent : colors.muted;
           const d = `M${srcW},${s.sy} C${mx},${s.sy} ${mx},${s.dy} ${x2},${s.dy} L${x2},${s.dy + s.t} C${mx},${s.dy + s.t} ${mx},${s.sy + s.t} ${srcW},${s.sy + s.t} Z`;
@@ -73,7 +73,7 @@ export function Streams({ g, move, box, size }) {
         })}
       </svg>
       {streams.map((s, i) => {
-        const r = progress(move, { delay: 0.25 + i * 0.12, seconds: move.seconds * 0.7, ease: Easing.inOut(Easing.cubic) });
+        const r = progress(move, { delay: landsAt(items[i], 0.25 + i * 0.12), seconds: quick(items[i], move.seconds * 0.7, 0.9), ease: Easing.inOut(Easing.cubic) });
         const land = interpolate(r, [0.85, 1], [0, 1], clamp);
         const hot = i === key;
         return (
@@ -147,8 +147,13 @@ export function Web({ g, move, box, size }) {
   }
   // When each name lands and each line draws: names in order, a line between each pair.
   const step = move.seconds / Math.max(1, n - 0.4);
-  const popOf = (i) => progress(move, { delay: hub && i > 0 ? step * 0.6 + (i - 1) * step * 0.45 : i * step, seconds: 0.4 });
-  const lineOf = (i) => progress(move, { delay: hub ? step * 0.3 + (i - 1) * step * 0.45 : i * step + 0.25, seconds: step * 0.7, ease: Easing.inOut(Easing.quad) });
+  const popOf = (i) => progress(move, { delay: landsAt(items[i], hub && i > 0 ? step * 0.6 + (i - 1) * step * 0.45 : i * step), seconds: 0.4 });
+  const lineDelay = (i) => {
+    // Just ahead of the name it runs to.
+    const to = items[hub ? i : i + 1];
+    return to?.on == null ? (hub ? step * 0.3 + (i - 1) * step * 0.45 : i * step + 0.25) : Math.max(0, landsAt(to, 0) - 0.4);
+  };
+  const lineOf = (i) => progress(move, { delay: lineDelay(i), seconds: quick(items[hub ? i : i + 1], step * 0.7), ease: Easing.inOut(Easing.quad) });
   // The point on a name's card edge facing another point.
   const edge = ([x, y], [tx, ty]) => {
     const dx = tx - x;

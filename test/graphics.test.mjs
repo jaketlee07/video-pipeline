@@ -8,7 +8,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { checkGraphic, numberAt, sliceTimes, spokenIn, yearsSaid } from "../src/beats.mjs";
 import { closingMap } from "../src/graphics.mjs";
-import { GRAPHICS, SAMPLES, specProblem, truthProblem } from "../src/graphics-catalog.mjs";
+import { GRAPHICS, DRAWN, SAMPLES, specProblem, truthProblem } from "../src/graphics-catalog.mjs";
 import { proposals, proposeGraphics, waitingGraphics } from "../src/graphics-proposals.mjs";
 
 test("the catalog names exactly the graphics remotion/graphics/kinds.jsx draws", () => {
@@ -198,4 +198,13 @@ test("a closing map draws every store in its list, and names the last ones", asy
   assert.ok(map.dots[0][0] < map.dots[1][0], "west is left of east");
   assert.deepEqual([map.stay[0].x, map.stay[0].y], map.dots[0]);
   assert.equal(map.relight, true);
+});
+
+test("the catalog names exactly the drawn scenes remotion/graphics/ draws", () => {
+  const read = (f) => readFileSync(new URL(`../remotion/graphics/${f}`, import.meta.url), "utf8");
+  const more = read("drawing-acts.jsx").match(/export const MORE = \{(.+?)\}/s)[1];
+  const opening = read("drawing-opening.jsx").match(/export const OPENING = \{(.+?)\}/s)[1];
+  const own = read("drawing.jsx").match(/const ACTS = \{(.+?)\}/s)[1];
+  const drawn = [...`${own},${more},${opening}`.matchAll(/(\w+): \w+/g)].map((m) => m[1]).sort();
+  assert.deepEqual(Object.keys(DRAWN).sort(), drawn);
 });

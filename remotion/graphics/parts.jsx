@@ -12,6 +12,11 @@ export function progress(move, { delay = 0, seconds = move.seconds, ease = Easin
   return interpolate(move.frame, [delay * move.fps, (delay + seconds) * move.fps], [0, 1], { ...clamp, easing: ease });
 }
 
+// When a part of a graphic lands: as it's said, when the narration's time for it is known
+// (`on`, seconds from when the graphic comes in; src/beats.mjs), or `delay` into the move.
+export const landsAt = (part, delay) => (part?.on == null ? delay : Math.max(0, part.on - 0.35));
+export const quick = (part, seconds, most = 0.6) => (part?.on == null ? seconds : Math.min(seconds, most));
+
 // How big a graphic draws in each place.
 export const scaleOf = (size) => ({ corner: 1, lower: 1.25, side: 1.15, full: 1.75, over: 1.5 })[size] ?? 1;
 

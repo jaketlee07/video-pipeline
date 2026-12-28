@@ -5,7 +5,7 @@ import { interpolate, spring } from "remotion";
 import { colors, fonts, lookStyle } from "../theme.js";
 import { ICONS } from "../scenes/Flow.jsx";
 import { Mark, loopPath, seedOf } from "../scenes/Scribble.jsx";
-import { Caption, Note, progress, random, scaleOf, stacked } from "./parts.jsx";
+import { Caption, Note, landsAt, progress, random, scaleOf, stacked } from "./parts.jsx";
 
 const clamp = { extrapolateLeft: "clamp", extrapolateRight: "clamp" };
 
@@ -60,7 +60,7 @@ export function Manifest({ g, move, box, size }) {
         {items.map((it, i) => {
           const turn = landing.indexOf(it);
           const fresh = turn >= 0;
-          const at = 0.35 + turn * each;
+          const at = landsAt(it, 0.35 + turn * each);
           const p = !settled(it) ? 0 : fresh ? progress(move, { delay: at, seconds: 0.3 }) : 1;
           const slap = fresh ? spring({ frame: Math.max(0, move.frame - at * move.fps), fps: move.fps, config: { damping: 12, mass: 0.5, stiffness: 190 } }) : 1;
           const rnd = random(`${it.name}-${i}`);
@@ -141,9 +141,10 @@ export function Queue({ g, move, box, size }) {
   const down = size !== "full";
   const seconds = paced(g, move, n);
   const each = (seconds - 0.5) / Math.max(1, n);
-  const enter = (i) => spring({ frame: Math.max(0, move.frame - i * each * move.fps), fps: move.fps, config: { damping: 15, mass: 0.6 } });
-  const then = (i) => progress(move, { delay: i * each + 0.3, seconds: 0.3 });
-  const circle = progress(move, { delay: seconds - 0.2, seconds: 0.5 });
+  const stepAt = (i) => landsAt(items[i], i * each);
+  const enter = (i) => spring({ frame: Math.max(0, move.frame - stepAt(i) * move.fps), fps: move.fps, config: { damping: 15, mass: 0.6 } });
+  const then = (i) => progress(move, { delay: stepAt(i) + 0.3, seconds: 0.3 });
+  const circle = progress(move, { delay: Math.max(seconds, ...items.map((it, i) => (it.on == null ? 0 : stepAt(i) + 0.5))) - 0.2, seconds: 0.5 });
   const gaps = items.filter((it, i) => it.gap && i).length;
   const head = (g.label ? 56 : 0) * k + (g.note ? 40 * k : 0);
   const end = { fontFamily: fonts.mono, fontWeight: 700, fontSize: 19 * k, letterSpacing: 1.5, color: colors.muted, textTransform: "uppercase", whiteSpace: "nowrap" };

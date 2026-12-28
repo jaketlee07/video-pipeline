@@ -143,7 +143,13 @@ const wedge = (c, r, deg) => {
 export function Timeline({ g, move, box, size }) {
   const k = scaleOf(size);
   const items = g.items ?? [];
-  const p = progress(move, { ease: Easing.inOut(Easing.quad) });
+  // Dates with a time of their own (`on`, in seconds) land as they're said, the line
+  // reaching each as it does; otherwise they land one after another.
+  const timed = items.length > 1 && items.every((it) => it.on != null);
+  const now = (move.frame + 6) / move.fps;
+  const p = timed
+    ? items.reduce((sum, it, i) => sum + (i ? interpolate(now, [Math.max(items[i - 1].on + 0.2, it.on - 0.5), Math.max(items[i - 1].on + 0.3, it.on)], [0, 1], clamp) : 0), 0) / (items.length - 1)
+    : progress(move, { ease: Easing.inOut(Easing.quad) });
   if (size === "corner" || size === "side") return <TimelineDown g={g} move={move} box={box} k={k} items={items} p={p} />;
   const w = box.w;
   const y = box.h * 0.5;
@@ -163,7 +169,7 @@ export function Timeline({ g, move, box, size }) {
       </svg>
       {items.map((it, i) => {
         const when = items.length < 2 ? 0 : i / (items.length - 1);
-        const land = interpolate(p, [when * 0.9, when * 0.9 + 0.12], [0, 1], clamp);
+        const land = timed ? interpolate(now, [it.on - 0.05, it.on + 0.25], [0, 1], clamp) : interpolate(p, [when * 0.9, when * 0.9 + 0.12], [0, 1], clamp);
         const up = i % 2 === 0;
         const hot = i === key;
         return (

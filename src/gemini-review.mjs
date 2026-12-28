@@ -49,7 +49,7 @@ What's deliberate, so not a problem:
 - the video asks viewers one question in the comments just before its final line, on purpose;
 - years, data and aerial photos up to today's date (given below) are real, even when they're newer than what you know.
 
-Then the graphics: name the few moments (at most five) where a drawn graphic would land the point better than what's on screen, because a number, a change, a comparison, a split of money, a run of dates, a chain of owners or a quote is the point and the picture doesn't show it. The video can draw these, over a shot or full screen:
+Then the graphics: name every moment where a drawn graphic would land the point better than what's on screen, because a number, a change, a comparison, a split of money, a run of dates, a chain of owners or a quote is the point and the picture doesn't show it; or because the narration walks through what people do or how something works while a photo sits there or comes back again (a "drawing": plain figures acting it out). The video can draw these, over a shot or full screen:
 ${Object.entries(GRAPHICS).map(([name, k]) => `- ${name}: ${k.what}`).join("\n")}
 Use one of those names when it fits; when none does, describe the graphic you'd want as "new", with a short name. A graphic can only show what the narration says. None is a fine answer.
 
@@ -86,7 +86,7 @@ const WHOLE = {
     overall: { type: "string", description: "three or four sentences: would this hold a viewer who clicked, and where does it lose them" },
     works: { type: "string", description: "what to keep" },
     spots: { type: "array", items: spot },
-    graphics: { type: "array", items: graphicIdea, description: "moments a drawn graphic would land better; at most five, often fewer" },
+    graphics: { type: "array", items: graphicIdea, description: "moments a drawn graphic would land better; every one that would add something" },
   },
   required: ["overall", "works", "spots", "graphics"],
 };

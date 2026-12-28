@@ -50,6 +50,7 @@ Write `shots.json`: `{ "music": { "track": "curious/1-paper-trail.mp3", "from": 
 - **The first picture** is the oddest or most striking real thing in the story, filling the frame, with three to five words on it. It should make sense with the sound off.
 - **Something new every 2 to 4 seconds,** landing on the word that names it.
 - **Show the thing being named.** Never another place, year or company standing in for it.
+- **Drawn scenes in every Short** (the owner's rule, 2026-12-28): plain figures for the steps and actions no photo shows, about a third of the shots or more. Write them in `shorts/<name>/drawn.jsx` from the figures in `remotion/graphics/figures.jsx` (1080 × 1920, everything between 500 and 1070 down), then `npm run short:draw -- <slug> <name>` draws each to `drawn/<id>.jpg` and records it as our own. Draw an action as two or three states and cut between them on their words with `"move": "hold"`. In `shots.json` use `"box": [0, 0, 1, 1], "fill": 1`, and put words in `label`, since a `title` lands on the drawing. `media/channel/reference/short/drawn.jsx` is the example.
 - **A question on screen** (an empty circle, a "?") keeps the viewer waiting for what fills it.
 - **Music:** no drums. `music-library.json` describes the tracks, and the build refuses one with drums.
 

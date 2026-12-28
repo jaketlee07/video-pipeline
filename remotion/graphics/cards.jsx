@@ -3,7 +3,7 @@
 // a price tag swinging on with its price jumping.
 import { Easing, Img, interpolate, spring, staticFile } from "remotion";
 import { colors, fonts, lookStyle } from "../theme.js";
-import { Caption, Figure, Note, RED, counted, numberIn, progress, scaleOf, stacked, toneOf } from "./parts.jsx";
+import { Caption, Figure, Note, RED, counted, landsAt, numberIn, progress, scaleOf, stacked, toneOf } from "./parts.jsx";
 
 const clamp = { extrapolateLeft: "clamp", extrapolateRight: "clamp" };
 
@@ -62,8 +62,8 @@ export function Sum({ g, move, box, size }) {
   const n = lines.length + 1;
   const rowH = Math.min(92 * k, (box.h - 60 * k) / (n + 0.5));
   const each = move.seconds / n;
-  const rule = progress(move, { delay: each * lines.length - 0.1, seconds: 0.35 });
-  const res = progress(move, { delay: each * lines.length + 0.15, seconds: 0.7 });
+  const rule = progress(move, { delay: landsAt(g.result, each * lines.length + 0.15) - 0.25, seconds: 0.35 });
+  const res = progress(move, { delay: landsAt(g.result, each * lines.length + 0.15), seconds: 0.7 });
   const opW = 60 * k;
   // As wide as the longest number, so a long one ("200 MILLION") never runs into its words.
   const numW = Math.max(300 * k, ...[...lines, g.result].filter(Boolean).map((l) => String(l.value ?? "").length * rowH * 0.78 * 0.5));
@@ -84,7 +84,7 @@ export function Sum({ g, move, box, size }) {
         <Caption size={30 * k} style={{ marginBottom: 12 * k }}>
           {g.label}
         </Caption>
-        {lines.map((l, i) => row(l.op, l.value, l.what, i, false, progress(move, { delay: each * i, seconds: 0.45 })))}
+        {lines.map((l, i) => row(l.op, l.value, l.what, i, false, progress(move, { delay: landsAt(l, each * i), seconds: 0.45 })))}
         <div style={{ width: (numW + 220 * k) * rule, height: 5 * k, background: colors.text, borderRadius: 3, margin: `${6 * k}px 0 ${10 * k}px ${opW}px` }} />
         {g.result && row("=", g.result.value, g.result.what, "r", true, res)}
       </div>
@@ -109,13 +109,16 @@ export function Fees({ g, move, box, size }) {
   const printSpan = move.seconds - strikeSpan - totalSpan;
   const each = printSpan / Math.max(1, lines.length);
   const strikeEach = struck.length ? strikeSpan / struck.length : 0;
-  const printed = (i) => progress(move, { delay: each * i, seconds: Math.min(0.35, each * 0.9) });
-  const crossed = (i) => (struck.includes(i) ? progress(move, { delay: printSpan + strikeEach * struck.indexOf(i), seconds: Math.min(0.35, strikeEach * 0.9) }) : 0);
-  const totalP = g.total ? progress(move, { delay: printSpan + strikeSpan, seconds: Math.min(0.4, totalSpan) }) : 0;
+  const printAt = (i) => landsAt(lines[i], each * i);
+  // Crossed out once the last has printed, whenever that is.
+  const strikeFrom = Math.max(printSpan, ...lines.map((l, i) => (l.on == null ? 0 : printAt(i) + 0.5)));
+  const printed = (i) => progress(move, { delay: printAt(i), seconds: Math.min(0.35, each * 0.9) });
+  const crossed = (i) => (struck.includes(i) ? progress(move, { delay: strikeFrom + strikeEach * struck.indexOf(i), seconds: Math.min(0.35, strikeEach * 0.9) }) : 0);
+  const totalP = g.total ? progress(move, { delay: landsAt(g.total, strikeFrom + strikeSpan), seconds: Math.min(0.4, totalSpan) }) : 0;
   // The running count, and the jump it gives when it changes.
   const now = move.frame / move.fps;
   const count = lines.filter((_, i) => printed(i) > 0.5 && crossed(i) < 0.5).length;
-  const changes = [...lines.map((_, i) => each * i + Math.min(0.35, each * 0.9) / 2), ...struck.map((_, j) => printSpan + strikeEach * j + Math.min(0.35, strikeEach * 0.9) / 2)].filter((t) => t <= now);
+  const changes = [...lines.map((_, i) => printAt(i) + Math.min(0.35, each * 0.9) / 2), ...struck.map((_, j) => strikeFrom + strikeEach * j + Math.min(0.35, strikeEach * 0.9) / 2)].filter((t) => t <= now);
   const bump = changes.length ? 1 + 0.22 * Math.max(0, 1 - (now - Math.max(...changes)) / 0.3) : 1;
   const word = g.count ? (count === 1 ? String(g.count).toUpperCase().replace(/S$/, "") : String(g.count).toUpperCase()) : null;
 
@@ -181,7 +184,9 @@ export function Dollar({ g, move, box, size }) {
   const billW = Math.min(box.w * 0.92 - (key === parts.length - 1 ? 90 * k : 0), 760 * k, (box.h - 240 * k) / 0.42);
   const billH = billW * 0.42;
   const split = progress(move, { seconds: move.seconds * 0.5, ease: Easing.inOut(Easing.cubic) });
-  const lift = progress(move, { delay: move.seconds * 0.5, seconds: move.seconds * 0.5 });
+  const lift = progress(move, { delay: landsAt(parts[key], move.seconds * 0.5), seconds: Math.min(0.8, move.seconds * 0.5) });
+  // Each part's cents and name come as they're said.
+  const named = (part) => (part.on == null ? split : progress(move, { delay: landsAt(part, 0), seconds: 0.35 }));
   const gap = 10 * k * split;
   // Each name's line under the bill: the second when it would run into the one before.
   const lines = [];
@@ -213,7 +218,7 @@ export function Dollar({ g, move, box, size }) {
               <div style={{ position: "absolute", left: -left + i * gap, top: 0, width: billW, height: billH, background: hot && lift > 0.5 ? `linear-gradient(135deg, ${colors.accent}, #E59A2F)` : "linear-gradient(135deg, #8DBF92 0%, #5E9A68 60%, #4F8659 100%)", border: `${3 * k}px solid #3E6E48` }}>
                 <div style={{ position: "absolute", left: billW / 2 - billH * 0.32, top: billH * 0.18, width: billH * 0.64, height: billH * 0.64, borderRadius: "50%", border: `${3 * k}px solid #3E6E48`, display: "flex", alignItems: "center", justifyContent: "center", fontFamily: fonts.figure, fontWeight: 800, fontSize: billH * 0.4, color: "#2F5A38" }}>$1</div>
               </div>
-              <div style={{ position: "absolute", inset: 0, display: "flex", alignItems: "flex-end", justifyContent: "center", paddingBottom: 6 * k, fontFamily: fonts.figure, fontWeight: 800, fontSize: Math.min(40 * k, w * 0.42), color: hot && lift > 0.5 ? colors.ink : "#fff", textShadow: hot && lift > 0.5 ? "none" : "0 2px 6px rgba(0,0,0,0.5)", opacity: split }}>
+              <div style={{ position: "absolute", inset: 0, display: "flex", alignItems: "flex-end", justifyContent: "center", paddingBottom: 6 * k, fontFamily: fonts.figure, fontWeight: 800, fontSize: Math.min(40 * k, w * 0.42), color: hot && lift > 0.5 ? colors.ink : "#fff", textShadow: hot && lift > 0.5 ? "none" : "0 2px 6px rgba(0,0,0,0.5)", opacity: named(part) }}>
                 {Math.round(Number(part.share))}¢
               </div>
             </div>
@@ -225,7 +230,7 @@ export function Dollar({ g, move, box, size }) {
           const hot = i === key;
           const low = lines[i] === 1;
           return (
-            <div key={`n${i}`} style={{ position: "absolute", left, width: Math.max(w, 90 * k), top: 60 * k + billH + (low ? 40 : 12) * k, fontFamily: fonts.display, fontWeight: 700, fontSize: (hot ? 26 : 20) * k, textTransform: lookStyle.caps, color: hot ? colors.accent : colors.muted, opacity: split * (hot ? 1 : 1 - lift * 0.4), whiteSpace: "nowrap" }}>
+            <div key={`n${i}`} style={{ position: "absolute", left, width: Math.max(w, 90 * k), top: 60 * k + billH + (low ? 40 : 12) * k, fontFamily: fonts.display, fontWeight: 700, fontSize: (hot ? 26 : 20) * k, textTransform: lookStyle.caps, color: hot ? colors.accent : colors.muted, opacity: named(part) * (hot ? 1 : 1 - lift * 0.4), whiteSpace: "nowrap" }}>
               {part.name}
             </div>
           );

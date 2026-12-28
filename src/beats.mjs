@@ -321,6 +321,10 @@ export function carryHandEdits(before, fresh) {
  */
 export function shotsToPlan(before, { input, base, shotInputs, force = false }) {
   if (!before || force) return "all";
+  // `locked: true`, set by hand in beats.json, keeps a finished plan as it is: a new
+  // kind of graphic or two more shots had the whole video planned again, over its
+  // hand edits (Amazon Fresh and Go, 2026-12-28). --force still plans it again.
+  if (before.locked && before.raw) return [];
   if (before.input === input) return [];
   if (!before.shotInputs || !before.planned || !before.raw || before.base !== base) return "all";
   return Object.keys(shotInputs)
@@ -608,8 +612,6 @@ export async function planBeats({ video, dir, plan, timing, scenes, pickOf, cut 
   // Per shot: in order, tags apart, before any key line, and not too many.
   const result = new Map();
   const shown = new Map();
-  // Graphics vary: never the same kind twice in a row, nor the same one twice in a video.
-  let lastGraphic = null;
   let heldTo = null;
   const graphicsShown = new Set();
   for (const shot of [...shots].sort((a, b) => a.start - b.start)) {
@@ -625,35 +627,56 @@ export async function planBeats({ video, dir, plan, timing, scenes, pickOf, cut 
       })
       .sort((a, b) => a.at - b.at);
     const lineAt = shot.line ? shot.line.at / FPS : Infinity;
-    // One graphic a shot, with time to play before the shot's end or key line;
-    // while it's up no other beat comes in.
-    // A manifest or a queue may come back once something on it has changed.
-    const sameAs = (b) => `${b.graphic}|${String(b.g.value ?? b.g.label ?? "").toUpperCase()}|${GRAPHICS[b.graphic]?.state?.(b.g) ?? ""}`;
+    // As many graphics as fit, each with time to be read before the next, the shot's end
+    // or its key line; while one is up no other beat comes in. The owner wants no limit
+    // on how many a video has, as long as each adds something (2026-12-28). The same one
+    // never comes twice, unless something on it has changed (a manifest, a queue).
+    const words = spokenIn(timing.words, shot.start, shot.end);
+    const sameAs = (b) => `${b.graphic}|${String(b.g.value ?? b.g.label ?? JSON.stringify(b.g)).toUpperCase()}|${GRAPHICS[b.graphic]?.state?.(b.g) ?? ""}`;
     // One already on screen as the shot starts needs less time than one coming in.
     const least = (b) => (carriesOn(heldTo, b, shot) ? GRAPHIC_CARRIED : GRAPHIC_MIN);
-    const fits = (b) => length - b.at >= least(b) && lineAt - b.at >= least(b);
-    // A product being cut may also carry on into the next shot.
-    const fresh = (b) => (b.graphic !== lastGraphic || GRAPHICS[b.graphic]?.follows) && !graphicsShown.has(sameAs(b));
-    const graphic = list.find((b) => b.kind === "graphic" && fits(b) && fresh(b)) ?? null;
-    for (const b of list.filter((x) => x.kind === "graphic" && x !== graphic)) dropped.push(`graphic "${b.graphic}" in scene ${shot.id}: ${!fits(b) ? "too close to the end of its shot or its key line" : !fresh(b) ? (b.graphic === lastGraphic ? "the same graphic as the one before" : "the same graphic as earlier in the video") : "one graphic a shot"}`);
-    if (graphic) {
-      lastGraphic = graphic.graphic;
-      graphicsShown.add(sameAs(graphic));
-    }
-    if (graphic) {
+    const here = new Set();
+    const planned = list.filter((b) => b.kind === "graphic").map((b) => {
+      // A number waits for its words, unless that leaves it no time.
+      const at = popAt(b.graphic, b.g, b.at, words);
+      return length - at >= GRAPHIC_MIN && lineAt - at >= GRAPHIC_MIN ? { ...b, at } : b;
+    });
+    const { chosen: ups, left } = chooseGraphics(planned, {
+      length, lineAt, least,
+      refuse: (b) => {
+        if (graphicsShown.has(sameAs(b)) || here.has(sameAs(b))) return "the same graphic as earlier in the video";
+        here.add(sameAs(b));
+        return null;
+      },
+    });
+    for (const { b, why } of left) dropped.push(`graphic "${b.graphic}" in scene ${shot.id}: ${why}`);
+    for (const b of ups) graphicsShown.add(sameAs(b));
+    for (const [i, graphic] of ups.entries()) {
       // The last shot runs on after its last word, and its graphic with it.
-      // `hold` (set by hand) keeps one up to the end of any shot.
-      const onScreen = Math.max(length, (shot.frames ?? 0) / FPS);
-      const said = spokenIn(timing.words, shot.start, shot.end);
+      // `hold` (set by hand) keeps one up to the end of any shot, or the next graphic.
+      const next = ups[i + 1];
+      const shotEnd = Math.max(length, (shot.frames ?? 0) / FPS);
+      const onScreen = next ? next.at : shotEnd;
+      const said = words;
       const numbers = (GRAPHICS[graphic.graphic].said(graphic.g) ?? []).flatMap((t) => String(t ?? "").match(/\d[\d,]*(\.\d+)?/g) ?? []).concat(String(graphic.g.note ?? "").match(/\d[\d,]*(\.\d+)?/g) ?? []);
       const times = numbers.map((n) => numberAt(said, Number(n.replace(/,/g, "")))).filter((t) => t != null);
       // A product's slices each come out as they're named.
       const landing = graphic.graphic === "product" ? sliceTimes(graphic.g, said) : [];
-      times.push(...landing.filter((t) => t != null));
-      Object.assign(graphic, graphicSpan({ at: graphic.at, place: graphic.g?.place ?? graphic.place, lastSaid: graphic.g.hold ? onScreen : times.length ? Math.max(...times) : null }, onScreen, lineAt));
-      if (landing.length) graphic.g = { ...graphic.g, parts: graphic.g.parts.map((p, i) => (landing[i] == null ? p : { ...p, on: Math.max(0.2, landing[i] - graphic.at - 0.35) })) };
+      // So does every other graphic's part: a bar, a date, a line of a sum.
+      const parts = partTimes(graphic.graphic, graphic.g, said, graphic.at);
+      times.push(...landing.filter((t) => t != null), ...(parts ?? []));
+      const span = graphicSpan({ at: graphic.at, place: graphic.g?.place ?? graphic.place, lastSaid: graphic.g.hold || GRAPHICS[graphic.graphic].holds ? onScreen : times.length ? Math.max(...times) : null }, onScreen, lineAt);
+      // One after another keeps its own start, and gives way as the next comes in.
+      Object.assign(graphic, { at: i ? graphic.at : span.at, until: next ? Math.min(span.until, next.at) : span.until });
+      if (landing.length) graphic.g = { ...graphic.g, parts: graphic.g.parts.map((p, n) => (landing[n] == null ? p : { ...p, on: Math.max(0.2, landing[n] - graphic.at - 0.35) })) };
+      graphic.g = withPartTimes(graphic.graphic, graphic.g, parts, graphic.at);
+      // A number still to be said when its graphic is up rolls until it is.
+      const lands = numberTime(graphic.graphic, graphic.g, said);
+      if (graphic.g.seconds == null && lands != null && lands - graphic.at > 1.5) graphic.g = { ...graphic.g, seconds: Math.min(6, lands - graphic.at + 0.1) };
+      // A drawn scene's steps each happen on their own words.
+      if (graphic.g.steps) graphic.g = { ...graphic.g, steps: graphic.g.steps.map((s) => ({ ...s, on: cueAt(said, s.cue) - graphic.at })) };
       // Carrying straight on from the shot before: already there, no second entrance.
-      const before = heldTo;
+      const before = i ? null : heldTo;
       heldTo = GRAPHICS[graphic.graphic].follows && graphic.until >= length ? { kind: graphic.graphic, g: graphic.g, end: shot.end } : null;
       if (graphic.at === 0 && carriesOn(before, graphic, shot)) graphic.g = { ...graphic.g, held: true };
       // A full-screen graphic cued in its shot's first moments starts with the shot,
@@ -661,16 +684,17 @@ export async function planBeats({ video, dir, plan, timing, scenes, pickOf, cut 
       // counter, 2026-12-18); on the video's very first frame it's there already,
       // never fading in from empty ground.
       if (graphic.g.place === "full" && graphic.at < 0.6) Object.assign(graphic, { at: 0, ...(shot.start === 0 ? { g: { ...graphic.g, held: true } } : {}) });
-    } else heldTo = null;
+    }
+    if (!ups.length) heldTo = null;
     list = list.filter((b) => {
       if (b.kind === "graphic") return false;
-      if (graphic && b.at >= graphic.at - 0.3 && b.at <= graphic.until) {
+      if (ups.some((g) => b.at >= g.at - 0.3 && b.at <= g.until)) {
         dropped.push(`${b.kind} "${b.text ?? b.brand}" in scene ${shot.id}: a graphic is up then`);
         return false;
       }
       return true;
     });
-    const hand = namedLabels(shot.parts ?? [], graphic);
+    const hand = namedLabels(shot.parts ?? [], ups.find((g) => g.g.place === "full") ?? null);
     if (shot.parts?.length) list = list.filter((b) => b.kind !== "label");
     const out = [];
     for (const b of list) {
@@ -685,7 +709,7 @@ export async function planBeats({ video, dir, plan, timing, scenes, pickOf, cut 
         dropped.push(`tag "${b.text}" in scene ${shot.id}: too close to another beat or the end`);
         continue;
       }
-      if (out.length >= MAX_PER_SHOT - (graphic ? 1 : 0)) {
+      if (out.length >= MAX_PER_SHOT - (ups.length ? 1 : 0)) {
         dropped.push(`${b.kind} "${b.text ?? b.brand}" in scene ${shot.id}: the shot has ${MAX_PER_SHOT} already`);
         continue;
       }
@@ -698,15 +722,16 @@ export async function planBeats({ video, dir, plan, timing, scenes, pickOf, cut 
     }
     // Each tag stays up until the next one, or the key line, comes in.
     for (const [i, b] of out.entries()) {
-      const next = out.slice(i + 1).find((x) => x.kind === "tag");
+      const nextTag = out.slice(i + 1).find((x) => x.kind === "tag");
       // A label names the first picture of a split shot only (src/splits.mjs).
-      b.until = b.kind === "label" && shot.splitAt ? Math.min(length, shot.splitAt - 0.2) : b.kind === "tag" ? Math.min(next ? next.at - 0.15 : length, b.at + TAG_SECONDS, lineAt - 0.1, length) : length;
+      b.until = b.kind === "label" && shot.splitAt ? Math.min(length, shot.splitAt - 0.2) : b.kind === "tag" ? Math.min(nextTag ? nextTag.at - 0.15 : length, b.at + TAG_SECONDS, lineAt - 0.1, length) : length;
       if (b.kind === "logo") {
         const l = logoOf.get(b.brand);
         b.logo = { src: l.file, width: l.width, height: l.height, light: Boolean(l.light) };
       }
       // Anything up when the graphic comes in leaves for it.
-      if (graphic && b.at < graphic.at) b.until = Math.min(b.until, graphic.at - 0.15);
+      const next = ups.find((g) => b.at < g.at);
+      if (next) b.until = Math.min(b.until, next.at - 0.15);
     }
     // Never over a name on the map: at the top instead, or left out.
     out.push(...hand);
@@ -719,14 +744,14 @@ export async function planBeats({ video, dir, plan, timing, scenes, pickOf, cut 
       out.splice(out.indexOf(b), 1);
       shown.set(b.text, shown.get(b.text) - 1);
     }
-    if (graphic) out.push(graphic);
+    out.push(...ups);
     out.sort((a, b) => a.at - b.at);
     if (out.length) result.set(shot.id, out);
   }
 
   // `planned` is Claude's own plan and `removed` the beats taken out by hand, so
   // hand edits to `raw` survive the next plan (carryHandEdits).
-  writeFileSync(path, `${JSON.stringify({ title: video.title, input, base, shotInputs, plannedAt: reused ? before.plannedAt : new Date().toISOString(), raw, beats: [...result.values()].flat(), dropped, logos, planned: ownPlan, removed }, null, 2)}\n`);
+  writeFileSync(path, `${JSON.stringify({ title: video.title, input, base, shotInputs, plannedAt: reused ? before.plannedAt : new Date().toISOString(), raw, beats: [...result.values()].flat(), dropped, logos, planned: ownPlan, removed, ...(before?.locked ? { locked: true } : {}) }, null, 2)}\n`);
   const all = [...result.values()].flat();
   const count = (k) => all.filter((b) => b.kind === k).length;
   console.log(`  Beats: ${count("tag")} numbers, ${count("label")} labels, ${count("logo")} logos, ${count("graphic")} graphics over ${result.size} of ${shots.length} shots${dropped.length ? ` (${dropped.length} left out, listed in beats.json)` : ""}`);
@@ -761,6 +786,8 @@ export function checkGraphic(b, shot, { said, wholeSaid, words, years = yearsSai
   if (problem) return { problem };
   const at = cueAt(said, b.cue);
   if (at == null) return { problem: "its cue isn't in the narration" };
+  const mute = (g.steps ?? []).find((s) => cueAt(said, s.cue) == null);
+  if (mute) return { problem: `its step "${mute.do}" has no cue in the narration` };
   // The planner's own fields, with nothing the renderer would take from elsewhere (a photo file).
   const { photo, image, ratio, credit, held, ...own } = g;
   if (!GRAPHICS[b.graphic].picture) return { g: { ...own, kind: b.graphic, place: b.place }, at };
@@ -778,6 +805,120 @@ function carriesOn(held, b, shot) {
 
 // When each slice of a product is named, in seconds from the shot's start: at its
 // cue, else when its amount is said; null for one that doesn't land in this shot.
+// The graphics made of parts that land one at a time, and where each keeps them.
+const PARTS = {
+  timeline: (g) => g.items, versus: (g) => g.items, streams: (g) => g.items, checklist: (g) => g.items, web: (g) => g.items, queue: (g) => g.items,
+  manifest: (g) => (g.items ?? []).filter((it) => (it.to || it.open) && (it.now || !g.items.some((x) => x.now))),
+  sum: (g) => [...(g.lines ?? []), g.result].filter(Boolean),
+  fees: (g) => [...(g.lines ?? []), g.total].filter(Boolean),
+  radius: (g) => g.rings, dollar: (g) => g.parts,
+};
+// The ones that are a single number, and what they count to.
+const ONE_NUMBER = new Set(["counter", "money", "share", "gauge", "clock", "calendar", "icons", "arrow", "ticket"]);
+const TWO_NUMBERS = new Set(["trend", "price"]);
+
+// When a year is said, in digits or words, or null.
+export function yearAt(said, year) {
+  const from = (i) => yearsSaid(said.slice(i, i + 4)).has(year);
+  let i = said.findIndex((_, k) => from(k));
+  if (i < 0) return null;
+  while (i + 1 < said.length && from(i + 1)) i++;
+  return said[i].at;
+}
+
+// When one part of a graphic is said: on its own cue, else its number or its year,
+// else its name, or null.
+function partAt(p, said) {
+  if (p.cue) {
+    const at = cueAt(said, p.cue);
+    if (at != null) return at;
+  }
+  const year = String(p.when ?? "").match(/\b(1[89]\d\d|20\d\d)\b/);
+  if (year) {
+    const at = yearAt(said, Number(year[1]));
+    if (at != null) return at;
+  }
+  // "One" and "no" are said too often to be a number's own moment.
+  const n = [p.value, p.amount, p.share == null ? null : String(p.share), p.distance].map((t) => numberIn(t)).find((v) => v != null && v > 1);
+  if (n != null) {
+    const at = numberAt(said, n);
+    if (at != null) return at;
+  }
+  const name = String(p.name ?? p.text ?? p.what ?? "").split(/\s+/).filter(Boolean);
+  for (const words of [name, name.slice(0, 2), name.filter((w) => plainWord(w).length > 4).slice(0, 1)]) {
+    const at = words.length ? cueAt(said, words.join(" ")) : null;
+    if (at != null) return at;
+  }
+  return null;
+}
+
+/**
+ * When each part of a graphic is said, in seconds from the shot's start, in the order
+ * PARTS lists them; null when none is (or it has no parts), so it keeps its own rhythm.
+ * A part that isn't heard lands just after the one before it, and never after the next.
+ */
+export function partTimes(name, g, said, at = 0) {
+  const parts = PARTS[name]?.(g) ?? [];
+  if (!parts.length) return null;
+  const heard = [];
+  for (const p of parts) {
+    const before = heard.findLast((t) => t != null) ?? at;
+    // The next time it's said, or else any: two bars can say the same number, and the
+    // narration can name them in another order.
+    heard.push(partAt(p, said.filter((w) => w.at > before + 0.01)) ?? partAt(p, said.filter((w) => w.at >= at - 0.2)));
+  }
+  if (heard.every((t) => t == null)) return null;
+  return heard.reduce((out, t, i) => {
+    const next = heard.slice(i + 1).find((x) => x != null) ?? Infinity;
+    const before = out.at(-1) ?? null;
+    const fill = before == null ? at + 0.2 : before + 0.5;
+    return [...out, t ?? Math.max(before ?? at, Math.min(fill, next - 0.15))];
+  }, []);
+}
+
+/** The graphic with each part's own time on it (`on`, seconds from when it comes in). */
+export function withPartTimes(name, g, times, at) {
+  if (!times) return g;
+  const on = new Map(PARTS[name](g).map((p, i) => [p, Math.max(0, times[i] - at)]));
+  const timed = (p) => (on.has(p) ? { ...p, on: on.get(p) } : p);
+  const out = { ...g };
+  for (const k of ["items", "lines", "rings", "parts"]) if (Array.isArray(g[k])) out[k] = g[k].map(timed);
+  for (const k of ["result", "total"]) if (g[k] && typeof g[k] === "object") out[k] = timed(g[k]);
+  return out;
+}
+
+// When a single number's own words come, for a graphic that is that number.
+const numberTime = (name, g, said) => {
+  const n = ONE_NUMBER.has(name) || TWO_NUMBERS.has(name) ? numberIn(g.value) : null;
+  return n == null || n <= 1 ? null : numberAt(said, n);
+};
+
+/** When a graphic comes in: a single number waits for its number, so it pops as it's said. */
+export function popAt(name, g, at, said) {
+  const t = ONE_NUMBER.has(name) ? numberTime(name, g, said) : null;
+  return t != null && t - at > 0.9 ? t - 0.35 : at;
+}
+
+/**
+ * The graphics a shot has room for, in order: as many as fit, each on screen long
+ * enough to read (`least`) before the next, the shot's end or its key line.
+ * `refuse(b)` gives a reason to leave one out, or null.
+ */
+export function chooseGraphics(list, { length, lineAt = Infinity, least = () => GRAPHIC_MIN, refuse = () => null }) {
+  const chosen = [];
+  const left = [];
+  for (const b of [...list].sort((a, c) => a.at - c.at)) {
+    const before = chosen.at(-1);
+    const why =
+      length - b.at < least(b) || lineAt - b.at < least(b) ? "too close to the end of its shot or its key line"
+      : before && b.at - before.at < least(before) ? "too close to the graphic before it"
+      : refuse(b);
+    if (why) left.push({ b, why });
+    else chosen.push(b);
+  }
+  return { chosen, left };
+}
+
 export function sliceTimes(g, said) {
   const landing = landingParts(g);
   return g.parts.map((p) => {

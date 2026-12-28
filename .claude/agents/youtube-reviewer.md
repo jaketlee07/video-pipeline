@@ -136,10 +136,11 @@ These are measured notes from earlier research, plus your own knowledge. Web sea
    4. **Visuals:**
       - variety and quality;
       - weak, generic, repeated or wrong-place shots, each with a timestamp, frame path and source title;
+      - drawn scenes (the owner's rule: in every video, most in the first two minutes): where they're missing, too few or far apart, and photos shown more than twice that one could replace;
       - text-heavy screens;
       - phone legibility;
       - glitches;
-      - whether tags, labels, graphics and motion land: a graphic readable at phone size, showing what's said as it's said, covering nothing the shot needs; and moments that want a graphic and lack one (Gemini's "Graphics it would add" lists some).
+      - whether tags, labels, graphics and motion land: a graphic readable at phone size, showing what's said as it's said (each number, bar or date landing on its own word, never all at once), covering nothing the shot needs; and moments that want a graphic and lack one (Gemini's "Graphics it would add" lists some).
    5. **Audio,** inferred: you can't hear. Say so. Judge from loudness, the sound-effect counts, the narration check and Gemini's sound spots (mix, sound effect), and list the moments the owner should listen to.
    6. **Gemini's second opinion:** where it agrees with you, where it doesn't, and what it saw that you missed. Check each of its picture spots against a still before you adopt it, and say which you couldn't confirm. Its sound spots go to the owner's ears, never straight into a fix.
    7. **Compared with competitors:** behind, at par or ahead, concretely, against the channels above.
