@@ -24,6 +24,6 @@ Then suggest up to {{count}} new video ideas for {{channel}}, the strongest firs
 - Has a title that borrows an attention pattern from the outliers above, in any form, following the style guide's title rules. It names something the viewer already knows or a stake they feel, and keeps the specific case inside the video. It keeps to the style guide's title length (never over 60 characters), with no number we couldn't back up. An extreme word (only, every, most, nobody) or a contradiction does more than trimming, and there's no subtitle after a colon or pipe.
 - Doesn't repeat an existing video or idea above.
 
-Spread the list across the style guide's lanes: use at least four different sub-formats, and favor ones the channel's videos haven't used yet. Look at which lane or kind of subject the existing videos lean on most, and give it no more than two ideas.
+Follow the style guide's Balance on how much to repeat a kind of story and how much to try something new. When it names a story shape that is working, about half the ideas use that shape, each on a different subject with its own central question. The rest try other lanes. Never give two ideas that would be the same video with the name swapped.
 
 For each idea, say in one sentence which outliers it draws on (by their numbers) and what our case is that theirs isn't, and pick the sub-format that fits best.

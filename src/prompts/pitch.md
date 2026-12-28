@@ -26,7 +26,7 @@ Write:
    - the strongest real thing it can show;
    - a verdict (strong, possible or weak) and one sentence on why.
 
-   Weigh how different each angle is from the channel's videos so far. A lane the channel has already covered several times needs a clearly stronger package to be worth it.
+   Weigh each angle against the channel's videos so far. Repeating a story shape the style guide says is working is fine when the subject, the central question and the evidence are new. An angle that would be an earlier video with the name swapped is weak.
 
    Weigh the subject's pull above all: whether many people already feel it or are watching it now (the winning titles above show what they're watching). A channel's hits and flops often share one formula and one look, and the subject is what differs. An angle on a subject few people are watching is weak however good its package, and a current story pulls from the angle viewers are watching (what's hidden, who's losing, what it costs them), not from its plumbing.
 2. **The pick:** {{choice}} Everything below is for the angle picked.

@@ -136,7 +136,7 @@ These are measured notes from earlier research, plus your own knowledge. Web sea
    4. **Visuals:**
       - variety and quality;
       - weak, generic, repeated or wrong-place shots, each with a timestamp, frame path and source title;
-      - drawn scenes (the owner's rule: in every video, most in the first two minutes): where they're missing, too few or far apart, and photos shown more than twice that one could replace;
+      - drawn scenes (the owner leans toward them, most in the first two minutes, but a video can do without): moments one would clearly help, and photos shown more than twice that one could replace;
       - text-heavy screens;
       - phone legibility;
       - glitches;

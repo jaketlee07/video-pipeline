@@ -13,6 +13,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { claimsStanding, describeClaim } from "./claims.mjs";
+import { demandLines } from "./demand.mjs";
 import { findVideo, getMarkdown, updateVideo } from "./notion.mjs";
 
 const MEDIA = fileURLToPath(new URL("../media/", import.meta.url));
@@ -27,7 +28,8 @@ async function openItems(which, video, dir, name) {
   if (which === "go") {
     const pitch = readJson(join(dir, "pitch", "pitch.json"));
     if (!pitch) return ["No pitch was made for this one (npm run pitch), so nothing has checked the material or the package yet."];
-    return [`Pitch: ${pitch.verdict}. ${pitch.why}`];
+    const demand = readJson(join(dir, "pitch", "demand.json"));
+    return [`Pitch: ${pitch.verdict}. ${pitch.why}`, ...(demand ? demandLines(demand) : [])];
   }
   const claims = claimsStanding(await getMarkdown(video.id), dir);
   if (!claims.logged) return ["No claims check has run on this script (npm run claims). Voicing runs one first."];

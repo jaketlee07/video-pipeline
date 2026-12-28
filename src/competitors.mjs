@@ -107,14 +107,26 @@ function english(snippet) {
   return letters.length > 0 && letters.replace(/[A-Za-z\u00C0-\u024F]/g, "").length / letters.length < 0.2;
 }
 
-async function rising(trackedTitles) {
-  const after = new Date(Date.now() - 60 * DAY_MS).toISOString();
+// Long, English, recorded videos a YouTube search finds, with each channel's
+// subscribers (null when hidden). `skip` drops a search result before its numbers are
+// read. Dates are cut to the day, so a repeat the same day comes from the cache. 100
+// quota units a query, and a few for the numbers. The demand check (src/demand.mjs)
+// reads the same way.
+export async function searchVideos(queries, { order, after, before, max, skip = () => false }) {
   const found = new Map();
-  for (const q of SEARCHES) {
-    const r = await youtube("search", { part: "snippet", q, type: "video", order: "viewCount", publishedAfter: after, maxResults: "15", relevanceLanguage: "en" });
-    for (const item of r.items ?? []) if (!trackedTitles.has(item.snippet.channelTitle)) found.set(item.id.videoId, { query: q, channelId: item.snippet.channelId });
+  for (const q of queries) {
+    const r = await youtube("search", {
+      part: "snippet",
+      q,
+      type: "video",
+      order,
+      publishedAfter: `${new Date(after).toISOString().slice(0, 10)}T00:00:00Z`,
+      ...(before && { publishedBefore: `${new Date(before).toISOString().slice(0, 10)}T00:00:00Z` }),
+      maxResults: String(max),
+      relevanceLanguage: "en",
+    });
+    for (const item of r.items ?? []) if (!skip(item.snippet) && !found.has(item.id.videoId)) found.set(item.id.videoId, q);
   }
-  if (!found.size) return [];
   const videos = [];
   const ids = [...found.keys()];
   for (let i = 0; i < ids.length; i += 50) {
@@ -125,31 +137,34 @@ async function rising(trackedTitles) {
   const subs = new Map();
   for (let i = 0; i < channelIds.length; i += 50) {
     const batch = await youtube("channels", { part: "snippet,statistics", id: channelIds.slice(i, i + 50).join(",") });
-    for (const c of batch.items ?? []) subs.set(c.id, { subscribers: Number(c.statistics.subscriberCount ?? 0), handle: c.snippet.customUrl ?? null });
+    for (const c of batch.items ?? []) subs.set(c.id, { subscribers: c.statistics.hiddenSubscriberCount ? null : Number(c.statistics.subscriberCount ?? 0), handle: c.snippet.customUrl ?? null });
   }
-  const best = new Map();
-  for (const v of videos) {
-    const s = subs.get(v.snippet.channelId);
-    const views = Number(v.statistics.viewCount ?? 0);
-    const length = seconds(v.contentDetails.duration);
-    if (v.liveStreamingDetails || !english(v.snippet)) continue;
-    if (!s || length < MIN_SECONDS || s.subscribers >= RISING_MAX_SUBS || views < RISING_MIN_VIEWS || views < RISING_MULTIPLE * Math.max(s.subscribers, 1)) continue;
-    const entry = {
+  return videos
+    .filter((v) => !v.liveStreamingDetails && english(v.snippet) && subs.has(v.snippet.channelId) && seconds(v.contentDetails.duration) >= MIN_SECONDS)
+    .map((v) => ({
       id: v.id,
       url: `https://youtu.be/${v.id}`,
       title: v.snippet.title,
       channel: v.snippet.channelTitle,
-      handle: s.handle,
-      subscribers: s.subscribers,
-      views,
-      seconds: length,
+      channelId: v.snippet.channelId,
+      ...subs.get(v.snippet.channelId),
+      views: Number(v.statistics.viewCount ?? 0),
+      seconds: seconds(v.contentDetails.duration),
       published: v.snippet.publishedAt,
       ageDays: Math.round(ageDays(v.snippet.publishedAt) * 10) / 10,
-      query: found.get(v.id).query,
+      query: found.get(v.id),
       thumbnail: bestThumbnail(v.snippet.thumbnails),
-    };
-    const prev = best.get(v.snippet.channelId);
-    if (!prev || entry.views > prev.views) best.set(v.snippet.channelId, entry);
+    }));
+}
+
+async function rising(trackedTitles) {
+  const videos = await searchVideos(SEARCHES, { order: "viewCount", after: Date.now() - 60 * DAY_MS, max: 15, skip: (s) => trackedTitles.has(s.channelTitle) });
+  const best = new Map();
+  for (const v of videos) {
+    const subscribers = v.subscribers ?? 0;
+    if (subscribers >= RISING_MAX_SUBS || v.views < RISING_MIN_VIEWS || v.views < RISING_MULTIPLE * Math.max(subscribers, 1)) continue;
+    const prev = best.get(v.channelId);
+    if (!prev || v.views > prev.views) best.set(v.channelId, { ...v, subscribers });
   }
   return [...best.values()].sort((a, b) => b.views / Math.max(b.subscribers, 1) - a.views / Math.max(a.subscribers, 1)).slice(0, 12);
 }
