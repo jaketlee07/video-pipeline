@@ -1,6 +1,6 @@
 // How much of a video is drawn scenes (plain figures acting out what's said, the
-// "drawing" graphic), and which pictures keep coming back. The owner wants drawn scenes
-// in every video (2026-12-28), after one with 54 pictures in 93 places felt like the same
+// "drawing" graphic), and which pictures keep coming back. The owner leans toward drawn
+// scenes, though not every video needs them (2026-12-28), after one with 54 pictures in 93 places felt like the same
 // photo over and over. The storyboard prints this before the render and the review after.
 // It's a guide: it says what looks thin, and stops nothing.
 

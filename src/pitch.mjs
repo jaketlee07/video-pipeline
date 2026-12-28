@@ -205,7 +205,7 @@ async function main() {
       choice:
         chosen !== null
           ? `The owner picked angle ${chosen}: write ${chosen}, and the package for it.`
-          : "Pick the angle you'd make: the best package the material can show. When two are close, pick the one in a lane the channel hasn't covered yet.",
+          : "Pick the angle you'd make: the best package the material can show. When two are close, pick the one whose subject has more pull.",
     }),
     format: betaZodOutputFormat(Pitch),
     maxTokens: 16000,

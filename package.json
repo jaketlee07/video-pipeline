@@ -8,6 +8,7 @@
   "scripts": {
     "check": "node scripts/check-setup.mjs",
     "notion:setup": "node scripts/setup-notion.mjs",
+    "demand": "node src/demand.mjs",
     "pitch": "node src/pitch.mjs",
     "draft": "node src/draft.mjs",
     "claims": "node src/claims.mjs",

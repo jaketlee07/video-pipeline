@@ -14,7 +14,7 @@ The idea's title and notes are one way to tell it, not the only one. Find five d
 - what it does to one place or one group of people;
 - how the thing itself works.
 
-The idea's own angle can be one of the five. Look at which lane the style guide says the channel already leans on: give that lane one angle at most, and make at least two of the five about something else entirely.
+The idea's own angle can be one of the five. Follow the style guide's Balance. When it names a story shape that is working and the subject suits it, make one or two of the five that shape, and make at least two about something else entirely.
 
 Use web search, about four searches for each angle: one or two to settle its case, the rest to find what can be shown. Keep each part to its few best finds. Don't run the same search twice. Don't research the whole story: that comes later, once the topic and the angle are picked.
 

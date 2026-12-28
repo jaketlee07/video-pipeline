@@ -33,7 +33,7 @@ For each scene in your range with a picture, check:
   - The first frame must read as the real thing at feed size: a place, a map, the store, the product or a person.
 - **People.** A person the narration names is shown as themselves (title names them), never a stand-in.
 - **Repeats.** The same picture, or near-identical ones, close together. A stretch of one kind of shot for more than about 30 seconds.
-- **Drawn scenes.** The owner wants plain figures acting out what people do and how things work, in every video. List each passage that walks through an action or a process over a repeated, generic or barely related photo, with the words and what a drawing would show. Check the direction's "Drawn scenes" are all placed.
+- **Drawn scenes.** The owner leans toward plain figures acting out what people do and how things work, though not every video needs them. List each passage that walks through an action or a process over a repeated, generic or barely related photo, with the words and what a drawing would show. Check the direction's "Drawn scenes" are all placed.
 - **Weak fits.**
   - Generic stock under a specific line.
   - A picture that says nothing more than the words.
