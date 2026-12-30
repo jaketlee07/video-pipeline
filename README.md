@@ -39,7 +39,7 @@ flowchart TD
 ```
 
 0. **Before each new video:** `npm run weekly` (or `npm run performance` and `npm run competitors`), then the channel review (`/channel-review`). It grades the last videos' tests and rewrites `src/prompts/lessons.md`, whose sections each stage reads. `npm run draft` won't start without a recent review.
-1. **Pitch:** `npm run pitch -- "<title words>"` on an idea. Read the **Pitch** on its Notion page: five angles on the idea (each a different kind of video), then for the best one three titles and thumbnails, the first 15 seconds, a verdict and the material found. For another angle's package, `npm run pitch -- "<title words>" --angle=2`. If it's worth making, set the row to **Go**. From Claude Code: `npm run show -- "<title words>" pitch` prints the Pitch, and you type `! npm run go -- "<title words>"`.
+1. **Pitch:** `npm run pitch -- "<title words>"` on an idea. Read the **Pitch** on its Notion page: five angles on the idea (each a different kind of video), then for the best one its best title and thumbnail as a pair, two or three alternative pairs, the first 15 seconds, a verdict and the material found. For another angle's package, `npm run pitch -- "<title words>" --angle=2`. If it's worth making, set the row to **Go**. From Claude Code: `npm run show -- "<title words>" pitch` prints the Pitch, and you type `! npm run go -- "<title words>"`.
 2. **Draft:** `npm run draft`. The research backs the pitch, a critic picks the best of four hooks, and the script and its claims log go on the page. Then `/script-review` in Claude Code reads it four ways at once (structure and retention, whether it sounds human, whether any line claims more than the sources, and a cold viewer who hears only the narration) and writes `review/script-review.md` with suggested edits.
 3. **Checkpoint 1:** on the page, start with **Claims** (every ❌ and ⚠️, with what the brief says). Fact-check the brief's key numbers and quotes, and edit the script freely.
    - A paragraph starting `[pause]` gets a beat of silence.
@@ -76,7 +76,7 @@ One line each here. Each command links to [everything it does](docs/Commands.md)
 | --- | --- | --- |
 | [`npm run ideas`](docs/Commands.md#npm-run-ideas) | Topics from the videos that beat their own channel's usual; `--add` puts them in Notion as Idea rows. | Claude, about $0.10 |
 | [`npm run demand`](docs/Commands.md#npm-run-demand) | How recent videos on an idea's exact subject did: how many, their median views, small channels breaking out. A description, not a forecast. | Free |
-| [`npm run pitch`](docs/Commands.md#npm-run-pitch) | Before Go: which way to tell it, is the real material there, and can it win the click? Five angles, then titles, clickbait titles borrowed from what's winning, thumbnails, the first 15 seconds and a verdict for the best one (`--angle=N` for another). | Claude, about $1.50 |
+| [`npm run pitch`](docs/Commands.md#npm-run-pitch) | Before Go: which way to tell it, is the real material there, and can it win the click? Five angles, then for the best one the best title and thumbnail pair and two or three alternatives, borrowed from what's winning, the first 15 seconds and a verdict (`--angle=N` for another). | Claude, about $1.50 |
 | [`npm run go`](docs/Commands.md#npm-run-go--npm-run-approve) | You mark the topic Go from a terminal (typed with `!` in Claude Code), after it shows the pitch's verdict. | Free |
 
 ### The script (checkpoint 1)

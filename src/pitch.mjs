@@ -5,16 +5,20 @@
 //      and for each the case, official recordings, documents, photos of the people,
 //      the places and things to show, and the numbers, each rated strong, some or thin;
 //   2. the angles side by side, then the package for the best one: the attention
-//      patterns in the titles winning now, three titles built from them (in any
-//      form), eight bolder clickbait titles (each backed, or to check first), three
-//      thumbnail ideas, the first 15 seconds for the best pair, and a verdict
-//      (strong, possible or weak), judged against the latest competitor hits
-//      (npm run competitors) and the material.
+//      patterns in the titles winning now, the best title and thumbnail as a pair,
+//      then two or three alternative pairs (each a different pattern and a different
+//      picture, at least one of them bold, each backed or to check first), the
+//      first 15 seconds for the best pair, and a verdict (strong, possible or weak),
+//      judged against the latest competitor hits (npm run competitors) and the
+//      material. The owner asked for pairs, best first (2026-12-28).
 //
 //   npm run pitch -- "<title words>"             an Idea (or Go) row
 //   npm run pitch -- "<title words>" --angle=2   the package for angle 2 instead,
 //                                                from the same material (about $0.20)
 //   npm run pitch -- "<title words>" --force     pitch it again from scratch
+//
+// The material is saved as soon as it's found, so when the package step fails, the
+// same command again packages from it (about $0.30) instead of searching again.
 //
 // Writes media/<slug>/pitch/ (material.md, pitch.json, pitch.md; an earlier pitch
 // moves to pitch/earlier/) and a "Pitch" section at the top of the row's Notion
@@ -63,33 +67,26 @@ const Pitch = z.object({
       }),
     )
     .describe("Four to six"),
-  titles: z.array(z.object({ title: z.string(), why: z.string().describe("Which winning pattern it uses, and why it fits") })).describe("Three, best first"),
-  clickbait: z
+  pairs: z
     .array(
       z.object({
         title: z.string().describe("At most 70 characters, in any form"),
-        pattern: z.string().describe("Which pattern it borrows"),
-        needs: z.string().describe("The fact it rests on, and where in the material it is"),
+        pattern: z.string().describe("Which winning pattern the title uses"),
+        thumbnail: z.object({
+          picture: z.string().describe("What it shows, and which item of the material it comes from"),
+          headline: z.string().describe("Two to four words, at most 22 characters, or empty for none"),
+          accent: z.string().describe("The one headline word to color, or empty"),
+          callout: z.string().describe("The number or word tag and what it is, or empty for none"),
+          bold: z.string().describe("The bold devices it uses, at most two, or empty for none"),
+        }),
+        glance: z.string().describe("One sentence: what the viewer takes in from the pair at a glance, and what they need to click to find out"),
+        why: z.string().describe("For the best pair, why it wins the click; for an alternative, when you'd pick it over the best"),
+        rests: z.string().describe("The facts the title and thumbnail rest on, and where in the material they are"),
         status: z.enum(["backed", "check first"]),
       }),
     )
-    .describe("Eight, boldest first"),
-  thumbnails: z
-    .array(
-      z.object({
-        headline: z.string().describe("Two to four words, at most 22 characters"),
-        accent: z.string().describe("The one headline word to color"),
-        picture: z.string().describe("What it shows, and which item of the material it comes from"),
-        callout: z.string().describe("The number or word tag, and what it is"),
-        why: z.string(),
-      }),
-    )
-    .describe("Three"),
-  opening: z.object({
-    title: z.number().int().describe("Title number, from 1"),
-    thumbnail: z.number().int().describe("Thumbnail number, from 1"),
-    text: z.string().describe("The first 15 seconds: 35 to 45 words of narration"),
-  }),
+    .describe("The best pair first, then two or three alternatives"),
+  opening: z.string().describe("The first 15 seconds for the best pair: 35 to 45 words of narration"),
   verdict: z.enum(["strong", "possible", "weak"]),
   why: z.string().describe("Two or three sentences"),
   check: z.array(z.string()).describe("What to check before Go"),
@@ -98,34 +95,60 @@ const Pitch = z.object({
 // Headings inside a page section stay below the section's own "## ".
 const demote = (markdown) => markdown.replace(/^#{1,3}\s/gm, "#### ");
 
+const sentence = (text) => (/[.!?)"'”]$/.test(text.trim()) ? text.trim() : `${text.trim()}.`);
+
+/** A pair's thumbnail in one line: the picture, then its words and devices. */
+export function thumbnailLine(t) {
+  return [
+    sentence(t.picture),
+    t.headline?.trim() ? `Headline **${t.headline.trim()}**${t.accent?.trim() ? ` (color "${t.accent.trim()}")` : ""}.` : "No headline.",
+    t.callout?.trim() ? `Callout: ${sentence(t.callout)}` : "",
+    t.bold?.trim() ? `Bold: ${sentence(t.bold)}` : "",
+  ]
+    .filter(Boolean)
+    .join(" ");
+}
+
+function pairBlock(pair, label, whyLabel) {
+  return [
+    `**${label}"${pair.title}"** (${pair.pattern}; ${pair.status})`,
+    [
+      `- **Thumbnail:** ${thumbnailLine(pair.thumbnail)}`,
+      `- **At a glance:** ${sentence(pair.glance)}`,
+      `- **${whyLabel}:** ${sentence(pair.why)}`,
+      `- **Rests on:** ${sentence(pair.rests)}`,
+    ].join("\n"),
+  ].join("\n\n");
+}
+
 export function pitchMarkdown(p, material) {
-  const t = (n) => p.titles[n - 1]?.title ?? `title ${n}`;
+  const [best, ...others] = p.pairs;
   const picked = p.angles[p.pick - 1];
   return [
-    `> Before Go: which way to tell it, is the real material there, and would this package win the click? The package is for angle ${p.pick}. For another angle's package: npm run pitch -- "<words>" --angle=N (about $0.20). Edit anything here; the research and the hook build on the package. Put the title you like first.`,
-    "### Angles",
-    p.angles
-      .map((a, i) => `${i + 1}. **${a.question}** (${a.subFormat}, ${a.verdict}${i + 1 === p.pick ? ", packaged below" : ""}) ${a.case}. ${a.story} Shows: ${a.show} ${a.why}`)
-      .join("\n"),
-    `### The package: angle ${p.pick}${picked ? `, ${picked.question}` : ""}`,
-    `**Verdict: ${p.verdict}.** ${p.why}`,
+    `> Before Go: which way to tell it, is the real material there, and would this package win the click? The package is for angle ${p.pick}. For another angle's package: npm run pitch -- "<words>" --angle=N (about $0.20). Edit anything here; the research and the hook build on the package. Move the pair you like into Best.`,
+    "### Best title and thumbnail",
+    best ? pairBlock(best, "", "Why it wins") : "None.",
+    "### Alternatives",
+    others.length ? others.map((x, i) => pairBlock(x, `${i + 2}. `, "Pick it when")).join("\n\n") : "None.",
+    `### Verdict on angle ${p.pick}${picked ? `: ${picked.question}` : ""}`,
+    `**${p.verdict[0].toUpperCase()}${p.verdict.slice(1)}.** ${p.why}`,
     `**Material:** recordings ${p.ratings.recordings}, documents ${p.ratings.documents}, people ${p.ratings.people}, places and things ${p.ratings.places}.`,
-    "### What's winning",
-    `What grabs attention in the titles winning now. The titles below borrow these.\n\n${p.patterns.map((x) => `- **${x.pattern}:** ${x.examples.map((e) => `"${e}"`).join(", ")}. ${x.why}`).join("\n")}`,
-    "### Titles",
-    p.titles.map((x, i) => `${i + 1}. ${x.title} (${x.why})`).join("\n"),
-    "### Clickbait titles",
-    `Bolder titles for this angle, pushing the same patterns harder. Any of them can go up only if every word is true, so the ones marked "check first" wait on the fact named.\n\n${p.clickbait.map((x, i) => `${i + 1}. **${x.title}** (${x.pattern}; ${x.status}: ${x.needs})`).join("\n")}`,
-    "### Thumbnails",
-    p.thumbnails.map((x, i) => `${i + 1}. **${x.headline}** (color "${x.accent}"). Picture: ${x.picture} Callout: ${x.callout} ${x.why}`).join("\n"),
-    `### First 15 seconds (title ${p.opening.title} with thumbnail ${p.opening.thumbnail})`,
-    `"${t(p.opening.title)}"`,
-    p.opening.text,
+    "### First 15 seconds (for the best pair)",
+    best ? `"${best.title}"` : "",
+    p.opening,
     "### Check before Go",
     p.check.map((c) => `- ${c}`).join("\n"),
+    "### Angles",
+    p.angles
+      .map((a, i) => `${i + 1}. **${a.question}** (${a.subFormat}, ${a.verdict}${i + 1 === p.pick ? ", packaged above" : ""}) ${a.case}. ${a.story} Shows: ${a.show} ${a.why}`)
+      .join("\n"),
+    "### What's winning",
+    `What grabs attention in the titles winning now. The pairs above borrow these.\n\n${p.patterns.map((x) => `- **${x.pattern}:** ${x.examples.map((e) => `"${e}"`).join(", ")}. ${x.why}`).join("\n")}`,
     "### Material found",
     demote(material),
-  ].join("\n\n");
+  ]
+    .filter(Boolean)
+    .join("\n\n");
 }
 
 const IDEAS_DIR = fileURLToPath(new URL("../media/ideas/", import.meta.url));
@@ -173,8 +196,14 @@ async function main() {
   const system = prompt("channel");
   const notes = video.notes?.trim() || "none";
 
+  // A run whose package step failed left its material behind: package from it
+  // instead of searching again (2026-12-28, after a package ran out of tokens).
+  const unfinished = chosen === null && !force && existsSync(join(dir, "material.md")) && !existsSync(join(dir, "pitch.json"));
   let material;
-  if (chosen !== null) {
+  if (unfinished) {
+    material = readFileSync(join(dir, "material.md"), "utf8").trim();
+    console.log(`Pitching "${video.title}" from the material an unfinished run found (--force to search again)...\n\n2/2 The angles, then the best title and thumbnail, the alternatives and the first 15 seconds...`);
+  } else if (chosen !== null) {
     material = readFileSync(join(dir, "material.md"), "utf8").trim();
     const count = (material.match(/^#{3,4}\s*Angle \d+/gm) ?? []).length;
     if (chosen > count) throw new Error(`The material has ${count || "no"} angle${count === 1 ? "" : "s"}; there's no angle ${chosen}.${count ? "" : " It was made before angles: pitch again with --force."}`);
@@ -188,7 +217,10 @@ async function main() {
       tools: [{ type: "web_search_20260209", name: "web_search", max_uses: 24 }],
     });
     material = extractTag(research, "material");
-    console.log("\n2/2 The angles, then titles, thumbnails and the first 15 seconds...");
+    // Saved now, so a failed package step can start again from it.
+    for (const name of ["material.md", "pitch.json", "pitch.md"]) keepEarlier(join(dir, name));
+    writeFileSync(join(dir, "material.md"), `${material}\n`);
+    console.log("\n2/2 The angles, then the best title and thumbnail, the alternatives and the first 15 seconds...");
   }
 
   const hits = winningTitles();
@@ -208,30 +240,33 @@ async function main() {
           : "Pick the angle you'd make: the best package the material can show. When two are close, pick the one whose subject has more pull.",
     }),
     format: betaZodOutputFormat(Pitch),
-    maxTokens: 16000,
+    maxTokens: 32000,
   });
   const pitch = Pitch.parse(JSON.parse(reply));
   if (chosen !== null) pitch.pick = chosen;
 
-  for (const name of ["material.md", "pitch.json", "pitch.md"]) keepEarlier(join(dir, name));
+  for (const name of ["pitch.json", "pitch.md"]) keepEarlier(join(dir, name));
   const markdown = pitchMarkdown(pitch, material);
-  writeFileSync(join(dir, "material.md"), `${material}\n`);
   writeFileSync(join(dir, "pitch.json"), `${JSON.stringify({ at: new Date().toISOString(), title: video.title, ...pitch }, null, 2)}\n`);
   writeFileSync(join(dir, "pitch.md"), `# Pitch: ${video.title}\n\n${markdown}\n`);
   await setSection(video.id, "Pitch", markdown);
 
+  const plain = (text) => text.replace(/\*\*/g, "");
+  const pairLines = (x, n) => `  ${n}. "${x.title}"${x.status === "backed" ? "" : " (check first)"}\n     Thumbnail: ${plain(thumbnailLine(x.thumbnail))}`;
+  const [best, ...others] = pitch.pairs;
   console.log(`
+Best title and thumbnail, for angle ${pitch.pick}:
+${best ? pairLines(best, 1) : "  none"}
+Alternatives:
+${others.map((x, i) => pairLines(x, i + 2)).join("\n") || "  none"}
+
+Verdict: ${pitch.verdict}. ${pitch.why}
+  Material: recordings ${pitch.ratings.recordings}, documents ${pitch.ratings.documents}, people ${pitch.ratings.people}, places and things ${pitch.ratings.places}
+  First 15 seconds: ${pitch.opening}
+
 Angles:
 ${pitch.angles.map((a, i) => `  ${i + 1}. ${a.question} (${a.subFormat}, ${a.verdict})${i + 1 === pitch.pick ? " ← packaged" : ""}\n     ${a.case}`).join("\n")}
 
-Package for angle ${pitch.pick}. Verdict: ${pitch.verdict}. ${pitch.why}
-  Material: recordings ${pitch.ratings.recordings}, documents ${pitch.ratings.documents}, people ${pitch.ratings.people}, places and things ${pitch.ratings.places}
-  Titles:
-${pitch.titles.map((t, i) => `    ${i + 1}. ${t.title}`).join("\n")}
-  Clickbait titles:
-${pitch.clickbait.map((t, i) => `    ${i + 1}. ${t.title} (${t.pattern}${t.status === "backed" ? "" : "; check first"})`).join("\n")}
-  Thumbnails: ${pitch.thumbnails.map((t) => t.headline).join(" · ")}
-  First 15 seconds: ${pitch.opening.text}
   On the Notion page (Pitch) and in media/${video.slug}/pitch/pitch.md
   Claude cost: about $${totalSpent().toFixed(2)}
 For another angle's package: npm run pitch -- "<words>" --angle=N (about $0.20).

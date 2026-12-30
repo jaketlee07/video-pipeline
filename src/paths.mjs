@@ -31,10 +31,15 @@ export function keepEarlier(path) {
 export function workingTitle(video) {
   const file = fileURLToPath(new URL(`../media/${video.slug}/pitch/pitch.json`, import.meta.url));
   try {
-    const first = JSON.parse(readFileSync(file, "utf8")).titles?.[0];
-    const title = typeof first === "string" ? first : first?.title;
-    return title?.trim() || video.title;
+    return pitchTitle(JSON.parse(readFileSync(file, "utf8"))) || video.title;
   } catch {
     return video.title;
   }
+}
+
+/** A pitch's best title: its best pair's (since 2026-12-28), else its title 1. */
+export function pitchTitle(pitch) {
+  const first = pitch?.pairs?.[0] ?? pitch?.titles?.[0];
+  const title = typeof first === "string" ? first : first?.title;
+  return title?.trim() || null;
 }
