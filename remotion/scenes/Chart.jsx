@@ -71,10 +71,11 @@ function Frame({ chart, children }) {
 }
 
 // Horizontal bars, which leave room for long labels. Every bar draws in the
-// first second, with its value, so the chart never sits empty; each one is muted
-// until the narrator says its number (`at`, seconds into the scene, from
-// src/render.mjs), when it lights up with a small pulse. A bar whose number isn't
-// said is lit from the start.
+// first second, so the chart never sits empty; each one is muted, its value
+// hidden, until the narrator says its number (`at`, seconds into the scene, from
+// src/render.mjs), when it lights up with a small pulse and its value shows. A bar
+// whose number isn't said is lit, with its value, from the start. (Values used to
+// show at half strength before they were said: Party City, 2026-12-29.)
 function BarChart({ chart }) {
   const frame = useCurrentFrame();
   const { fps } = useVideoConfig();
@@ -110,7 +111,7 @@ function BarChart({ chart }) {
             <div style={{ fontFamily: fonts.body, fontWeight: 600, fontSize: 32, color: colors.text, marginBottom: 12, opacity: enter }}>{point.label}</div>
             <div style={{ position: "relative", display: "flex", alignItems: "center", gap: width ? 20 : 0 }}>
               <div style={{ position: "relative", width, height, borderRadius: 6, background: highlight && lit > 0.5 ? colors.accent : colors.accent2, opacity: 0.42 + 0.58 * lit, transform: `scaleY(${1 + 0.22 * pulse})`, transformOrigin: "left center" }} />
-              <div style={{ position: "relative", marginLeft: highlight ? CIRCLE_PAD : 0, fontFamily: fonts.figure, fontWeight: 800, fontSize: 56, whiteSpace: "nowrap", color: highlight && lit > 0.5 ? colors.accent : colors.text, opacity: grow * (0.5 + 0.5 * lit), transform: `scale(${1 + 0.12 * pulse})`, transformOrigin: "left center" }}>
+              <div style={{ position: "relative", marginLeft: highlight ? CIRCLE_PAD : 0, fontFamily: fonts.figure, fontWeight: 800, fontSize: 56, whiteSpace: "nowrap", color: highlight && lit > 0.5 ? colors.accent : colors.text, opacity: grow * lit, transform: `scale(${1 + 0.12 * pulse})`, transformOrigin: "left center" }}>
                 {shown(point, grow)}
                 {i === circledIndex && (
                   <svg width={labelW + 4 * CIRCLE_PAD} height={160} style={{ position: "absolute", left: "50%", top: "50%", transform: "translate(-50%, -50%)", overflow: "visible", pointerEvents: "none" }}>

@@ -772,9 +772,12 @@ async function main() {
   // The narration counts too, so a stock scene under a line about the place is
   // offered the place's own photos first (the 2026-12-08 review: eleven hand swaps
   // from stock to the library in the mall video).
+  // `handOnly: true` on a library photo keeps it to the scenes it's placed on by
+  // hand: Staples' press photos all say "Party City", which every line of that video
+  // shares, so they were offered as the second picture on 14 scenes (2026-12-29).
   const libraryFor = (scene) =>
     library
-      .filter((e) => !e.person)
+      .filter((e) => !e.person && !e.handOnly)
       .map((e) => ({ e, n: fitScore(`${scene.visual} ${scene.place ?? ""} ${scene.narration ?? ""}`, e.shows) }))
       .filter((x) => x.n)
       .sort((a, b) => b.n - a.n)
@@ -1165,7 +1168,7 @@ async function main() {
 
   // No picture up much past SPLIT_SECONDS (src/splits.mjs).
   for (const s of scenes) if (entries.has(s.id)) entries.get(s.id).seconds = s.seconds;
-  const splits = planSplits(plan.scenes, entries, startOf, library.filter((e) => !e.person).map((e) => fromLibrary(dir, e)));
+  const splits = planSplits(plan.scenes, entries, startOf, library.filter((e) => !e.person && !e.handOnly).map((e) => fromLibrary(dir, e)));
   const nameOf = (p) => String(p.title ?? p.about ?? "").replace(/^(File:|Title: )/, "").slice(0, 60);
   for (const s of splits) {
     if (s.kind === "then") console.log(`  Scene ${s.id}: cuts halfway to "${nameOf(s.pick)}" (one picture for ${s.seconds.toFixed(1)} s otherwise)`);

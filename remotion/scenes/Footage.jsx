@@ -57,7 +57,11 @@ function Flyover({ media }) {
 // as a print with a paper border, taped down a little askew on the look's own
 // ground, pushing in slowly. Two photos in three; the third fills the frame, so a
 // video isn't all prints. Not for an aerial frame used as a still (`flat`).
-const asPrint = (media, seed, dim) => lookStyle.layouts.photo === "print" && !dim && ((media.kind === "photo" && !media.flat) || media.parallax) && seed % 3 !== 0;
+// A small photo (`small`: under 1000 px wide, like a press photo as its release page
+// shows it) is always a print, as in a photo set (Photos.jsx), instead of blurring
+// up to fill the frame (Party City, 2026-12-29).
+const asPrint = (media, seed, dim) =>
+  !dim && ((media.small && media.kind === "photo" && !media.flat) || (lookStyle.layouts.photo === "print" && ((media.kind === "photo" && !media.flat) || media.parallax) && seed % 3 !== 0));
 
 function Print({ media, seed }) {
   const frame = useCurrentFrame();

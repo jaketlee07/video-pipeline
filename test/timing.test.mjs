@@ -108,6 +108,15 @@ test("a cut takes whole sentences out and closes the gap", () => {
   near(timing.duration, 3 - (2.5 - 1.5));
 });
 
+test("a cut of a sentence's last clause keeps the pause before the next sentence", () => {
+  const base = narration();
+  base.words.splice(2, 1, { text: "passed,", start: 0.5, end: 0.8 }, { text: "barely.", start: 0.85, end: 1.0 });
+  const { timing } = fitClips(base, [], quiet, [{ from: "barely", through: "barely" }]);
+  assert.deepEqual(timing.words.map((w) => w.text), ["The", "vote", "passed,", "Then", "they", "sued."]);
+  // The comma's 0.05 s and the sentence's 0.5 s both stay before "Then".
+  near(timing.words[3].start - timing.words[2].end, 0.05 + 0.5);
+});
+
 test("tag cues are found by their words, whatever the case and punctuation", () => {
   const said = spokenIn(narration().words, 0, 3);
   near(cueAt(said, "Vote PASSED"), 0.2);

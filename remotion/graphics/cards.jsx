@@ -297,7 +297,10 @@ export function Redact({ g, move, box, size }) {
   const k = scaleOf(size === "full" || size === "over" ? "side" : size);
   const text = String(g.text ?? "");
   const m = text.match(/^([\s\S]*?)\[\[([\s\S]+?)\]\]([\s\S]*)$/);
-  const [before, hidden, after] = m ? [m[1], m[2], m[3]] : [text, "", ""];
+  // Only the first [[...]] is hidden; a second pair showed its brackets on screen
+  // (Party City, 2026-12-29), so any after it reads as plain words.
+  const plainWords = (s) => s.replace(/\[\[|\]\]/g, "");
+  const [before, hidden, after] = m ? [m[1], m[2], plainWords(m[3])] : [plainWords(text), "", ""];
   const plain = before + hidden + after;
   const cardW = Math.min(box.w, size === "corner" ? box.w : 1150 * k);
   // The hidden words stay on one line (the bar covers them whole), so a long

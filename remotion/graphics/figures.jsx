@@ -50,6 +50,20 @@ export const ITEMS = {
       <path d="M-26 -30H26" fill="none" />
     </g>
   ),
+  // A bunch of three balloons on their strings, held from the bottom.
+  balloon: (c) => (
+    <g stroke={c} strokeWidth={5} strokeLinecap="round" strokeLinejoin="round">
+      <path d="M0 0V-60M0 -60L-18 -84M0 -60L16 -90M0 -60V-112" fill="none" />
+      <circle cx={-18} cy={-100} r={18} fill={`${c}55`} />
+      <circle cx={16} cy={-106} r={18} fill={`${c}55`} />
+      <circle cx={0} cy={-130} r={18} fill={`${c}55`} />
+    </g>
+  ),
+  plates: (c) => (
+    <g stroke={c} fill={`${c}33`} strokeWidth={5}>
+      {[0, 1, 2].map((i) => <ellipse key={i} cx={0} cy={-9 - i * 12} rx={34} ry={9} />)}
+    </g>
+  ),
 };
 export const Item = ({ name, x, y, color, scale = 1, opacity = 1 }) => (
   <g transform={`translate(${x} ${y}) scale(${scale})`} opacity={opacity}>{(ITEMS[name] ?? ITEMS.box)(color)}</g>

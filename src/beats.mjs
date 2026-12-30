@@ -772,6 +772,9 @@ export function checkGraphic(b, shot, { said, wholeSaid, words, years = yearsSai
   } catch {
     return { problem: "its fields aren't JSON" };
   }
+  // A drawing's `before` written as plain step names means the same steps: two drawn
+  // scenes were dropped for it (Party City, 2026-12-29).
+  if (Array.isArray(g?.before)) g.before = g.before.map((s) => (typeof s === "string" ? { do: s } : s));
   if (shot.tagsOnly && b.place !== "full") return { problem: "on a page, document, map or photo set a graphic goes full screen" };
   const problem =
     specProblem(b.graphic, b.place, g) ??

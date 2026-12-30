@@ -68,6 +68,12 @@ test("a planned graphic shows only numbers said in its shot, years said in the v
   assert.match(plan("web", "full", { items: [{ name: "Mickey's" }, { name: "Acme Holdings" }] }).problem, /isn't named/);
   assert.match(checkGraphic({ graphic: "counter", place: "lower", spec: "{not json", cue: "had 42 stores" }, shot, { said, wholeSaid, words }).problem, /JSON/);
 
+  // A drawing's earlier steps written as plain names are read as steps; a step the act lacks still fails.
+  const drawn = plan("drawing", "full", { act: "close", before: ["closed"], steps: [{ do: "closed", cue: "had 42 stores" }] });
+  assert.equal(drawn.problem, undefined);
+  assert.deepEqual(drawn.g.before, [{ do: "closed" }]);
+  assert.match(plan("drawing", "full", { act: "close", before: ["piles"], steps: [{ do: "closed", cue: "had 42 stores" }] }).problem, /no step "piles"/);
+
   const page = { ...shot, tagsOnly: true };
   assert.match(checkGraphic({ graphic: "counter", place: "lower", spec: { value: "42 STORES" }, cue: "had 42 stores" }, page, { said, wholeSaid, words }).problem, /full screen/);
   assert.equal(checkGraphic({ graphic: "counter", place: "full", spec: { value: "42 STORES" }, cue: "had 42 stores" }, page, { said, wholeSaid, words }).problem, undefined);
@@ -204,7 +210,8 @@ test("the catalog names exactly the drawn scenes remotion/graphics/ draws", () =
   const read = (f) => readFileSync(new URL(`../remotion/graphics/${f}`, import.meta.url), "utf8");
   const more = read("drawing-acts.jsx").match(/export const MORE = \{(.+?)\}/s)[1];
   const opening = read("drawing-opening.jsx").match(/export const OPENING = \{(.+?)\}/s)[1];
+  const deals = read("drawing-deals.jsx").match(/export const DEALS = \{(.+?)\}/s)[1];
   const own = read("drawing.jsx").match(/const ACTS = \{(.+?)\}/s)[1];
-  const drawn = [...`${own},${more},${opening}`.matchAll(/(\w+): \w+/g)].map((m) => m[1]).sort();
+  const drawn = [...`${own},${more},${opening},${deals}`.matchAll(/(\w+): \w+/g)].map((m) => m[1]).sort();
   assert.deepEqual(Object.keys(DRAWN).sort(), drawn);
 });

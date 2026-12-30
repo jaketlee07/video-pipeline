@@ -10,6 +10,7 @@ import { join } from "node:path";
 // Silence before and after each clip, in seconds.
 export const BREATH = 0.35;
 const plainWord = (text) => text.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "");
+const SENTENCE_END = /[.!?]["'”’)]*$/;
 
 function findWords(words, phrase, from = 0) {
   const cue = phrase.split(/\s+/).map(plainWord).filter(Boolean);
@@ -27,7 +28,9 @@ function findWords(words, phrase, from = 0) {
 //
 // A cut ({ from, through }: the first and last few words of the stretch, copied
 // from the narration) takes whole sentences out of the voiced narration without
-// voicing it again: the pause before them stays, the one after goes.
+// voicing it again: the pause before them stays, the one after goes. A cut from
+// inside a sentence to its end keeps both pauses, so the next sentence doesn't
+// run on from a comma.
 export function fitClips(timing, clips, log = console.log, edits = []) {
   if (!clips.length && !edits.length) return { timing, overlays: [], speech: timing.words, cuts: [] };
   const words = timing.words;
@@ -55,7 +58,11 @@ export function fitClips(timing, clips, log = console.log, edits = []) {
       continue;
     }
     const next = words[through.last + 1];
-    cuts.push({ clip: null, at: words[from.first].start, resume: next ? next.start : words[through.last].end, length: 0, edit });
+    // Cutting a sentence's last clause took its closing pause too: "…chain, | Their
+    // announcement" kept 0.08 s between them (Party City, 2026-12-29).
+    const before = words[from.first - 1];
+    const clause = before && !SENTENCE_END.test(before.text) && SENTENCE_END.test(words[through.last].text);
+    cuts.push({ clip: null, at: words[from.first].start, resume: next && !clause ? next.start : words[through.last].end, length: 0, edit });
   }
   cuts.sort((a, b) => a.at - b.at);
   // Where the narration's next word starts after each clip or cut.
