@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { parseWhen, readSheet, sheetProblems, sheetSteps, snippetWithTitle, videoIdOf } from "../src/upload.mjs";
+import { parseWhen, readSheet, sheetProblems, sheetSteps, snippetWithTitle, statusFor, videoIdOf } from "../src/upload.mjs";
 
 const rule = "-".repeat(60);
 const sheet = ({ thumb } = {}) => `UPLOAD: A Store Closed. Who Got It?
@@ -78,7 +78,6 @@ test("everything YouTube needs comes from the sheet", () => {
   assert.equal(meta.categoryId, "27");
   assert.equal(meta.language, "en");
   assert.equal(meta.madeForKids, false);
-  assert.equal(meta.altered, true);
   assert.equal(meta.captions, true);
   assert.equal(meta.abTest, false);
   assert.equal(meta.pinned, "What's in your town's old store now?");
@@ -172,7 +171,6 @@ Then send Claude the link.
   assert.equal(meta.language, "en");
   assert.equal(meta.captions, true);
   assert.equal(meta.madeForKids, false);
-  assert.equal(meta.altered, true);
   assert.deepEqual(meta.tags, []);
   assert.equal(meta.related, "A Store Closed. Who Got It?\nhttps://youtu.be/abcdefghijk");
   assert.equal(meta.pinned, "Would you shop there again?");
@@ -188,4 +186,13 @@ test("a title change keeps the description, tags, category and languages, and a 
   assert.equal(videoIdOf("https://youtube.com/shorts/Q8z1oSc-hic"), "Q8z1oSc-hic");
   assert.equal(videoIdOf("https://www.youtube.com/watch?v=LvulSUNCHJ4&lc=abc"), "LvulSUNCHJ4");
   assert.equal(videoIdOf(null), null);
+});
+
+test("the upload leaves the altered content question unanswered (the owner's call, 2026-12-30)", () => {
+  const at = new Date("2027-01-02T15:00:00Z");
+  assert.deepEqual(statusFor({ madeForKids: false }, { at }), { privacyStatus: "private", selfDeclaredMadeForKids: false, publishAt: "2027-01-02T15:00:00.000Z" });
+  assert.deepEqual(statusFor({ madeForKids: false }, { public: true }), { privacyStatus: "public", selfDeclaredMadeForKids: false });
+  const blank = readSheet(sheet().replace(/6\. ALTERED CONTENT\n.*\n/, "6. ALTERED CONTENT\nLeave it blank.\n"));
+  assert.equal("altered" in blank, false);
+  assert.deepEqual(sheetProblems(blank), []);
 });

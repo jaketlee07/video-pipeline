@@ -273,7 +273,8 @@ async function pack(dir, base, slug) {
       `3. DESCRIPTION (paste everything between the lines)\n${rule}\n${description}\n${rule}`,
       `4. RELATED VIDEO (this is the link viewers can tap; links in a Short's description can't be)\n${full ? `${full.title}\n${full.link}` : "The full video isn't on YouTube yet. Add it here once it is."}`,
       "5. AUDIENCE\nNo, it's not made for kids.",
-      `6. ALTERED CONTENT (under Show more)\nYes. The narration is an AI voice${plan.music ? " and the background music is composed by AI" : ""} (ElevenLabs).`,
+      // Left unanswered, by the owner's call (2026-12-30); see the same step in src/package.mjs.
+      "6. ALTERED CONTENT (under Show more)\nLeave it blank.",
       "7. LANGUAGE, CAPTIONS AND CATEGORY (under Show more)\nEnglish. Category: Education. Captions: upload captions.srt, with timing.",
       ...(cover ? ["8. THUMBNAIL (once it's uploaded, on a computer)\nStudio > Content > Shorts, the pencil on this Short, then Thumbnail > Upload file: thumbnail.jpg. Save."] : []),
       ...(about.pinned ? [`${cover ? 9 : 8}. PINNED COMMENT (after it's public)\n${about.pinned}`] : []),

@@ -1,7 +1,7 @@
 // Puts a finished video on YouTube from its package, at the time the owner names.
 // Everything comes from package/upload.txt, so what goes up is what the owner would
 // have pasted: the title and thumbnail step 4 names, the description with its
-// credits, the tags, audience, altered content, category and language, and the
+// credits, the tags, audience, category and language, and the
 // captions. YouTube makes it public at the scheduled time itself, so nothing here
 // has to keep running.
 //
@@ -78,7 +78,6 @@ export function readSheet(text, plan = null) {
     ?? (row1 ? `thumbnail-${row1.thumbnail}.jpg` : null)
     ?? thumbBody.match(/thumbnail(?:-\d+)?\.jpg/)?.[0] ?? null;
   const audience = step("AUDIENCE");
-  const altered = step("ALTERED CONTENT");
   // A video's "LANGUAGE AND CATEGORY", or a Short's "LANGUAGE, CAPTIONS AND CATEGORY"
   // ("English. Category: Education. Captions: upload captions.srt, with timing.").
   const langCat = step("LANGUAGE");
@@ -92,7 +91,6 @@ export function readSheet(text, plan = null) {
     abTest: Boolean(thumbStep && /A\/B/.test(thumbStep.name) && /Row 2/.test(thumbBody)),
     abRows: thumbStep && /A\/B/.test(thumbStep.name) ? thumbBody : null,
     madeForKids: /not made for kids/i.test(audience) ? false : /made for kids/i.test(audience) ? true : null,
-    altered: /^yes/i.test(altered) ? true : /^no/i.test(altered) ? false : null,
     tags: (step("TAGS").split("\n")[0] ?? "").split(",").map((t) => t.trim()).filter(Boolean),
     category,
     categoryId: category ? CATEGORIES[category.toLowerCase()] ?? null : null,
@@ -120,7 +118,6 @@ export function sheetProblems(meta) {
   const tagChars = meta.tags.reduce((n, t) => n + t.length + (t.includes(" ") ? 2 : 0), 0) + Math.max(0, meta.tags.length - 1);
   if (tagChars > 500) problems.push(`the tags come to ${tagChars} characters; YouTube takes 500`);
   if (meta.madeForKids === null) problems.push("step 5 doesn't say whether it's made for kids");
-  if (meta.altered === null) problems.push("step 6 doesn't say Yes or No to altered content");
   if (!meta.categoryId) problems.push(`unknown category "${meta.category ?? ""}" in step 8`);
   if (!meta.language) problems.push("no video language in step 8");
   if (!meta.thumbnail) problems.push("no thumbnail named in the THUMBNAIL step");
@@ -266,10 +263,16 @@ async function videoStatus(videoId) {
   return item.status;
 }
 
+/** The status sent with an upload or a schedule change. YouTube's altered or
+ * synthetic content question is left unanswered: the owner's call, 2026-12-30
+ * ("just dont fill it out"), so containsSyntheticMedia is never sent. */
+export function statusFor(meta, when) {
+  return { privacyStatus: when.public ? "public" : "private", selfDeclaredMadeForKids: meta.madeForKids, ...(when.at ? { publishAt: when.at.toISOString() } : {}) };
+}
+
 // The whole status goes in an update (a field left out goes back to YouTube's default).
 async function setWhen(videoId, meta, when) {
-  const status = { privacyStatus: when.public ? "public" : "private", selfDeclaredMadeForKids: meta.madeForKids, containsSyntheticMedia: meta.altered };
-  if (when.at) status.publishAt = when.at.toISOString();
+  const status = statusFor(meta, when);
   const res = await authed("https://www.googleapis.com/youtube/v3/videos?part=status", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id: videoId, status }) });
   if (!res.ok) throw await failure(res, "Changing when it goes public");
 }
@@ -408,7 +411,7 @@ async function main() {
 
   const size = existsSync(file) ? `${Math.round(statSync(file).size / 1024 / 1024)} MB` : "?";
   console.log(`${short ? `Short "${short}": ` : ""}"${meta.title}"\n  video.mp4 (${size}), ${meta.thumbnail ?? "no thumbnail"}${meta.captions ? ", captions.srt" : ""}`);
-  console.log(`  ${meta.tags.length} tags, ${meta.category} (${meta.categoryId}), language ${meta.language}, ${meta.madeForKids ? "made for kids" : "not made for kids"}, altered content ${meta.altered ? "yes" : "no"}`);
+  console.log(`  ${meta.tags.length} tags, ${meta.category} (${meta.categoryId}), language ${meta.language}, ${meta.madeForKids ? "made for kids" : "not made for kids"}, altered content left unanswered`);
   console.log(`  description: ${meta.description?.split("\n").length ?? 0} lines, ${Buffer.byteLength(meta.description ?? "")} bytes`);
   console.log(`  ${whenText}`);
   if (problems.length) throw new Error(`Not uploading: ${problems.join("; ")}.`);
@@ -417,7 +420,7 @@ async function main() {
   await checkAccess();
   const resource = {
     snippet: { title: meta.title, description: meta.description, tags: meta.tags, categoryId: meta.categoryId, defaultLanguage: meta.language, defaultAudioLanguage: meta.language },
-    status: { privacyStatus: now ? "public" : "private", selfDeclaredMadeForKids: meta.madeForKids, containsSyntheticMedia: meta.altered, ...(at ? { publishAt: at.toISOString() } : {}) },
+    status: statusFor(meta, when),
   };
   console.log("\nUploading...");
   const uploaded = await sendVideo(file, resource);

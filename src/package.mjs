@@ -344,7 +344,10 @@ function uploadSheet({ video, words, thumbnails, description, pinned, length, ca
       ? ["THUMBNAIL AND A/B TEST", abTest(pairs)]
       : ["THUMBNAIL (pick one)", thumbnails.map((t) => `${t.file}: ${t.words.toUpperCase()}`).join("\n")],
     ["AUDIENCE", "No, it's not made for kids."],
-    ["ALTERED CONTENT", "Yes. The background music is composed by AI (ElevenLabs Music)."],
+    // Left unanswered, by the owner's call (2026-12-30: "just dont fill it out"); npm run
+    // upload doesn't send it either. YouTube's help page lists AI-composed music among
+    // its examples to disclose.
+    ["ALTERED CONTENT", "Leave it blank."],
     ["TAGS (under Show more; paste as one line)", words.tags.join(", ")],
     ["LANGUAGE AND CATEGORY (under Show more)", "Video language: English\nCaption certification: This content has never aired on television in the U.S.\nCategory: Education"],
     ["SUBTITLES (Video elements)", captions ? "Add, English, Upload file, With timing: captions.srt" : "No captions yet: they come with the render."],
