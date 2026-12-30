@@ -1,7 +1,10 @@
 // Sign-in to your own Google account, so `npm run performance` can read the
-// channel's private YouTube Analytics: impressions, click-through rate, the
-// retention curve and traffic sources. Read-only: it can't upload or change
-// anything on YouTube.
+// channel's private YouTube Analytics (impressions, click-through rate, the
+// retention curve and traffic sources) and `npm run upload` can put a finished
+// video up at the time the owner names. The upload access (youtube.force-ssl)
+// can also edit and delete videos, comments and captions; the pipeline only ever
+// uploads, sets the thumbnail, captions and schedule, and posts the pinned comment.
+// (Added 2026-12-30 at the owner's request; until then the sign-in was read-only.)
 //
 //   npm run youtube:auth      opens Google's consent page in the browser; sign in
 //                             with the channel's account and allow it. The refresh
@@ -19,7 +22,8 @@ import { fileURLToPath } from "node:url";
 import { gunzipSync } from "node:zlib";
 import { loadEnv, setEnvValue } from "./env.mjs";
 
-export const SCOPES = ["https://www.googleapis.com/auth/yt-analytics.readonly", "https://www.googleapis.com/auth/youtube.readonly"];
+export const UPLOAD_SCOPE = "https://www.googleapis.com/auth/youtube.force-ssl";
+export const SCOPES = ["https://www.googleapis.com/auth/yt-analytics.readonly", "https://www.googleapis.com/auth/youtube.readonly", UPLOAD_SCOPE];
 const TOKEN_URL = "https://oauth2.googleapis.com/token";
 
 export const hasGoogleSignIn = () => {
@@ -145,7 +149,7 @@ async function signIn() {
         code_challenge_method: "S256",
         state,
       });
-      console.log("Opening Google's sign-in page in your browser. Sign in with the channel's account and allow read-only access.");
+      console.log("Opening Google's sign-in page in your browser. Sign in with the channel's account and allow every box: reading analytics, and managing YouTube (for npm run upload).");
       console.log("If it doesn't open, paste this link into the browser:\n");
       console.log(`  ${auth}\n`);
       spawnSync("open", [auth.toString()]);
@@ -181,7 +185,7 @@ async function signIn() {
   const channel = channels.items?.[0];
   console.log(
     channel
-      ? `\nDone: signed in as the channel "${channel.snippet.title}" (${Number(channel.statistics.subscriberCount ?? 0).toLocaleString("en-US")} subscribers). The sign-in is saved in .env as GOOGLE_REFRESH_TOKEN.\n  Next: npm run performance`
+      ? `\nDone: signed in as the channel "${channel.snippet.title}" (${Number(channel.statistics.subscriberCount ?? 0).toLocaleString("en-US")} subscribers). The sign-in is saved in .env as GOOGLE_REFRESH_TOKEN; it can read analytics and upload.\n  Next: npm run performance, or npm run upload`
       : "\nSigned in, but that Google account has no YouTube channel. Run it again and pick the channel's account (or its Brand Account).",
   );
 }

@@ -14,7 +14,7 @@ A Notion table is the control panel: each video is a row, and its Status says wh
 - **`npm run status`** shows where every video is, what comes next and who does it.
 - **In Claude Code**, the skills do the common jobs: `/new-video`, `/video-status`, `/checkup`, `/publish`, `/channel-review`, `/fix-video`, `/add-clip` and `/new-short`. They're listed [below](#working-in-claude-code).
 - **Once a week,** run `npm run weekly`.
-- **Without leaving Claude Code:** `npm run show` prints the pitch, claims or script, you set the checkpoints with `! npm run go` and `! npm run approve`, `npm run hear` plays the narration moments to check, and `npm run watch` opens the render. Only the upload and the comment replies happen in YouTube Studio.
+- **Without leaving Claude Code:** `npm run show` prints the pitch, claims or script, you set the checkpoints with `! npm run go` and `! npm run approve`, `npm run hear` plays the narration moments to check, and `npm run watch` opens the render. You say when it goes live and `npm run upload` puts it up at that time; the end screen, an A/B test, pinning the comment and the comment replies happen in YouTube Studio.
 
 ## How a video moves
 
@@ -39,7 +39,7 @@ flowchart TD
 ```
 
 0. **Before each new video:** `npm run weekly` (or `npm run performance` and `npm run competitors`), then the channel review (`/channel-review`). It grades the last videos' tests and rewrites `src/prompts/lessons.md`, whose sections each stage reads. `npm run draft` won't start without a recent review.
-1. **Pitch:** `npm run pitch -- "<title words>"` on an idea. Read the **Pitch** on its Notion page: five angles on the idea (each a different kind of video), then for the best one three titles and thumbnails, the first 15 seconds, a verdict and the material found. For another angle's package, `npm run pitch -- "<title words>" --angle=2`. If it's worth making, set the row to **Go**. From Claude Code: `npm run show -- "<title words>" pitch` prints the Pitch, and you type `! npm run go -- "<title words>"`.
+1. **Pitch:** `npm run pitch -- "<title words>"` on an idea. Read the **Pitch** on its Notion page: five angles on the idea (each a different kind of video), then for the best one its best title and thumbnail as a pair, two or three alternative pairs, the first 15 seconds, a verdict and the material found. For another angle's package, `npm run pitch -- "<title words>" --angle=2`. If it's worth making, set the row to **Go**. From Claude Code: `npm run show -- "<title words>" pitch` prints the Pitch, and you type `! npm run go -- "<title words>"`.
 2. **Draft:** `npm run draft`. The research backs the pitch, a critic picks the best of four hooks, and the script and its claims log go on the page. Then `/script-review` in Claude Code reads it four ways at once (structure and retention, whether it sounds human, whether any line claims more than the sources, and a cold viewer who hears only the narration) and writes `review/script-review.md` with suggested edits.
 3. **Checkpoint 1:** on the page, start with **Claims** (every ❌ and ⚠️, with what the brief says). Fact-check the brief's key numbers and quotes, and edit the script freely.
    - A paragraph starting `[pause]` gets a beat of silence.
@@ -54,7 +54,7 @@ flowchart TD
 7. **Footage and render:** `npm run footage` (about $0.90). Then `/plan-review` checks every pick and on-screen number on contact sheets (`npm run plan-sheet`) before `npm run render` (20 to 30 minutes), so a wrong shot costs a re-pick rather than a render. `npm run storyboard` shows you about 20 key frames on one page first, as the video will draw them, each with its time and the line said over it (free, under a minute): say which to change by number.
 8. **Review:** `npm run review` and the youtube-reviewer agent, or the **review-fix** workflow for up to three rounds of review, fix and check. Fixes that need credits, your ears or your judgment come back to you as a list.
 9. **Checkpoint 2:** watch the render with the review beside you. `npm run watch` opens it in QuickTime (`--at=2:13` to jump), and `npm run hear -- "<title words>" --at=2:13` plays a moment's sound.
-10. **Package:** `npm run package`, then `npm run feed` to see the thumbnails among real ones, with Gemini's read of them in `package/feed/gemini.md`. At least one of the three thumbnails is bold: a face-off, a company's logo, a person cut out of one of the video's photos, a red stamp, a big number, the video's own chart or a quote, each claim matched to the narration. Upload by hand, following `package/upload.txt` top to bottom.
+10. **Package:** `npm run package`, then `npm run feed` to see the thumbnails among real ones, with Gemini's read of them in `package/feed/gemini.md`. At least one of the three thumbnails is bold: a face-off, a company's logo, a person cut out of one of the video's photos, a red stamp, a big number, the video's own chart or a quote, each claim matched to the narration. Then `npm run upload` puts it up at the time you name (`--at`, `--now`, or `--private` to check it in Studio first), from `package/upload.txt`; or upload by hand, following it top to bottom.
 11. **After upload:** `/publish` records the link in Notion and adds the video's tests. `npm run tidy -- --go` frees the disk, and the checks run at 48 hours, 7 days and 28 days (`npm run weekly` or `/checkup`).
 
 ## Commands
@@ -76,7 +76,7 @@ One line each here. Each command links to [everything it does](docs/Commands.md)
 | --- | --- | --- |
 | [`npm run ideas`](docs/Commands.md#npm-run-ideas) | Topics from the videos that beat their own channel's usual; `--add` puts them in Notion as Idea rows. | Claude, about $0.10 |
 | [`npm run demand`](docs/Commands.md#npm-run-demand) | How recent videos on an idea's exact subject did: how many, their median views, small channels breaking out. A description, not a forecast. | Free |
-| [`npm run pitch`](docs/Commands.md#npm-run-pitch) | Before Go: which way to tell it, is the real material there, and can it win the click? Five angles, then titles, clickbait titles borrowed from what's winning, thumbnails, the first 15 seconds and a verdict for the best one (`--angle=N` for another). | Claude, about $1.50 |
+| [`npm run pitch`](docs/Commands.md#npm-run-pitch) | Before Go: which way to tell it, is the real material there, and can it win the click? Five angles, then for the best one the best title and thumbnail pair and two or three alternatives, borrowed from what's winning, the first 15 seconds and a verdict (`--angle=N` for another). | Claude, about $1.50 |
 | [`npm run go`](docs/Commands.md#npm-run-go--npm-run-approve) | You mark the topic Go from a terminal (typed with `!` in Claude Code), after it shows the pitch's verdict. | Free |
 
 ### The script (checkpoint 1)
@@ -132,6 +132,7 @@ One line each here. Each command links to [everything it does](docs/Commands.md)
 | [`npm run package`](docs/Commands.md#npm-run-package) | Titles, thumbnails (bold ones too: face-offs, logos, people cut out of photos, stamps, big numbers), the A/B test, description, chapters, tags, and `upload.txt` to follow in YouTube Studio. | Claude, about $0.20 |
 | [`npm run feed`](docs/Commands.md#npm-run-feed) | Each title and thumbnail in a mock home feed among real competitors, on desktop and phone, judged by Gemini. | Gemini, about $0.06 |
 | [`npm run short`](docs/Commands.md#npm-run-short) | A Short with its own script: voice, plan, stills, render, Gemini's check and its package. | ElevenLabs credits (about 330 for 50 seconds); Gemini, about $0.08 |
+| [`npm run upload`](docs/Commands.md#npm-run-upload) | Puts the video on YouTube from `upload.txt` at the time you name, with its thumbnail and captions; YouTube makes it public then. `--short=<name>` does the same for a Short. | Free |
 | [`npm run checkup`](docs/Commands.md#npm-run-checkup) | The check at 48 hours, 7 days or 28 days: numbers beside the other videos at the same age, drops, comments, tests. | Free |
 | [`npm run tidy`](docs/Commands.md#npm-run-tidy) | Moves the old cuts of published videos to the Trash (`--go`); the finals stay. | Free |
 
@@ -139,7 +140,7 @@ One line each here. Each command links to [everything it does](docs/Commands.md)
 
 | Command | What it does | Cost |
 | --- | --- | --- |
-| [`npm run youtube:auth`](docs/Commands.md#npm-run-youtubeauth) | Signs in to your own Google account, read-only, once. | Free |
+| [`npm run youtube:auth`](docs/Commands.md#npm-run-youtubeauth) | Signs in to your own Google account once: analytics to read, and uploads for `npm run upload`. | Free |
 | [`npm run channel-art`](docs/Commands.md#npm-run-channel-art) | The profile picture and banner. | Free |
 | [`npm run check`](docs/Commands.md#npm-run-check) | Tests every key in `.env`, and checks n8n and git. | Free |
 | [`npm run costs`](docs/Commands.md#npm-run-costs) | Which Claude calls cost the most, by kind and model, and each stage's spend a video. | Free |
@@ -195,7 +196,7 @@ About $14 a video of API calls, measured on the last two videos with their re-ru
 
 ## Rules
 
-- **The owner decides** the topic, approves the script, watches the render and uploads. The pipeline never sets those Notion statuses and can't upload.
+- **The owner decides** the topic, approves the script, watches the render and says when it goes live. The pipeline never sets those Notion statuses, and uploads only at the time the owner names.
 - **Ask before spending ElevenLabs credits,** or before downloading recordings and photos.
 - **Keep every version while a video is being made:** a file changed by hand is copied to `earlier/` first. Once the video is on YouTube, `npm run tidy -- --go` clears its old cuts.
 - **Nothing private in git.** That means keys, the channel's own analytics figures, and the words in `.commit-guard`. The pre-commit hook (`npm run guard`) checks; never skip it.

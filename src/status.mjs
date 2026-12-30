@@ -17,6 +17,7 @@ import { allVideos } from "./notion.mjs";
 import { channelReviewStatus, snapshots } from "./performance.mjs";
 import { allShorts, shortsOf } from "./shorts-list.mjs";
 import { PROPOSALS_PATH, waitingGraphics } from "./graphics-proposals.mjs";
+import { pitchTitle } from "./paths.mjs";
 
 const MEDIA = fileURLToPath(new URL("../media/", import.meta.url));
 
@@ -153,8 +154,8 @@ function stages(video, dir, titles) {
   // Topic and script, from Notion.
   if (status <= 1) {
     const pitch = pitchOf(dir);
-    if (pitch) add("✓", "Pitch", `${pitch.verdict}: "${pitch.titles[0]?.title}"`);
-    else add("·", "Pitch", "no angles, material check, titles or thumbnails yet", { who: "Claude", what: `npm run pitch -- ${words} (about $1.50)` });
+    if (pitch) add("✓", "Pitch", `${pitch.verdict}: "${pitchTitle(pitch)}"`);
+    else add("·", "Pitch", "no angles, material check, or title and thumbnail yet", { who: "Claude", what: `npm run pitch -- ${words} (about $1.50)` });
   }
   if (status <= 0) add("·", "Topic", "an Idea in Notion", { who: "You", what: `Read the Pitch (Notion, or npm run show -- ${words} pitch), and mark the row Go if it's worth making (Notion, or ! npm run go -- ${words}).` });
   else add("✓", "Topic", "marked Go");

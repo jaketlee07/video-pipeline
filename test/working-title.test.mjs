@@ -17,6 +17,16 @@ test("the pitch's title 1 is the title the steps write for", () => {
   }
 });
 
+test("a pitch made of pairs: the best pair's title", () => {
+  mkdirSync(`${dir}pitch`, { recursive: true });
+  try {
+    writeFileSync(`${dir}pitch/pitch.json`, JSON.stringify({ pairs: [{ title: "Best Pair Title", thumbnail: {} }, { title: "Alternative", thumbnail: {} }] }));
+    assert.equal(workingTitle({ slug, title: "A Row Title" }), "Best Pair Title");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test("without a pitch, the row's title", () => {
   assert.equal(workingTitle({ slug, title: "A Row Title" }), "A Row Title");
 });

@@ -36,7 +36,7 @@ import { ask, extractTag, prompt, totalSpent } from "./claude.mjs";
 import { hookRound } from "./hooks.mjs";
 import { lessonsFor } from "./lessons.mjs";
 import { findVideo, getMarkdown, pageSections, pitchForSteps, setMarkdown, unescapeMarkdown, updateVideo } from "./notion.mjs";
-import { videoDir, workingTitle } from "./paths.mjs";
+import { keepEarlier, videoDir, workingTitle } from "./paths.mjs";
 import { channelReviewStatus } from "./performance.mjs";
 import { PLACE_GAP_SECONDS, parseScript, placeGaps, wordCount, WORDS_PER_SECOND } from "./script.mjs";
 
@@ -137,15 +137,26 @@ async function main() {
     // Each new video starts from a fresh look at how the last ones did.
     const review = await channelReviewStatus();
     if (!review.ok && !skipReview) throw new Error(`${review.message}\nOr add --skip-review to draft without it.`);
-    console.log(`Drafting "${video.title}"\n  ${review.ok ? review.message : "Without a recent channel review (--skip-review)."}${lessonsFor("brief") ? " Following the lessons in src/prompts/lessons.md." : ""}\n\n1/4 Researching the brief (web search, a few minutes)${pitch ? ", backing the pitch" : ""}...`);
-    const research = await ask({
-      label: "brief",
-      system,
-      user: prompt("brief", vars),
-      tools: [{ type: "web_search_20260209", name: "web_search", max_uses: 20 }],
-    });
-    brief = briefOnPage = demoteHeadings(extractTag(research, "brief"));
-    writeFileSync(join(dir, "brief.md"), `${brief}\n`);
+    const intro = `Drafting "${video.title}"\n  ${review.ok ? review.message : "Without a recent channel review (--skip-review)."}${lessonsFor("brief") ? " Following the lessons in src/prompts/lessons.md." : ""}`;
+    // A draft that stopped after its research left the brief behind, with nothing on
+    // the page yet: write from it instead of researching again (2026-12-28, after a
+    // dropped connection cost a finished brief). --force researches again.
+    const briefPath = join(dir, "brief.md");
+    if (!force && !section("brief") && existsSync(briefPath)) {
+      brief = briefOnPage = readFileSync(briefPath, "utf8").trim();
+      console.log(`${intro}\n\n1/4 The brief: using the one an unfinished run saved on ${longDate(statSync(briefPath).mtime)} (media/${video.slug}/brief.md; --force to research again).`);
+    } else {
+      console.log(`${intro}\n\n1/4 Researching the brief (web search, a few minutes)${pitch ? ", backing the pitch" : ""}...`);
+      const research = await ask({
+        label: "brief",
+        system,
+        user: prompt("brief", vars),
+        tools: [{ type: "web_search_20260209", name: "web_search", max_uses: 20 }],
+      });
+      brief = briefOnPage = demoteHeadings(extractTag(research, "brief"));
+      keepEarlier(briefPath);
+      writeFileSync(briefPath, `${brief}\n`);
+    }
   }
 
   let script;

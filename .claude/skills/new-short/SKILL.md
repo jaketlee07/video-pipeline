@@ -10,7 +10,7 @@ A Short is made as a Short. It has its own script and its own full-screen vertic
 
 The first one, `media/why-does-buc-ees-keep-suing-over-cartoon-animals/shorts/moose/`, is the model. The owner liked it as it was (2026-12-16).
 
-The owner approves the script and the credits, watches the Short, and uploads it. Don't do any of those for them.
+The owner approves the script and the credits, watches the Short, and says when it goes live. Don't do any of those for them. Upload it only at the time the owner names in that conversation (step 6), or they upload it by hand.
 
 ## 1. The script
 
@@ -81,6 +81,8 @@ Write `thumbnail.json`: one shot as `props.json` writes them (`file`, `from`, `t
 
 Then `npm run short -- <slug> <name> --package`. The folder to upload from is `shorts/<name>/package/`. Read its `upload.txt` before handing it over.
 
-## 6. After the upload
+## 6. The upload, and after
 
-When the owner sends the link, run `npm run short -- <slug> <name> --up=<link>`. `npm run performance` then lists it under Shorts, apart from the full videos. Judge it there against the other Shorts, by the share who stayed and the average view. The report also shows which shot and line people left on, and the channel review turns that into the Shorts lessons the next script starts from.
+When the owner names a time: `npm run upload -- "<words>" --short=<name> --dry`, then the same with `--at="YYYY-MM-DD HH:MM"` (this Mac's time zone; say the day and time back as it prints them), `--now` or `--private`. Put it up no earlier than the full video, since its related video points there. It sends everything from the Short's `upload.txt`, thumbnail included, and notes the link (the `--up` step). Tell the owner what it lists for Studio: the related video, and once it's public, `--comment` to post the pinned comment for them to pin.
+
+When the owner uploads it by hand and sends the link, run `npm run short -- <slug> <name> --up=<link>`. `npm run performance` then lists it under Shorts, apart from the full videos. Judge it there against the other Shorts, by the share who stayed and the average view. The report also shows which shot and line people left on, and the channel review turns that into the Shorts lessons the next script starts from.

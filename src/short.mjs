@@ -24,7 +24,7 @@ import { createHash } from "node:crypto";
 import { execFileSync, spawnSync } from "node:child_process";
 import { copyFileSync, existsSync, linkSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { bundle } from "@remotion/bundler";
 import { renderMedia, renderStill, selectComposition } from "@remotion/renderer";
@@ -267,6 +267,7 @@ async function pack(dir, base, slug) {
     `${[
       `UPLOAD (SHORT): ${about.title}`,
       "Everything YouTube Studio asks for, in its order. The files named here are in this folder.",
+      `Or tell Claude when it should go live: npm run upload -- "<title words>" --short=${basename(dir)} --at="YYYY-MM-DD HH:MM" sends all of this but the related video, and YouTube makes it public then.`,
       `1. VIDEO\nUpload video.mp4 (${seconds} seconds, vertical, so YouTube makes it a Short).`,
       `2. TITLE\n${about.title}${about.otherTitles?.length ? `\nOthers to choose from:\n${about.otherTitles.map((t) => `- ${t}`).join("\n")}` : ""}`,
       `3. DESCRIPTION (paste everything between the lines)\n${rule}\n${description}\n${rule}`,

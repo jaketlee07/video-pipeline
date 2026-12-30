@@ -1,6 +1,6 @@
 ---
 name: publish
-description: Gets a finished Everyday Case Study render ready to upload (titles, thumbnails, description, upload sheet), then records the upload in Notion once the owner sends the YouTube link. Use when the owner says a video is ready to upload, asks for the package, or sends a YouTube link for a new video.
+description: Gets a finished Everyday Case Study render ready to upload (titles, thumbnails, description, upload sheet), uploads it with npm run upload at the time the owner names, then records the upload in Notion. Use when the owner says a video is ready to upload, asks for the package, says when a video should go live, or sends a YouTube link for a new video.
 argument-hint: "[title words or YouTube link]"
 ---
 
@@ -23,9 +23,16 @@ argument-hint: "[title words or YouTube link]"
 
    Suggest concrete changes (contrast, fewer words, a bigger subject). Ask before re-running the package.
 4. To change wording, edit `package/package.json` and run `npm run package -- "<words>" --keep-words` (no Claude call). To try a packaging without touching the real one (after a prompt change, say), add `--dir=package-try` to both `package` and `feed`.
-5. The owner uploads by hand from `upload.txt`; the pipeline can't upload.
+5. **Upload, when the owner says.** The owner names when it goes live; never upload without that time from this conversation. Then:
+   - `npm run upload -- "<words>" --dry` first, and read what it would send;
+   - `npm run upload -- "<words>" --at="YYYY-MM-DD HH:MM"` (this Mac's time zone; say the day and time back to the owner as it prints them), `--now` for right away, or `--private` to check it in Studio before setting a time. Run it in the background (a few minutes for 400 MB).
+   - Run again on an uploaded video, `--at`, `--now` and `--private` change when it goes public.
 
-## After upload (the owner sends the link)
+   It takes everything from `upload.txt` (title and thumbnail from step 4, description, tags, settings, captions), saves `package/uploaded.json`, and for a scheduled or public video sets Notion to Scheduled or Published with the link at the top of Notes. Tell the owner what's left in Studio, which it prints: the end screen, an A/B test if the package has one, and, once it's public, `npm run upload -- "<words>" --comment` to post the pinned comment for them to pin. The owner can still upload by hand from `upload.txt`.
+
+## After upload (from `npm run upload`, or the link the owner sends)
+
+`npm run upload` has already done steps 1 and 2 for a scheduled or public video; check them and go on from step 3.
 
 1. Check it's live: `https://www.youtube.com/oembed?url=<link>&format=json` returns 200 for a public or unlisted video, and 401 or 403 while it's private or scheduled.
 2. Set the Notion row's Status to **Published** (or **Scheduled**) and put `YouTube: <link>` at the **top** of Notes, keeping the rest of Notes as it is. Rebuild the rich text from each piece's `plain_text`, with the link line first (`notion()` in `src/notion.mjs`; `npm run status` and the channel review read the link from there).

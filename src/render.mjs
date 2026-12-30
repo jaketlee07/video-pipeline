@@ -312,7 +312,9 @@ function mediaFor(pick, frames) {
   // Its name on screen, set by hand on the pick (`named: { text, note }`): always
   // shown, on a split shot's second picture too (src/beats.mjs).
   const named = pick.named?.text ? { named: pick.named } : {};
-  if (pick.kind === "photo") return { kind: "photo", src: pick.file, credit, ...named, ...(pick.flat ? { flat: true } : {}), ...(year ? { year } : {}) };
+  // A photo under 1000 px wide comes in as a print (Footage.jsx) rather than blurred up.
+  const small = pick.width && pick.width < 1000 ? { small: true } : {};
+  if (pick.kind === "photo") return { kind: "photo", src: pick.file, credit, ...named, ...small, ...(pick.flat ? { flat: true } : {}), ...(year ? { year } : {}) };
   // Skip the first half second (often a fade in) when the clip is long enough, and
   // slow clips a little that are shorter than the scene.
   const rate = Math.max(0.75, Math.min(1, pick.duration / seconds));
@@ -580,8 +582,10 @@ async function main() {
   // question for viewers keep the plain background.
   for (const [i, scene] of scenes.entries()) {
     const prev = scenes[i - 1];
-    // A key line already has its own shot.
-    if (scene.light) continue;
+    // A key line already has its own shot. `plain: true` on a scene in scenes.json
+    // keeps its card on the plain background: a stand-in card naming one store went
+    // over the photo of another, passing it off as that store (Party City, 2026-12-29).
+    if (scene.light || plan.scenes.find((x) => x.id === scene.id)?.plain) continue;
     const overShot = scene.kind === "number" || (scene.kind === "title" && ["statement", "quote"].includes(scene.title.style));
     // One with footage of its own goes over that instead.
     const own = overShot ? picks.get(scene.id) : null;
@@ -610,7 +614,8 @@ async function main() {
   // more than the far ones as the camera pushes in. Each runs a few seconds past
   // its scene, for a shot held under the next one.
   // A split shot's two pictures each get their own, as long as their half.
-  const isPhoto = (m) => m?.kind === "photo" && !m.flat;
+  // A small photo stays a still, shown as a print (Footage.jsx).
+  const isPhoto = (m) => m?.kind === "photo" && !m.flat && !m.small;
   const parts = (s) => [
     { m: s.media, frames: s.media?.then ? s.media.then.at : s.frames },
     { m: s.media?.then?.media, frames: s.frames - (s.media?.then?.at ?? 0) },
