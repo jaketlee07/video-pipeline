@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { parseWhen, readSheet, sheetProblems, sheetSteps } from "../src/upload.mjs";
+import { parseWhen, readSheet, sheetProblems, sheetSteps, snippetWithTitle, videoIdOf } from "../src/upload.mjs";
 
 const rule = "-".repeat(60);
 const sheet = ({ thumb } = {}) => `UPLOAD: A Store Closed. Who Got It?
@@ -178,4 +178,14 @@ Then send Claude the link.
   assert.equal(meta.pinned, "Would you shop there again?");
   assert.equal(meta.description, "The story in two sentences.\n\n#Store #Retail");
   assert.deepEqual(sheetProblems(meta), []);
+});
+
+test("a title change keeps the description, tags, category and languages, and a link gives its video", () => {
+  const snippet = { title: "Old", description: "Desc", tags: ["a", "b"], categoryId: "27", defaultLanguage: "en", defaultAudioLanguage: "en", channelId: "UC1", thumbnails: {}, publishedAt: "2026-12-18T18:00:00Z" };
+  assert.deepEqual(snippetWithTitle(snippet, "New"), { title: "New", description: "Desc", tags: ["a", "b"], categoryId: "27", defaultLanguage: "en", defaultAudioLanguage: "en" });
+  assert.deepEqual(snippetWithTitle({ title: "Old", categoryId: "27" }, "New"), { title: "New", categoryId: "27" });
+  assert.equal(videoIdOf("https://youtu.be/rGaN7PtBVBQ"), "rGaN7PtBVBQ");
+  assert.equal(videoIdOf("https://youtube.com/shorts/Q8z1oSc-hic"), "Q8z1oSc-hic");
+  assert.equal(videoIdOf("https://www.youtube.com/watch?v=LvulSUNCHJ4&lc=abc"), "LvulSUNCHJ4");
+  assert.equal(videoIdOf(null), null);
 });

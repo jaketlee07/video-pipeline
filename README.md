@@ -132,7 +132,7 @@ One line each here. Each command links to [everything it does](docs/Commands.md)
 | [`npm run package`](docs/Commands.md#npm-run-package) | Titles, thumbnails (bold ones too: face-offs, logos, people cut out of photos, stamps, big numbers), the A/B test, description, chapters, tags, and `upload.txt` to follow in YouTube Studio. | Claude, about $0.20 |
 | [`npm run feed`](docs/Commands.md#npm-run-feed) | Each title and thumbnail in a mock home feed among real competitors, on desktop and phone, judged by Gemini. | Gemini, about $0.06 |
 | [`npm run short`](docs/Commands.md#npm-run-short) | A Short with its own script: voice, plan, stills, render, Gemini's check and its package. | ElevenLabs credits (about 330 for 50 seconds); Gemini, about $0.08 |
-| [`npm run upload`](docs/Commands.md#npm-run-upload) | Puts the video on YouTube from `upload.txt` at the time you name, with its thumbnail and captions; YouTube makes it public then. `--short=<name>` does the same for a Short. | Free |
+| [`npm run upload`](docs/Commands.md#npm-run-upload) | Puts the video on YouTube from `upload.txt` at the time you name, with its thumbnail and captions; YouTube makes it public then. `--short=<name>` does the same for a Short; `--title` and `--thumbnail` change a video that's already up. | Free |
 | [`npm run checkup`](docs/Commands.md#npm-run-checkup) | The check at 48 hours, 7 days or 28 days: numbers beside the other videos at the same age, drops, comments, tests. | Free |
 | [`npm run tidy`](docs/Commands.md#npm-run-tidy) | Moves the old cuts of published videos to the Trash (`--go`); the finals stay. | Free |
 
