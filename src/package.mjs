@@ -356,6 +356,7 @@ function uploadSheet({ video, words, thumbnails, description, pinned, length, ca
   return `${[
     `UPLOAD: ${video.title}`,
     "Everything YouTube Studio asks for, in its order. The files named here are in this folder.",
+    `Or tell Claude when it should go live: npm run upload -- "<title words>" --at="YYYY-MM-DD HH:MM" sends steps 1 to 9 from this sheet, and YouTube makes it public then. Steps 10 and 12 (and an A/B test) stay in Studio.`,
     ...steps.map(([heading, body], i) => `${i + 1}. ${heading}\n${body}`),
   ].join("\n\n")}\n`;
 }

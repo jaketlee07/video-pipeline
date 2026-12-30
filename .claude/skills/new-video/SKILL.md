@@ -16,7 +16,7 @@ The pipeline is a chain of npm commands (README, "How a video moves"). Your job 
 - **Checkpoint 2.** The owner watches the render with the review beside them. `npm run watch -- "<words>"` opens it in QuickTime (`--at=2:13` jumps there).
 - **Spending.** Before anything that spends ElevenLabs credits (`voice`, `sfx`, `music:library`), say what it will cost and wait for a yes. About 0.45 credits per character of narration (the Buc-ee's video: 5,984 for 13,598 characters, 2026-12-10); a re-voice only pays for changed paragraphs. Claude API steps are fine as part of a stage the owner asked for; say what they cost afterwards (status adds it up).
 - **Downloads** of recordings or photos: name the file, the source and the size, and ask, unless the owner has already delegated the choice for this video.
-- **Uploading** to YouTube. The pipeline can't upload; the owner does it from `package/upload.txt`.
+- **When it goes live.** `npm run upload` puts the video up only at the time the owner names in that conversation (`--at`, `--now`, or `--private` to check it first); see the `publish` skill. The owner can still upload by hand from `package/upload.txt`.
 
 ## Stages
 

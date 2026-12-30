@@ -42,6 +42,7 @@
     "plan-sheet": "node src/plan-sheet.mjs",
     "performance": "node src/performance.mjs",
     "youtube:auth": "node src/google-auth.mjs",
+    "upload": "node src/upload.mjs",
     "short:draw": "node src/short-draw.mjs",
     "status": "node src/status.mjs",
     "costs": "node src/costs.mjs",
