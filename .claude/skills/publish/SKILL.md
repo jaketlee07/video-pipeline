@@ -27,6 +27,7 @@ argument-hint: "[title words or YouTube link]"
    - `npm run upload -- "<words>" --dry` first, and read what it would send;
    - `npm run upload -- "<words>" --at="YYYY-MM-DD HH:MM"` (this Mac's time zone; say the day and time back to the owner as it prints them), `--now` for right away, or `--private` to check it in Studio before setting a time. Run it in the background (a few minutes for 400 MB).
    - Run again on an uploaded video, `--at`, `--now` and `--private` change when it goes public.
+   - Later, when the owner asks for a new title or thumbnail on a video that's up (uploaded here or by hand): `npm run upload -- "<words>" --title="..." --thumbnail=<file> --dry`, then without `--dry`. It keeps the rest of the video as it is and logs the change in `package/changes.json`; check it on YouTube and add a block to `tests.md` with the time.
 
    It takes everything from `upload.txt` (title and thumbnail from step 4, description, tags, settings, captions), saves `package/uploaded.json`, and for a scheduled or public video sets Notion to Scheduled or Published with the link at the top of Notes. Tell the owner what's left in Studio, which it prints: the end screen, an A/B test if the package has one, and, once it's public, `npm run upload -- "<words>" --comment` to post the pinned comment for them to pin. The owner can still upload by hand from `upload.txt`.
 

@@ -1,7 +1,7 @@
 // Puts a finished video on YouTube from its package, at the time the owner names.
 // Everything comes from package/upload.txt, so what goes up is what the owner would
 // have pasted: the title and thumbnail step 4 names, the description with its
-// credits, the tags, audience, altered content, category and language, and the
+// credits, the tags, audience, category and language, and the
 // captions. YouTube makes it public at the scheduled time itself, so nothing here
 // has to keep running.
 //
@@ -11,6 +11,10 @@
 //   npm run upload -- "<title words>" --dry                      what would be sent; nothing goes up
 //   npm run upload -- "<title words>" --comment                  once it's public: posts the pinned comment (pin it in Studio)
 //   npm run upload -- "<title words>" --short=<name> --at=...    a Short, from shorts/<name>/package (any of the above)
+//   npm run upload -- "<title words>" --title="..." --thumbnail=<file>
+//                                       a video that's already up (by hand too): a new title, a new
+//                                       thumbnail, or both; the rest of it stays as it is. Logged in
+//                                       package/changes.json, with the thumbnail copied in beside it.
 //
 // Run again on a video that's already up (package/uploaded.json), --at, --now and
 // --private change when it goes public instead of uploading it again; YouTube only
@@ -24,9 +28,9 @@
 //
 // Needs the Google sign-in with upload access (npm run youtube:auth). Free: uploads
 // use YouTube's own quota (100 a day).
-import { closeSync, existsSync, openSync, readFileSync, readSync, statSync, writeFileSync } from "node:fs";
+import { closeSync, copyFileSync, existsSync, openSync, readFileSync, readSync, statSync, writeFileSync } from "node:fs";
 import { randomBytes } from "node:crypto";
-import { join } from "node:path";
+import { basename, join, resolve } from "node:path";
 import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { accessToken, UPLOAD_SCOPE } from "./google-auth.mjs";
@@ -74,7 +78,6 @@ export function readSheet(text, plan = null) {
     ?? (row1 ? `thumbnail-${row1.thumbnail}.jpg` : null)
     ?? thumbBody.match(/thumbnail(?:-\d+)?\.jpg/)?.[0] ?? null;
   const audience = step("AUDIENCE");
-  const altered = step("ALTERED CONTENT");
   // A video's "LANGUAGE AND CATEGORY", or a Short's "LANGUAGE, CAPTIONS AND CATEGORY"
   // ("English. Category: Education. Captions: upload captions.srt, with timing.").
   const langCat = step("LANGUAGE");
@@ -88,7 +91,6 @@ export function readSheet(text, plan = null) {
     abTest: Boolean(thumbStep && /A\/B/.test(thumbStep.name) && /Row 2/.test(thumbBody)),
     abRows: thumbStep && /A\/B/.test(thumbStep.name) ? thumbBody : null,
     madeForKids: /not made for kids/i.test(audience) ? false : /made for kids/i.test(audience) ? true : null,
-    altered: /^yes/i.test(altered) ? true : /^no/i.test(altered) ? false : null,
     tags: (step("TAGS").split("\n")[0] ?? "").split(",").map((t) => t.trim()).filter(Boolean),
     category,
     categoryId: category ? CATEGORIES[category.toLowerCase()] ?? null : null,
@@ -116,7 +118,6 @@ export function sheetProblems(meta) {
   const tagChars = meta.tags.reduce((n, t) => n + t.length + (t.includes(" ") ? 2 : 0), 0) + Math.max(0, meta.tags.length - 1);
   if (tagChars > 500) problems.push(`the tags come to ${tagChars} characters; YouTube takes 500`);
   if (meta.madeForKids === null) problems.push("step 5 doesn't say whether it's made for kids");
-  if (meta.altered === null) problems.push("step 6 doesn't say Yes or No to altered content");
   if (!meta.categoryId) problems.push(`unknown category "${meta.category ?? ""}" in step 8`);
   if (!meta.language) problems.push("no video language in step 8");
   if (!meta.thumbnail) problems.push("no thumbnail named in the THUMBNAIL step");
@@ -131,6 +132,19 @@ export function parseWhen(text) {
   if (Number.isNaN(when.getTime())) throw new Error(`Couldn't read the time "${text}". Write it like --at="2027-01-02 09:00" (this Mac's time zone).`);
   if (local && (when.getMonth() !== Number(local[2]) - 1 || when.getDate() !== Number(local[3]))) throw new Error(`There's no ${local[1]}-${local[2]}-${local[3]}.`);
   return when;
+}
+
+/** A video's ID from any of its links: youtu.be/ID, youtube.com/shorts/ID or watch?v=ID. */
+export function videoIdOf(link) {
+  return String(link ?? "").match(/(?:youtu\.be\/|\/shorts\/|[?&]v=)([\w-]{11})/)?.[1] ?? null;
+}
+
+/** The snippet for a title change. videos.update replaces the whole snippet, and a
+ * field left out is cleared, so the description, tags, category and languages go
+ * back as YouTube has them. */
+export function snippetWithTitle(snippet, title) {
+  const keep = ["description", "tags", "categoryId", "defaultLanguage", "defaultAudioLanguage"];
+  return Object.fromEntries([["title", title], ...keep.filter((k) => snippet[k] !== undefined).map((k) => [k, snippet[k]])]);
 }
 
 const shown = (date) => date.toLocaleString("en-US", { weekday: "short", month: "short", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit", timeZoneName: "short" });
@@ -249,10 +263,16 @@ async function videoStatus(videoId) {
   return item.status;
 }
 
+/** The status sent with an upload or a schedule change. YouTube's altered or
+ * synthetic content question is left unanswered: the owner's call, 2026-12-30
+ * ("just dont fill it out"), so containsSyntheticMedia is never sent. */
+export function statusFor(meta, when) {
+  return { privacyStatus: when.public ? "public" : "private", selfDeclaredMadeForKids: meta.madeForKids, ...(when.at ? { publishAt: when.at.toISOString() } : {}) };
+}
+
 // The whole status goes in an update (a field left out goes back to YouTube's default).
 async function setWhen(videoId, meta, when) {
-  const status = { privacyStatus: when.public ? "public" : "private", selfDeclaredMadeForKids: meta.madeForKids, containsSyntheticMedia: meta.altered };
-  if (when.at) status.publishAt = when.at.toISOString();
+  const status = statusFor(meta, when);
   const res = await authed("https://www.googleapis.com/youtube/v3/videos?part=status", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id: videoId, status }) });
   if (!res.ok) throw await failure(res, "Changing when it goes public");
 }
@@ -281,8 +301,11 @@ async function main() {
   const atArg = args.find((a) => a.startsWith("--at="))?.slice(5);
   const short = args.find((a) => a.startsWith("--short="))?.slice(8) ?? null;
   const now = args.includes("--now"), privately = args.includes("--private"), dry = args.includes("--dry"), comment = args.includes("--comment");
-  if ([Boolean(atArg), now, privately, comment].filter(Boolean).length > 1) throw new Error("Choose one of --at, --now, --private and --comment.");
-  if (!atArg && !now && !privately && !comment && !dry) throw new Error('Say when it goes public: --at="2027-01-02 09:00" (this Mac\'s time zone), --now, or --private to check it in Studio first.');
+  const newTitle = args.find((a) => a.startsWith("--title="))?.slice(8).trim() || null;
+  const newThumb = args.find((a) => a.startsWith("--thumbnail="))?.slice(12) || null;
+  const changing = Boolean(newTitle || newThumb);
+  if ([Boolean(atArg), now, privately, comment, changing].filter(Boolean).length > 1) throw new Error("Choose one of --at, --now, --private, --comment, and a change (--title, --thumbnail).");
+  if (!atArg && !now && !privately && !comment && !changing && !dry) throw new Error('Say when it goes public: --at="2027-01-02 09:00" (this Mac\'s time zone), --now, or --private to check it in Studio first.');
   const at = atArg ? parseWhen(atArg) : null;
   if (at && at.getTime() < Date.now() + 60_000) throw new Error(`${shown(at)} has passed. For right away, use --now.`);
 
@@ -323,6 +346,42 @@ async function main() {
     return console.log(`Posted: ${record.comment}\nNow pin it: Studio, Comments (or on the video, the ⋮ beside the comment), Pin.`);
   }
 
+  // --title, --thumbnail: a video that's already up gets a new title or thumbnail.
+  if (changing) {
+    const shortLink = short && existsSync(join(shortDir, "youtube.json")) ? JSON.parse(readFileSync(join(shortDir, "youtube.json"), "utf8")).link : null;
+    const link = record?.link ?? (short ? shortLink : video.link);
+    const videoId = videoIdOf(link);
+    if (!videoId) throw new Error(`${short ? `The "${short}" Short` : `"${video.title}"`} isn't on YouTube yet (no link${short ? " in its youtube.json" : " in its Notion Notes"}).`);
+    if (newTitle && newTitle.length > 100) throw new Error(`The title is ${newTitle.length} characters; YouTube takes 100 at most.`);
+    const thumbFile = newThumb ? resolve(newThumb) : null;
+    if (thumbFile && !existsSync(thumbFile)) throw new Error(`No thumbnail at ${newThumb}.`);
+    if (thumbFile && statSync(thumbFile).size > 2 * 1024 * 1024) throw new Error(`${newThumb} is over 2 MB, YouTube's limit.`);
+    const res = await authed(`https://www.googleapis.com/youtube/v3/videos?part=snippet&id=${videoId}`);
+    if (!res.ok) throw await failure(res, "Reading the video");
+    const item = (await res.json()).items?.[0];
+    if (!item) throw new Error(`YouTube has no video ${videoId} on this channel.`);
+    const was = item.snippet.title;
+    console.log(`${linkOf(videoId)}\n  title: ${newTitle ? `"${was}" → "${newTitle}"` : `"${was}" (stays)`}\n  thumbnail: ${thumbFile ? newThumb : "stays"}`);
+    if (dry) return console.log("\n--dry: nothing was sent.");
+    await checkAccess();
+    if (newTitle && newTitle !== was) {
+      const put = await authed("https://www.googleapis.com/youtube/v3/videos?part=snippet", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id: videoId, snippet: snippetWithTitle(item.snippet, newTitle) }) });
+      if (!put.ok) throw await failure(put, "Changing the title");
+    }
+    const changedAt = new Date().toISOString();
+    let kept = null;
+    if (thumbFile) {
+      await setThumbnail(videoId, thumbFile);
+      kept = `thumbnail-${changedAt.slice(0, 10)}${basename(thumbFile).match(/\.\w+$/)?.[0] ?? ".jpg"}`;
+      copyFileSync(thumbFile, join(pkg, kept));
+    }
+    const logFile = join(pkg, "changes.json");
+    const log = existsSync(logFile) ? JSON.parse(readFileSync(logFile, "utf8")) : [];
+    log.push({ at: changedAt, link: linkOf(videoId), ...(newTitle ? { title: { from: was, to: newTitle } } : {}), ...(kept ? { thumbnail: { file: kept, from: newThumb } } : {}) });
+    writeFileSync(logFile, `${JSON.stringify(log, null, 2)}\n`);
+    return console.log(`\nChanged at ${shown(new Date(changedAt))}. Logged in ${short ? `shorts/${short}/` : ""}package/changes.json${kept ? `, with the thumbnail as ${kept}` : ""}.\nNote the change in media/channel/tests.md, so the numbers before and after can be compared.`);
+  }
+
   const when = now ? { public: true } : at ? { at } : { private: true };
   const whenText = now ? "public right away" : at ? `scheduled to go public ${shown(at)} (${at.toISOString()})` : "private, with no time set";
 
@@ -352,7 +411,7 @@ async function main() {
 
   const size = existsSync(file) ? `${Math.round(statSync(file).size / 1024 / 1024)} MB` : "?";
   console.log(`${short ? `Short "${short}": ` : ""}"${meta.title}"\n  video.mp4 (${size}), ${meta.thumbnail ?? "no thumbnail"}${meta.captions ? ", captions.srt" : ""}`);
-  console.log(`  ${meta.tags.length} tags, ${meta.category} (${meta.categoryId}), language ${meta.language}, ${meta.madeForKids ? "made for kids" : "not made for kids"}, altered content ${meta.altered ? "yes" : "no"}`);
+  console.log(`  ${meta.tags.length} tags, ${meta.category} (${meta.categoryId}), language ${meta.language}, ${meta.madeForKids ? "made for kids" : "not made for kids"}, altered content left unanswered`);
   console.log(`  description: ${meta.description?.split("\n").length ?? 0} lines, ${Buffer.byteLength(meta.description ?? "")} bytes`);
   console.log(`  ${whenText}`);
   if (problems.length) throw new Error(`Not uploading: ${problems.join("; ")}.`);
@@ -361,7 +420,7 @@ async function main() {
   await checkAccess();
   const resource = {
     snippet: { title: meta.title, description: meta.description, tags: meta.tags, categoryId: meta.categoryId, defaultLanguage: meta.language, defaultAudioLanguage: meta.language },
-    status: { privacyStatus: now ? "public" : "private", selfDeclaredMadeForKids: meta.madeForKids, containsSyntheticMedia: meta.altered, ...(at ? { publishAt: at.toISOString() } : {}) },
+    status: statusFor(meta, when),
   };
   console.log("\nUploading...");
   const uploaded = await sendVideo(file, resource);
