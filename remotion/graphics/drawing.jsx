@@ -8,6 +8,7 @@ import { Easing, interpolate, spring } from "remotion";
 import { colors } from "../theme.js";
 import { MORE } from "./drawing-acts.jsx";
 import { DEALS } from "./drawing-deals.jsx";
+import { GRID } from "./drawing-grid.jsx";
 import { OPENING } from "./drawing-opening.jsx";
 import { Camera, HAIR, Item, Person, SHELF, SKIN, Shelves, Slip, VH, VW, Words, clamp, mix, ramp, slotOf } from "./figures.jsx";
 
@@ -176,7 +177,7 @@ function Review({ g, t, steps, fps }) {
   );
 }
 
-const ACTS = { shop: Shop, review: Review, ...MORE, ...OPENING, ...DEALS };
+const ACTS = { shop: Shop, review: Review, ...MORE, ...OPENING, ...DEALS, ...GRID };
 
 export function Drawing({ g, move, box }) {
   const Act = ACTS[g.act];

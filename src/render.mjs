@@ -502,9 +502,10 @@ async function main() {
       return { ...base, kind: "chart", chart: { ...s.chart, points, circled, circleAt: points[circled].at, ...(marker ? { marker } : {}) } };
     }
     // Places side by side, each in the last shot the video showed of it, coming in
-    // as the narrator names it.
+    // as the narrator names it, or on its `cue` (words copied from the narration) set by
+    // hand, when it's named so late that the screen would sit empty.
     if (s.type === "compare" && s.compare?.panels?.length) {
-      const panels = s.compare.panels.map((p) => ({ place: p.place, label: p.label, media: shotOf(p.place, s.id, base.frames), at: namedAt(timing.words, start, end, p.place) }));
+      const panels = s.compare.panels.map((p) => ({ place: p.place, label: p.label, media: shotOf(p.place, s.id, base.frames), at: (p.cue && cueAt(timing.words, start, end, p.cue)) ?? namedAt(timing.words, start, end, p.place) }));
       return { ...base, kind: "compare", panels };
     }
     if (s.type === "number") return { ...base, kind: "number", number: g.number ?? { headline: s.text ?? "", label: "", count: null } };

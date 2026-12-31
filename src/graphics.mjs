@@ -212,7 +212,7 @@ async function mapData(spec, dir) {
   // `flat: true`, by hand, for a place at the edge of the US pictures: Buffalo's ended
   // in a white hole over Lake Erie and Canada (Rite Aid, 2026-12-27).
   const sat = spec.style === "pins" && !spec.flat && found.length ? await satellite(spec, found, dir) : null;
-  return { style: spec.style, points, labels, states: [...states], counties: [...counties], outlined: [...outlined], box: [x0, y0, x1, y1], sat };
+  return { style: spec.style, near: spec.near === true, points, labels, states: [...states], counties: [...counties], outlined: [...outlined], box: [x0, y0, x1, y1], sat };
 }
 
 // A chain closing (remotion/scenes/ClosingMap.jsx), written into scenes.json by hand:

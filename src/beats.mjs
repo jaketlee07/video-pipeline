@@ -390,7 +390,9 @@ export function namedBy(words, name, until) {
   const own = parts.filter((p) => p.length >= 3 && !GENERIC.has(p));
   const initials = parts.filter((p) => !["of", "the", "and", "for"].includes(p)).map((p) => p[0]).join("");
   const said = new Set(words.filter((w) => w.start <= until).map((w) => clean(w.word ?? w.text)));
-  return own.some((p) => said.has(p)) || (initials.length >= 2 && parts.length >= 2 && said.has(initials));
+  return own.some((p) => said.has(p)) || (initials.length >= 2 && parts.length >= 2 && said.has(initials)) ||
+    // A name that is only two letters ("AI", "GE") counts when it's said as itself.
+    (parts.length === 1 && parts[0].length === 2 && said.has(parts[0]));
 }
 
 // A split shot's description says where it cuts, so a label is only planned for the first picture.

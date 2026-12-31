@@ -211,7 +211,16 @@ test("the catalog names exactly the drawn scenes remotion/graphics/ draws", () =
   const more = read("drawing-acts.jsx").match(/export const MORE = \{(.+?)\}/s)[1];
   const opening = read("drawing-opening.jsx").match(/export const OPENING = \{(.+?)\}/s)[1];
   const deals = read("drawing-deals.jsx").match(/export const DEALS = \{(.+?)\}/s)[1];
+  const grid = read("drawing-grid.jsx").match(/export const GRID = \{(.+?)\}/s)[1];
   const own = read("drawing.jsx").match(/const ACTS = \{(.+?)\}/s)[1];
-  const drawn = [...`${own},${more},${opening},${deals}`.matchAll(/(\w+): \w+/g)].map((m) => m[1]).sort();
+  const drawn = [...`${own},${more},${opening},${deals},${grid}`.matchAll(/(\w+): \w+/g)].map((m) => m[1]).sort();
   assert.deepEqual(Object.keys(DRAWN).sort(), drawn);
+});
+
+test("a receipt's line can carry an amount said in an earlier shot; its total can't", () => {
+  const check = (g) => truthProblem("fees", g, { numberSaid: (n) => [5, 21].includes(n), numberSaidSoFar: (n) => [16, 40].includes(n), yearSaid: () => false, named: () => true, text: "" });
+  const lines = [{ text: "Auction price", amount: "+$16" }, { text: "Contracts", amount: "$5" }];
+  assert.equal(check({ lines, total: { text: "A month", amount: "$21" } }), null);
+  assert.match(check({ lines, total: { text: "A month", amount: "$40" } }), /isn't said in the shot/);
+  assert.match(check({ lines: [{ text: "Other", amount: "$99" }] }), /isn't said by then/);
 });

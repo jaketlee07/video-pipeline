@@ -73,7 +73,8 @@ export async function allVideos() {
   return results.map(readVideo).map((v) => ({ ...v, link: youtubeLink(v.notes) }));
 }
 
-const youtubeLink = (notes) => notes.match(/https?:\/\/(?:youtu\.be|(?:www\.)?youtube\.com)\/\S+/)?.[0] ?? null;
+// Ours is the "YouTube: <link>" line; any other link is a video that inspired the idea.
+export const youtubeLink = (notes) => notes.match(/^\s*YouTube:\s*(https?:\/\/(?:youtu\.be|(?:www\.)?youtube\.com)\/\S+)/m)?.[1] ?? null;
 
 // Videos already on YouTube (Status Published or Scheduled), with the link from
 // their Notes, newest row first.
