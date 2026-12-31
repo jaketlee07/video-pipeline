@@ -200,6 +200,8 @@ const STATE_ABBR = { Alabama: "Ala.", Arizona: "Ariz.", Arkansas: "Ark.", Califo
 const RING = 30;
 
 // Starts on the whole country and zooms to the places, which then get pins and labels.
+// A `near` map (set by hand) opens already on the region, its first pin in from the
+// first frame, for the hook or a map right after another one.
 export function MapScene({ map }) {
   // A map rendered once ahead (src/prerender.mjs), played as a clip.
   if (map.prerendered) return <Video src={staticFile(map.prerendered)} muted objectFit="cover" style={{ width: "100%", height: "100%" }} />;
@@ -212,17 +214,17 @@ export function MapScene({ map }) {
   if (map.sat) return <SatelliteMap map={map} />;
   const frame = useCurrentFrame();
   const { fps } = useVideoConfig();
-  const from = fit(US_BOX);
   const to = fit(map.box);
-  const p = interpolate(frame, [8, 8 + 1.8 * fps], [0, 1], { extrapolateLeft: "clamp", extrapolateRight: "clamp", easing: Easing.inOut(Easing.cubic) });
+  const from = map.near ? { ...to, scale: to.scale * 0.72 } : fit(US_BOX);
+  const settled = map.near ? 1.2 * fps : 8 + 1.8 * fps;
+  const p = interpolate(frame, [map.near ? 0 : 8, settled], [0, 1], { extrapolateLeft: "clamp", extrapolateRight: "clamp", easing: Easing.inOut(Easing.cubic) });
   const scale = Math.exp(Math.log(from.scale) + (Math.log(to.scale) - Math.log(from.scale)) * p);
   const cx = from.cx + (to.cx - from.cx) * p;
   const cy = from.cy + (to.cy - from.cy) * p;
   const tx = VIEW_W / 2 - cx * scale;
   const ty = VIEW_H / 2 - cy * scale;
   const screen = (pt) => [tx + pt.x * scale, ty + pt.y * scale];
-  const settled = 8 + 1.8 * fps;
-  const pinIn = (i) => spring({ frame: frame - settled + 6 - i * 6, fps, config: { damping: 14 } });
+  const pinIn = (i) => spring({ frame: map.near && i === 0 ? frame + 10 : frame - settled + 6 - i * 6, fps, config: { damping: 14 } });
   const routeDrawn = interpolate(frame, [settled + 10, settled + 10 + fps], [0, 1], { extrapolateLeft: "clamp", extrapolateRight: "clamp" });
   const clamp = { extrapolateLeft: "clamp", extrapolateRight: "clamp" };
   const countyOpacity = interpolate(scale, [3, 8], [0, 1], clamp);

@@ -3,7 +3,7 @@
 // a price tag swinging on with its price jumping.
 import { Easing, Img, interpolate, spring, staticFile } from "remotion";
 import { colors, fonts, lookStyle } from "../theme.js";
-import { Caption, Figure, Note, RED, counted, landsAt, numberIn, progress, scaleOf, stacked, toneOf } from "./parts.jsx";
+import { Caption, Figure, Note, RED, counted, fit, landsAt, numberIn, progress, scaleOf, stacked, toneOf } from "./parts.jsx";
 
 const clamp = { extrapolateLeft: "clamp", extrapolateRight: "clamp" };
 
@@ -167,7 +167,8 @@ export function Fees({ g, move, box, size }) {
           </div>
         )}
       </div>
-      <Note size={22 * k}>{g.note}</Note>
+      {/* With a total timed to its words, the note waits for it: it may say more than the lines have yet. */}
+      <Note size={22 * k} style={{ opacity: g.total?.on != null ? totalP : 1 }}>{g.note}</Note>
     </div>
   );
 }
@@ -275,7 +276,8 @@ export function Price({ g, move, box, size }) {
             {tick > 0.02 && (
               <div style={{ fontFamily: fonts.figure, fontWeight: 800, fontSize: tagH * 0.22, color: colors.inkMuted, textDecoration: `line-through ${RED}`, lineHeight: 1 }}>{g.from}</div>
             )}
-            <Figure size={tagH * 0.46} color={tick > 0.02 ? color : colors.ink}>
+            {/* A long value ("≈$30 / MONTH") gets smaller, never past the tag's edge. */}
+            <Figure size={fit(g.value, tagW - tagH * 0.5 - 26 * k, tagH * 0.46)} color={tick > 0.02 ? color : colors.ink}>
               {tick > 0 ? now : g.from}
             </Figure>
           </div>

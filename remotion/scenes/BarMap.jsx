@@ -199,8 +199,10 @@ export function BarMap({ map }) {
           <Label x={x} y={y} side={side} color={b.color} label={b.label} display={b.display} shown={b.shown} big={b.tone !== "plain"} />
         </div>
       ))}
+      {/* On its own layer: closed in on one state, the map's plane was painted over it
+          (the power bill video, 2026-12-31). */}
       {map.title && (
-        <div style={{ position: "absolute", left: 70, top: 56, opacity: titleIn, fontFamily: fonts.display, fontWeight: 800, fontSize: 52, letterSpacing: 2, color: colors.muted, textTransform: lookStyle.caps }}>{map.title}</div>
+        <div style={{ position: "absolute", left: 70, top: 56, zIndex: 1, transform: "translateZ(0)", opacity: titleIn, fontFamily: fonts.display, fontWeight: 800, fontSize: 52, letterSpacing: 2, color: colors.muted, textTransform: lookStyle.caps }}>{map.title}</div>
       )}
     </AbsoluteFill>
   );

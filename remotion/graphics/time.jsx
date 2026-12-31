@@ -150,7 +150,7 @@ export function Timeline({ g, move, box, size }) {
   const p = timed
     ? items.reduce((sum, it, i) => sum + (i ? interpolate(now, [Math.max(items[i - 1].on + 0.2, it.on - 0.5), Math.max(items[i - 1].on + 0.3, it.on)], [0, 1], clamp) : 0), 0) / (items.length - 1)
     : progress(move, { ease: Easing.inOut(Easing.quad) });
-  if (size === "corner" || size === "side") return <TimelineDown g={g} move={move} box={box} k={k} items={items} p={p} />;
+  if (size === "corner" || size === "side") return <TimelineDown g={g} box={box} k={k} items={items} p={p} now={timed ? now : null} />;
   const w = box.w;
   const y = box.h * 0.5;
   // The first and last dates sit in from the ends, so their words stay in the box.
@@ -192,7 +192,7 @@ export function Timeline({ g, move, box, size }) {
 
 // The timeline standing up, for narrow places: the ribbon draws down the left and
 // each date lands beside its words.
-function TimelineDown({ g, box, k, items, p }) {
+function TimelineDown({ g, box, k, items, p, now }) {
   const head = g.label ? 50 * k : 0;
   const rowH = Math.min(130 * k, (box.h - head) / Math.max(1, items.length));
   const x = 14 * k;
@@ -215,7 +215,7 @@ function TimelineDown({ g, box, k, items, p }) {
       </svg>
       {items.map((it, i) => {
         const when = items.length < 2 ? 0 : i / (items.length - 1);
-        const land = interpolate(p, [when * 0.9, when * 0.9 + 0.12], [0, 1], clamp);
+        const land = now != null ? interpolate(now, [it.on - 0.05, it.on + 0.25], [0, 1], clamp) : interpolate(p, [when * 0.9, when * 0.9 + 0.12], [0, 1], clamp);
         const hot = i === key;
         return (
           <div key={i} style={{ position: "absolute", left: 0, top: y(i), width: box.w, opacity: land }}>

@@ -499,6 +499,10 @@ test("a logo or name waits until the narration has said it", () => {
   // Initials count, and the generic words of a long name don't.
   assert.equal(namedBy(words, "International Council of Shopping Centers", 43), true);
   assert.equal(namedBy(words, "International Council of Shopping Centers", 41), false);
+  // A two-letter name counts when it's said as itself, never as part of another word.
+  const ai = [{ text: "said", start: 1 }, { text: "AI?", start: 5 }];
+  assert.equal(namedBy(ai, "AI", 6), true);
+  assert.equal(namedBy(ai, "AI", 2), false);
   assert.equal(namedBy(words, "Akron City Council", 1), true);
 });
 
